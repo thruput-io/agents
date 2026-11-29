@@ -85,15 +85,18 @@
 				"type": "object",
 				"properties": {
 					"id": {
-						"description": "What identifies the review",
-						"type": "string",
-						"format": "uuid"
+						"$ref": "#/components/schemas/SessionId"
 					},
 					"path": {
 						"$ref": "#/components/schemas/WorkdirPath"
 					}
 				},
 				"required": ["id", "path"]
+			},
+			"SessionId": {
+				"description": "What identifies the review",
+				"type": "string",
+				"format": "uuid"
 			}
 		}
 	}

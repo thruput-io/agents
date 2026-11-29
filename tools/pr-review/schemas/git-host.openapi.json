@@ -13,19 +13,15 @@
 				"type": "object",
 				"properties": {
 					"remote": {
-						"description": "The repository the change is fetched from",
-						"type": "string",
-						"minLength": 1
+						"$ref": "#/components/schemas/GitRemote"
 					},
 					"base": {
 						"description": "The revision the change starts from",
-						"type": "string",
-						"minLength": 1
+						"$ref": "#/components/schemas/GitRevision"
 					},
 					"head": {
 						"description": "The revision the change ends at",
-						"type": "string",
-						"minLength": 1
+						"$ref": "#/components/schemas/GitRevision"
 					}
 				},
 				"required": ["remote", "base", "head"]
@@ -35,17 +31,23 @@
 				"type": "object",
 				"properties": {
 					"session": {
-						"description": "What identifies the review",
-						"type": "string",
-						"format": "uuid"
+						"$ref": "domain.openapi.json#/components/schemas/SessionId"
 					},
 					"directory": {
-						"description": "The directory the review is kept in",
-						"type": "string",
-						"minLength": 1
+						"$ref": "domain.openapi.json#/components/schemas/WorkdirPath"
 					}
 				},
 				"required": ["session", "directory"]
+			},
+			"GitRemote": {
+				"description": "The repository the change is fetched from",
+				"type": "string",
+				"minLength": 1
+			},
+			"GitRevision": {
+				"description": "A revision of the repository: a branch, a tag or a commit",
+				"type": "string",
+				"minLength": 1
 			}
 		}
 	}

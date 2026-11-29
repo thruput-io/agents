@@ -6,28 +6,20 @@
 		"description": "The commands of the main agent. Each answers one line of JSON and exits with 0 for an answer and 1 for a failure."
 	},
 	"paths": {
-		"/prepare/{url}/{workdir}": {
+		"/prepare": {
 			"post": {
 				"operationId": "prepare",
 				"description": "prepare <url> <workdir>: starts the review of the change at the URL, keeps it in the workdir, and answers how the review stands and the session to ask for its status with.",
-				"parameters": [
-					{
-						"name": "url",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/TargetUrl"
-						}
-					},
-					{
-						"name": "workdir",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/WorkdirPath"
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PrepareArguments"
+							}
 						}
 					}
-				],
+				},
 				"responses": {
 					"200": {
 						"description": "How the review that was started stands",
@@ -52,20 +44,20 @@
 				}
 			}
 		},
-		"/status/{session}": {
-			"get": {
+		"/status": {
+			"post": {
 				"operationId": "status",
 				"description": "status <session>: answers how the review of the session stands.",
-				"parameters": [
-					{
-						"name": "session",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"$ref": "#/components/schemas/Session"
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StatusArguments"
+							}
 						}
 					}
-				],
+				},
 				"responses": {
 					"200": {
 						"description": "How the review stands",
@@ -93,6 +85,29 @@
 	},
 	"components": {
 		"schemas": {
+			"PrepareArguments": {
+				"description": "What prepare is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"url": {
+						"$ref": "domain.openapi.json#/components/schemas/TargetUrl"
+					},
+					"workdir": {
+						"$ref": "domain.openapi.json#/components/schemas/WorkdirPath"
+					}
+				},
+				"required": ["url", "workdir"]
+			},
+			"StatusArguments": {
+				"description": "What status is given",
+				"type": "object",
+				"properties": {
+					"session": {
+						"$ref": "#/components/schemas/Session"
+					}
+				},
+				"required": ["session"]
+			},
 			"Status": {
 				"description": "How a review stands",
 				"type": "object",
@@ -108,12 +123,10 @@
 						}
 					},
 					"posted": {
-						"description": "Whether the review was posted to the host",
-						"type": "boolean"
+						"$ref": "#/components/schemas/Posted"
 					},
 					"postFailed": {
-						"description": "Whether posting the review failed",
-						"type": "boolean"
+						"$ref": "#/components/schemas/PostFailed"
 					}
 				},
 				"required": ["session", "remaining", "posted", "postFailed"]
@@ -122,6 +135,14 @@
 				"description": "What prepare answers for a review, and what status takes to find it again",
 				"type": "string",
 				"minLength": 1
+			},
+			"Posted": {
+				"description": "Whether the review was posted to the host",
+				"type": "boolean"
+			},
+			"PostFailed": {
+				"description": "Whether posting the review failed",
+				"type": "boolean"
 			}
 		}
 	}

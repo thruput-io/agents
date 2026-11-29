@@ -104,14 +104,10 @@
 				"type": "object",
 				"properties": {
 					"session": {
-						"description": "What identifies the review",
-						"type": "string",
-						"format": "uuid"
+						"$ref": "domain.openapi.json#/components/schemas/SessionId"
 					},
 					"directory": {
-						"description": "The directory the review is kept in",
-						"type": "string",
-						"minLength": 1
+						"$ref": "domain.openapi.json#/components/schemas/WorkdirPath"
 					}
 				},
 				"required": ["session", "directory"]
@@ -121,9 +117,7 @@
 				"type": "object",
 				"properties": {
 					"name": {
-						"description": "The name of the part of the review",
-						"type": "string",
-						"minLength": 1
+						"$ref": "#/components/schemas/ProbeName"
 					},
 					"place": {
 						"$ref": "#/components/schemas/StoredPlace"
@@ -136,12 +130,15 @@
 				"type": "object",
 				"properties": {
 					"directory": {
-						"description": "The folder the main agent chose",
-						"type": "string",
-						"minLength": 1
+						"$ref": "domain.openapi.json#/components/schemas/WorkdirPath"
 					}
 				},
 				"required": ["directory"]
+			},
+			"ProbeName": {
+				"description": "The name of the part of the review",
+				"type": "string",
+				"minLength": 1
 			}
 		}
 	}

@@ -64,7 +64,12 @@
 	},
 	"git": {
 		"input": {
-			"target": "schemas/git-host.openapi.json"
+			"target": "schemas/git-host.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": ["domain.openapi.json"]
+				}
+			}
 		},
 		"output": {
 			"client": "zod",

@@ -9,18 +9,18 @@ import { Session as SessionShape } from "../generated/domain/session.g.ts";
 import { Workdir as WorkdirShape } from "../generated/domain/workdir.g.ts";
 import { GitCheckout } from "../generated/perimeters/git-checkout.g.ts";
 import {
-	PrepareParams,
-	StatusParams,
+	PrepareBody,
+	StatusBody,
 } from "../generated/perimeters/review-tool.g.ts";
 import { StoredFolder } from "../generated/perimeters/stored-folder.g.ts";
 import { StoredPlace } from "../generated/perimeters/stored-place.g.ts";
 import { jsonOf } from "./json.ts";
 
-const PrepareWorkdir = PrepareParams.pick({ workdir: true });
+const PrepareWorkdir = PrepareBody.pick({ workdir: true });
 const PlaceText = jsonOf(StoredPlace);
 
 type Prepared = z.output<typeof PrepareWorkdir>;
-type Asked = z.output<typeof StatusParams>;
+type Asked = z.output<typeof StatusBody>;
 
 interface Dto<Params, Made> {
 	readonly params: Params;
@@ -57,7 +57,7 @@ const SessionOfCheckout = z.codec(GitCheckout, SessionShape, {
 	}),
 });
 
-const SessionOfAsked = z.codec(StatusParams, SessionShape, {
+const SessionOfAsked = z.codec(StatusBody, SessionShape, {
 	decode: ({ session }: Asked): SessionShape =>
 		SessionOfPlace.decode(
 			PlaceText.decode(Buffer.from(session, "base64url").toString()),

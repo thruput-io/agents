@@ -9,17 +9,17 @@ import type { Term } from "../domain/term.ts";
 import { Verdict } from "../domain/verdict.ts";
 import type { Workdir } from "../domain/workdir.ts";
 import {
-	PrepareParams,
-	StatusParams,
+	PrepareBody,
+	StatusBody,
 } from "../generated/perimeters/review-tool.g.ts";
 import {
-	AckParams,
-	DefineParams,
-	InstructionsParams,
-	NextParams,
-	PrevParams,
-	ReportParams,
-	RulesParams,
+	AckBody,
+	DefineBody,
+	InstructionsBody,
+	NextBody,
+	PrevBody,
+	ReportBody,
+	RulesBody,
 } from "../generated/perimeters/review-tool-probe.g.ts";
 import { decoded, made, namedBy, parsedBy } from "./parsing.ts";
 import { prepareDto, statusDto } from "./session.ts";
@@ -73,7 +73,7 @@ const commandLineOf = (
 const prepareCommandOf = (
 	commandArguments: readonly string[],
 ): Effect.Effect<PrepareCommand, NotValid> =>
-	namedBy(PrepareParams, commandArguments).pipe(
+	namedBy(PrepareBody, commandArguments).pipe(
 		Effect.flatMap(
 			(params): Effect.Effect<PrepareCommand, NotValid> =>
 				Effect.all({
@@ -86,7 +86,7 @@ const prepareCommandOf = (
 const statusCommandOf = (
 	commandArguments: readonly string[],
 ): Effect.Effect<Session, NotValid> =>
-	namedBy(StatusParams, commandArguments).pipe(
+	namedBy(StatusBody, commandArguments).pipe(
 		Effect.flatMap(
 			(params): Effect.Effect<Session, NotValid> =>
 				made((): Session => statusDto(params).toDomain()),
@@ -94,7 +94,7 @@ const statusCommandOf = (
 	);
 
 const probeCommandBy =
-	(shape: typeof RulesParams) =>
+	(shape: typeof RulesBody) =>
 	(commandArguments: readonly string[]): Effect.Effect<Probe, NotValid> =>
 		namedBy(shape, commandArguments).pipe(
 			Effect.flatMap(
@@ -103,15 +103,15 @@ const probeCommandBy =
 			),
 		);
 
-const instructionsCommandOf = probeCommandBy(InstructionsParams);
-const rulesCommandOf = probeCommandBy(RulesParams);
-const nextCommandOf = probeCommandBy(NextParams);
-const prevCommandOf = probeCommandBy(PrevParams);
+const instructionsCommandOf = probeCommandBy(InstructionsBody);
+const rulesCommandOf = probeCommandBy(RulesBody);
+const nextCommandOf = probeCommandBy(NextBody);
+const prevCommandOf = probeCommandBy(PrevBody);
 
 const defineCommandOf = (
 	commandArguments: readonly string[],
 ): Effect.Effect<DefineCommand, NotValid> =>
-	namedBy(DefineParams, commandArguments).pipe(
+	namedBy(DefineBody, commandArguments).pipe(
 		Effect.flatMap(
 			({ probe, term }): Effect.Effect<DefineCommand, NotValid> =>
 				Effect.all({
@@ -124,7 +124,7 @@ const defineCommandOf = (
 const ackCommandOf = (
 	commandArguments: readonly string[],
 ): Effect.Effect<AckCommand, NotValid> =>
-	namedBy(AckParams, commandArguments).pipe(
+	namedBy(AckBody, commandArguments).pipe(
 		Effect.flatMap(
 			({ probe, acknowledgement: sent }): Effect.Effect<AckCommand, NotValid> =>
 				Effect.map(
@@ -140,7 +140,7 @@ const ackCommandOf = (
 const reportCommandOf = (
 	commandArguments: readonly string[],
 ): Effect.Effect<ReportCommand, NotValid> =>
-	namedBy(ReportParams, commandArguments).pipe(
+	namedBy(ReportBody, commandArguments).pipe(
 		Effect.flatMap(
 			({ probe, rule }): Effect.Effect<ReportCommand, NotValid> =>
 				Effect.all({

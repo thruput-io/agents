@@ -5,6 +5,12 @@
 	"type": "object",
 	"properties": {
 		"failure": {
+			"$ref": "#/$defs/FailureName"
+		}
+	},
+	"required": ["failure"],
+	"$defs": {
+		"FailureName": {
 			"description": "Why the command failed",
 			"enum": [
 				"not-valid",
@@ -22,6 +28,5 @@
 				"workdir-failed"
 			]
 		}
-	},
-	"required": ["failure"]
+	}
 }

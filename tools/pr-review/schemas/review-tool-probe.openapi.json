@@ -6,21 +6,20 @@
 		"description": "The commands of a sub agent. Each answers one line of JSON and exits with 0 for an answer and 1 for a failure."
 	},
 	"paths": {
-		"/instructions/{probe}": {
-			"get": {
+		"/instructions": {
+			"post": {
 				"operationId": "instructions",
 				"description": "instructions <probe>: answers the instructions of the probe.",
-				"parameters": [
-					{
-						"name": "probe",
-						"in": "path",
-						"required": true,
-						"description": "What the sub agent was handed for its part of the review",
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/Probe"
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProbeArguments"
+							}
 						}
 					}
-				],
+				},
 				"responses": {
 					"200": {
 						"description": "The instructions of the probe",
@@ -38,31 +37,20 @@
 				}
 			}
 		},
-		"/ack/{probe}/{acknowledgement}": {
+		"/ack": {
 			"post": {
 				"operationId": "ack",
 				"description": "ack <probe> <acknowledgement>: acknowledges the instructions and answers the progress, or answers more detailed instructions when the acknowledgement is not the one asked for.",
-				"parameters": [
-					{
-						"name": "probe",
-						"in": "path",
-						"required": true,
-						"description": "What the sub agent was handed for its part of the review",
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/Probe"
-						}
-					},
-					{
-						"name": "acknowledgement",
-						"in": "path",
-						"required": true,
-						"description": "The phrase the instructions ask for",
-						"schema": {
-							"type": "string",
-							"minLength": 1
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AckArguments"
+							}
 						}
 					}
-				],
+				},
 				"responses": {
 					"200": {
 						"description": "What is left to judge",
@@ -80,21 +68,20 @@
 				}
 			}
 		},
-		"/rules/{probe}": {
-			"get": {
+		"/rules": {
+			"post": {
 				"operationId": "rules",
 				"description": "rules <probe>: answers the rules of the probe.",
-				"parameters": [
-					{
-						"name": "probe",
-						"in": "path",
-						"required": true,
-						"description": "What the sub agent was handed for its part of the review",
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/Probe"
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProbeArguments"
+							}
 						}
 					}
-				],
+				},
 				"responses": {
 					"200": {
 						"description": "The rules of the probe",
@@ -112,31 +99,20 @@
 				}
 			}
 		},
-		"/define/{probe}/{term}": {
-			"get": {
+		"/define": {
+			"post": {
 				"operationId": "define",
 				"description": "define <probe> <term>: answers the definition of the term.",
-				"parameters": [
-					{
-						"name": "probe",
-						"in": "path",
-						"required": true,
-						"description": "What the sub agent was handed for its part of the review",
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/Probe"
-						}
-					},
-					{
-						"name": "term",
-						"in": "path",
-						"required": true,
-						"description": "A word of the glossary",
-						"schema": {
-							"type": "string",
-							"minLength": 1
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DefineArguments"
+							}
 						}
 					}
-				],
+				},
 				"responses": {
 					"200": {
 						"description": "What the term means",
@@ -154,21 +130,20 @@
 				}
 			}
 		},
-		"/next/{probe}": {
+		"/next": {
 			"post": {
 				"operationId": "next",
 				"description": "next <probe>: answers the next page of the surface.",
-				"parameters": [
-					{
-						"name": "probe",
-						"in": "path",
-						"required": true,
-						"description": "What the sub agent was handed for its part of the review",
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/Probe"
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProbeArguments"
+							}
 						}
 					}
-				],
+				},
 				"responses": {
 					"200": {
 						"description": "The next page of the surface",
@@ -186,21 +161,20 @@
 				}
 			}
 		},
-		"/prev/{probe}": {
+		"/prev": {
 			"post": {
 				"operationId": "prev",
 				"description": "prev <probe>: answers the previous page of the surface.",
-				"parameters": [
-					{
-						"name": "probe",
-						"in": "path",
-						"required": true,
-						"description": "What the sub agent was handed for its part of the review",
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/Probe"
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProbeArguments"
+							}
 						}
 					}
-				],
+				},
 				"responses": {
 					"200": {
 						"description": "The previous page of the surface",
@@ -218,30 +192,20 @@
 				}
 			}
 		},
-		"/report/{probe}/{rule}": {
+		"/report": {
 			"post": {
 				"operationId": "report",
 				"description": "report <probe> <rule>: records that the rule is judged and answers the rules still to judge.",
-				"parameters": [
-					{
-						"name": "probe",
-						"in": "path",
-						"required": true,
-						"description": "What the sub agent was handed for its part of the review",
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/Probe"
-						}
-					},
-					{
-						"name": "rule",
-						"in": "path",
-						"required": true,
-						"description": "The id of the rule that is judged",
-						"schema": {
-							"$ref": "domain.openapi.json#/components/schemas/Rule"
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReportArguments"
+							}
 						}
 					}
-				],
+				},
 				"responses": {
 					"200": {
 						"description": "What is left to judge",
@@ -291,6 +255,55 @@
 			}
 		},
 		"schemas": {
+			"ProbeArguments": {
+				"description": "What a command that takes only the probe is given",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "domain.openapi.json#/components/schemas/Probe"
+					}
+				},
+				"required": ["probe"]
+			},
+			"AckArguments": {
+				"description": "What ack is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "domain.openapi.json#/components/schemas/Probe"
+					},
+					"acknowledgement": {
+						"$ref": "#/components/schemas/SentAcknowledgement"
+					}
+				},
+				"required": ["probe", "acknowledgement"]
+			},
+			"DefineArguments": {
+				"description": "What define is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "domain.openapi.json#/components/schemas/Probe"
+					},
+					"term": {
+						"$ref": "#/components/schemas/AskedTerm"
+					}
+				},
+				"required": ["probe", "term"]
+			},
+			"ReportArguments": {
+				"description": "What report is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "domain.openapi.json#/components/schemas/Probe"
+					},
+					"rule": {
+						"$ref": "domain.openapi.json#/components/schemas/Rule"
+					}
+				},
+				"required": ["probe", "rule"]
+			},
 			"Rules": {
 				"description": "The rules of a probe",
 				"type": "object",
@@ -337,6 +350,14 @@
 					}
 				},
 				"required": ["workflow", "context", "usage", "request"]
+			},
+			"SentAcknowledgement": {
+				"type": "string",
+				"minLength": 1
+			},
+			"AskedTerm": {
+				"type": "string",
+				"minLength": 1
 			}
 		}
 	}
