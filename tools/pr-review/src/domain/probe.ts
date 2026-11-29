@@ -1,23 +1,15 @@
 import type { Probe as ProbeShape } from "../generated/domain/probe.g.ts";
 
 class Probe {
-	private readonly shape: ProbeShape;
+	declare private readonly token: ProbeShape["token"];
 
 	private constructor(shape: ProbeShape) {
-		this.shape = shape;
+		this.token = shape.token;
 		Object.freeze(this);
 	}
 
-	static of(shape: ProbeShape): Probe {
-		return new Probe(shape);
-	}
-
-	static shapeOf(probe: Probe): ProbeShape {
-		return probe.shape;
-	}
-
 	isSameAs(other: Probe): boolean {
-		return this.shape === other.shape;
+		return this.token === other.token;
 	}
 }
 

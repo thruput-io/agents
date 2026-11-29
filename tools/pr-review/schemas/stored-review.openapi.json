@@ -13,20 +13,20 @@
 				"type": "object",
 				"properties": {
 					"url": {
-						"$ref": "domain.openapi.json#/components/schemas/TargetUrl"
+						"$ref": "domain.openapi.json#/components/schemas/TargetAddress"
 					},
 					"pages": {
 						"description": "The pages of the surface",
 						"type": "array",
 						"items": {
-							"$ref": "domain.openapi.json#/components/schemas/Page"
+							"$ref": "domain.openapi.json#/components/schemas/PageText"
 						}
 					},
 					"probes": {
 						"description": "The session of each sub agent of the review",
 						"type": "array",
 						"items": {
-							"$ref": "domain.openapi.json#/components/schemas/Probe"
+							"$ref": "domain.openapi.json#/components/schemas/ProbeToken"
 						}
 					}
 				},
@@ -37,7 +37,7 @@
 				"type": "object",
 				"properties": {
 					"rule": {
-						"$ref": "domain.openapi.json#/components/schemas/Rule"
+						"$ref": "domain.openapi.json#/components/schemas/RuleId"
 					}
 				},
 				"required": ["rule"]
@@ -57,7 +57,7 @@
 				"type": "object",
 				"properties": {
 					"acknowledgement": {
-						"$ref": "domain.openapi.json#/components/schemas/Acknowledgement"
+						"$ref": "domain.openapi.json#/components/schemas/AcknowledgementSentence"
 					}
 				},
 				"required": ["acknowledgement"]
@@ -77,7 +77,7 @@
 				"type": "object",
 				"properties": {
 					"probe": {
-						"$ref": "domain.openapi.json#/components/schemas/Probe"
+						"$ref": "domain.openapi.json#/components/schemas/ProbeToken"
 					},
 					"recorded": {
 						"description": "What happened",

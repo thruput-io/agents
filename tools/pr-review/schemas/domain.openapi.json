@@ -10,35 +10,105 @@
 		"schemas": {
 			"TargetUrl": {
 				"description": "The address of the change to review",
+				"type": "object",
+				"properties": {
+					"address": {
+						"$ref": "#/components/schemas/TargetAddress"
+					}
+				},
+				"required": ["address"]
+			},
+			"TargetAddress": {
+				"description": "The address of the change to review",
 				"type": "string",
 				"minLength": 1
 			},
 			"Probe": {
+				"description": "What a sub agent holds for its part of a review",
+				"type": "object",
+				"properties": {
+					"token": {
+						"$ref": "#/components/schemas/ProbeToken"
+					}
+				},
+				"required": ["token"]
+			},
+			"ProbeToken": {
 				"description": "What a sub agent holds for its part of a review",
 				"type": "string",
 				"minLength": 1
 			},
 			"Rule": {
 				"description": "One rule a change is judged against, by its id",
+				"type": "object",
+				"properties": {
+					"id": {
+						"$ref": "#/components/schemas/RuleId"
+					}
+				},
+				"required": ["id"]
+			},
+			"RuleId": {
+				"description": "One rule a change is judged against, by its id",
 				"type": "string",
 				"minLength": 1
 			},
 			"Page": {
+				"description": "One page of the surface: the lines of one changed file, each added line led by the place to report on",
+				"type": "object",
+				"properties": {
+					"text": {
+						"$ref": "#/components/schemas/PageText"
+					}
+				},
+				"required": ["text"]
+			},
+			"PageText": {
 				"description": "One page of the surface: the lines of one changed file, each added line led by the place to report on",
 				"type": "string",
 				"minLength": 1
 			},
 			"Definition": {
 				"description": "What a term means",
+				"type": "object",
+				"properties": {
+					"text": {
+						"$ref": "#/components/schemas/DefinitionText"
+					}
+				},
+				"required": ["text"]
+			},
+			"DefinitionText": {
+				"description": "What a term means",
 				"type": "string",
 				"minLength": 1
 			},
 			"Acknowledgement": {
 				"description": "The one sentence a sub agent sends to acknowledge its instructions",
+				"type": "object",
+				"properties": {
+					"sentence": {
+						"$ref": "#/components/schemas/AcknowledgementSentence"
+					}
+				},
+				"required": ["sentence"]
+			},
+			"AcknowledgementSentence": {
+				"description": "The one sentence a sub agent sends to acknowledge its instructions",
 				"type": "string",
 				"const": "By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool"
 			},
 			"AcknowledgementRequest": {
+				"description": "What a sub agent sends back to show it read its instructions",
+				"type": "object",
+				"properties": {
+					"text": {
+						"$ref": "#/components/schemas/AcknowledgementRequestText"
+					}
+				},
+				"required": ["text"]
+			},
+			"AcknowledgementRequestText": {
 				"description": "What a sub agent sends back to show it read its instructions",
 				"type": "string",
 				"minLength": 1

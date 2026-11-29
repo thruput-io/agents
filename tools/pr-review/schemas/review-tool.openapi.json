@@ -90,7 +90,7 @@
 				"type": "object",
 				"properties": {
 					"url": {
-						"$ref": "domain.openapi.json#/components/schemas/TargetUrl"
+						"$ref": "domain.openapi.json#/components/schemas/TargetAddress"
 					},
 					"workdir": {
 						"$ref": "domain.openapi.json#/components/schemas/WorkdirPath"
@@ -119,7 +119,7 @@
 						"description": "The rules not yet judged, by their ids",
 						"type": "array",
 						"items": {
-							"$ref": "domain.openapi.json#/components/schemas/Rule"
+							"$ref": "domain.openapi.json#/components/schemas/RuleId"
 						}
 					},
 					"posted": {

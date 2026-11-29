@@ -1,23 +1,15 @@
 import type { Rule as RuleShape } from "../generated/domain/rule.g.ts";
 
 class Rule {
-	private readonly shape: RuleShape;
+	declare private readonly id: RuleShape["id"];
 
 	private constructor(shape: RuleShape) {
-		this.shape = shape;
+		this.id = shape.id;
 		Object.freeze(this);
 	}
 
-	static of(shape: RuleShape): Rule {
-		return new Rule(shape);
-	}
-
-	static shapeOf(rule: Rule): RuleShape {
-		return rule.shape;
-	}
-
 	isSameAs(other: Rule): boolean {
-		return this.shape === other.shape;
+		return this.id === other.id;
 	}
 }
 

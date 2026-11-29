@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { Acknowledgement } from "../domain/acknowledgement.ts";
+import type { Acknowledgement } from "../domain/acknowledgement.ts";
 import type { Probe } from "../domain/probe.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
@@ -15,6 +15,7 @@ import { Posted } from "./posted.ts";
 import type { Poster } from "./posting.ts";
 import type { Review } from "./review.ts";
 import {
+	acknowledgementSample,
 	probeSample,
 	ruleSample,
 	taskSample,
@@ -29,9 +30,7 @@ const one: Probe = probeSample("probe-1");
 const two: Probe = probeSample("probe-2");
 const purpose: Rule = ruleSample("Stated purpose");
 const unused: Rule = ruleSample("Delete unused");
-const sent: Acknowledgement = Acknowledgement.of(
-	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
-);
+const sent: Acknowledgement = acknowledgementSample();
 const started: Review = Change.of(url, []).review([
 	taskSample(one, [purpose]),
 	taskSample(two, [unused]),

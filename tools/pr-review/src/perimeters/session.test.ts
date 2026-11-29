@@ -14,7 +14,8 @@ const id = "00000000-0000-4000-8000-000000000000";
 
 it("a review gets a directory of its own inside the workdir the agent chose", () => {
 	const { session, directory } = placeUnder(
-		prepareDto({ workdir: "/work" }).toDomain(),
+		prepareDto({ url: "https://host.test/change", workdir: "/work" }).toDomain()
+			.workdir,
 	);
 
 	assert.equal(directory, `/work/${session}`);

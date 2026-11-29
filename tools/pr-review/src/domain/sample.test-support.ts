@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { Acknowledgement } from "../domain/acknowledgement.ts";
 import { AcknowledgementRequest } from "../domain/acknowledgement-request.ts";
 import { Context } from "../domain/context.ts";
 import { Definition } from "../domain/definition.ts";
@@ -20,7 +21,7 @@ const instructionsSample = (): Instructions =>
 		workflow: Workflow.of({}),
 		context: Context.of({}),
 		usage: Usage.of({}),
-		request: AcknowledgementRequest.of("a request"),
+		request: Reflect.construct(AcknowledgementRequest, [{ text: "a request" }]),
 	});
 
 const workdirSample = (): Workdir =>
@@ -33,13 +34,23 @@ const createdSample = (): CreatedDir =>
 
 const sessionSample = (): Session => Session.in(createdSample());
 
-const ruleSample = (id: string): Rule => Rule.of(id);
+const ruleSample = (id: string): Rule => Reflect.construct(Rule, [{ id }]);
 
-const probeSample = (name: string): Probe => Probe.of(name);
+const probeSample = (token: string): Probe =>
+	Reflect.construct(Probe, [{ token }]);
 
-const pageSample = (): Page => Page.of("a page");
+const pageSample = (): Page => Reflect.construct(Page, [{ text: "a page" }]);
 
-const urlSample = (): TargetUrl => TargetUrl.of("https://host.test/change");
+const urlSample = (): TargetUrl =>
+	Reflect.construct(TargetUrl, [{ address: "https://host.test/change" }]);
+
+const acknowledgementSample = (): Acknowledgement =>
+	Reflect.construct(Acknowledgement, [
+		{
+			sentence:
+				"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
+		},
+	]);
 
 const taskSample = (probe: Probe, rules: readonly Rule[]): Task => ({
 	probe,
@@ -47,11 +58,15 @@ const taskSample = (probe: Probe, rules: readonly Rule[]): Task => ({
 	detailed: instructionsSample(),
 	rules,
 	glossary: [
-		[Effect.runSync(Term.of("Ledger")), Definition.of("a definition")],
+		[
+			Effect.runSync(Term.of("Ledger")),
+			Reflect.construct(Definition, [{ text: "a definition" }]),
+		],
 	],
 });
 
 export {
+	acknowledgementSample,
 	createdSample,
 	instructionsSample,
 	pageSample,

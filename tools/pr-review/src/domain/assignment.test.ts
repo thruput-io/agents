@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { Acknowledgement } from "../domain/acknowledgement.ts";
 import type { Page } from "../domain/page.ts";
 import type { Rule } from "../domain/rule.ts";
 import { Assignment } from "./assignment.ts";
@@ -11,6 +10,7 @@ import { NoPage } from "./no-page.ts";
 import { NotAcknowledged } from "./not-acknowledged.ts";
 import { NotDefined } from "./not-defined.ts";
 import {
+	acknowledgementSample,
 	pageSample,
 	probeSample,
 	ruleSample,
@@ -24,10 +24,8 @@ const first: Rule = ruleSample("Stated purpose");
 const second: Rule = ruleSample("Delete unused");
 const pages: readonly Page[] = [pageSample(), pageSample()];
 const task: Task = taskSample(probeSample("probe-1"), [first, second]);
-const sentence =
-	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 const briefed: Assignment = Assignment.of(task, pages);
-const working: Assignment = briefed.after(Acknowledgement.of(sentence));
+const working: Assignment = briefed.after(acknowledgementSample());
 
 it("the instructions are answered before they are acknowledged", () => {
 	assert.equal(briefed.briefing().instructions(), task.instructions);

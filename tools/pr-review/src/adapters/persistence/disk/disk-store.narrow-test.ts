@@ -71,7 +71,12 @@ it("a review is saved in the directory the store created for it", async () => {
 	const chosen = emptyDirectory();
 	const session = await Effect.runPromise(
 		store
-			.created(prepareDto({ workdir: chosen }).toDomain())
+			.created(
+				prepareDto({
+					url: "https://host.test/change",
+					workdir: chosen,
+				}).toDomain().workdir,
+			)
 			.pipe(Effect.map(Session.in)),
 	);
 

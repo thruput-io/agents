@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { Acknowledgement } from "../../domain/acknowledgement.ts";
+import type { Acknowledgement } from "../../domain/acknowledgement.ts";
 import type { Agent } from "../../domain/agent.ts";
 import type { Assignment } from "../../domain/assignment.ts";
 import { Change } from "../../domain/change.ts";
@@ -13,6 +13,7 @@ import type { Recorded, Review } from "../../domain/review.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
 import type { Rule } from "../../domain/rule.ts";
 import {
+	acknowledgementSample,
 	createdSample,
 	pageSample,
 	probeSample,
@@ -29,9 +30,7 @@ type Outcome = Parameters<Poster["post"]>[1];
 const probe: Probe = probeSample("probe-1");
 const purpose: Rule = ruleSample("Stated purpose");
 const unused: Rule = ruleSample("Delete unused");
-const sent: Acknowledgement = Acknowledgement.of(
-	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
-);
+const sent: Acknowledgement = acknowledgementSample();
 const change: Change = Change.of(urlSample(), [pageSample()]);
 
 const host: Host = {

@@ -4,10 +4,8 @@ import type { Acknowledgement } from "../domain/acknowledgement.ts";
 import type { NotValid } from "../domain/not-valid.ts";
 import type { Probe } from "../domain/probe.ts";
 import type { Session } from "../domain/session.ts";
-import type { TargetUrl } from "../domain/target-url.ts";
 import type { Term } from "../domain/term.ts";
 import { Verdict } from "../domain/verdict.ts";
-import type { Workdir } from "../domain/workdir.ts";
 import {
 	PrepareBody,
 	StatusBody,
@@ -22,23 +20,13 @@ import {
 	RulesBody,
 } from "../generated/perimeters/review-tool-probe.g.ts";
 import { decoded, made, namedBy, parsedBy } from "./parsing.ts";
-import { prepareDto, statusDto } from "./session.ts";
+import { type Preparing, prepareDto, statusDto } from "./session.ts";
 import { TermCodec } from "./term.ts";
-import {
-	AcknowledgementCodec,
-	ProbeCodec,
-	RuleCodec,
-	TargetUrlCodec,
-} from "./values.ts";
+import { AcknowledgementCodec, ProbeCodec, RuleCodec } from "./values.ts";
 
 interface CommandLine {
 	readonly name: string;
 	readonly commandArguments: readonly string[];
-}
-
-interface PrepareCommand {
-	readonly url: TargetUrl;
-	readonly workdir: Workdir;
 }
 
 interface DefineCommand {
@@ -72,14 +60,11 @@ const commandLineOf = (
 
 const prepareCommandOf = (
 	commandArguments: readonly string[],
-): Effect.Effect<PrepareCommand, NotValid> =>
+): Effect.Effect<Preparing, NotValid> =>
 	namedBy(PrepareBody, commandArguments).pipe(
 		Effect.flatMap(
-			(params): Effect.Effect<PrepareCommand, NotValid> =>
-				Effect.all({
-					url: decoded(TargetUrlCodec, params.url),
-					workdir: made((): Workdir => prepareDto(params).toDomain()),
-				}),
+			(params): Effect.Effect<Preparing, NotValid> =>
+				made((): Preparing => prepareDto(params).toDomain()),
 		),
 	);
 

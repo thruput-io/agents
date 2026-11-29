@@ -1,21 +1,11 @@
 import type { AcknowledgementRequest as AcknowledgementRequestShape } from "../generated/domain/acknowledgement-request.g.ts";
 
 class AcknowledgementRequest {
-	private readonly shape: AcknowledgementRequestShape;
+	declare private readonly text: AcknowledgementRequestShape["text"];
 
 	private constructor(shape: AcknowledgementRequestShape) {
-		this.shape = shape;
+		this.text = shape.text;
 		Object.freeze(this);
-	}
-
-	static of(shape: AcknowledgementRequestShape): AcknowledgementRequest {
-		return new AcknowledgementRequest(shape);
-	}
-
-	static shapeOf(
-		acknowledgementRequest: AcknowledgementRequest,
-	): AcknowledgementRequestShape {
-		return acknowledgementRequest.shape;
 	}
 }
 

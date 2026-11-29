@@ -1,19 +1,11 @@
 import type { Definition as DefinitionShape } from "../generated/domain/definition.g.ts";
 
 class Definition {
-	private readonly shape: DefinitionShape;
+	declare private readonly text: DefinitionShape["text"];
 
 	private constructor(shape: DefinitionShape) {
-		this.shape = shape;
+		this.text = shape.text;
 		Object.freeze(this);
-	}
-
-	static of(shape: DefinitionShape): Definition {
-		return new Definition(shape);
-	}
-
-	static shapeOf(definition: Definition): DefinitionShape {
-		return definition.shape;
 	}
 }
 

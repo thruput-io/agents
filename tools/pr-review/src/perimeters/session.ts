@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { CreatedDir } from "../domain/created-dir.ts";
 import { Session } from "../domain/session.ts";
+import type { TargetUrl } from "../domain/target-url.ts";
 import { Workdir } from "../domain/workdir.ts";
 import { Session as SessionShape } from "../generated/domain/session.g.ts";
 import { Workdir as WorkdirShape } from "../generated/domain/workdir.g.ts";
@@ -15,12 +16,19 @@ import {
 import { StoredFolder } from "../generated/perimeters/stored-folder.g.ts";
 import { StoredPlace } from "../generated/perimeters/stored-place.g.ts";
 import { jsonOf } from "./json.ts";
+import { TargetUrlCodec } from "./values.ts";
 
 const PrepareWorkdir = PrepareBody.pick({ workdir: true });
 const PlaceText = jsonOf(StoredPlace);
 
-type Prepared = z.output<typeof PrepareWorkdir>;
+type Prepared = z.output<typeof PrepareBody>;
+type PreparedWorkdir = z.output<typeof PrepareWorkdir>;
 type Asked = z.output<typeof StatusBody>;
+
+interface Preparing {
+	readonly url: TargetUrl;
+	readonly workdir: Workdir;
+}
 
 interface Dto<Params, Made> {
 	readonly params: Params;
@@ -28,8 +36,8 @@ interface Dto<Params, Made> {
 }
 
 const WorkdirOfPrepare = z.codec(PrepareWorkdir, WorkdirShape, {
-	decode: ({ workdir }: Prepared): WorkdirShape => ({ path: workdir }),
-	encode: ({ path }: WorkdirShape): Prepared => ({ workdir: path }),
+	decode: ({ workdir }: PreparedWorkdir): WorkdirShape => ({ path: workdir }),
+	encode: ({ path }: WorkdirShape): PreparedWorkdir => ({ workdir: path }),
 });
 
 const WorkdirOfFolder = z.codec(StoredFolder, WorkdirShape, {
@@ -79,10 +87,12 @@ const placeUnder = (workdir: Workdir): StoredPlace => {
 	return { session, directory: join(directory, session) };
 };
 
-const prepareDto = (params: Prepared): Dto<Prepared, Workdir> => ({
+const prepareDto = (params: Prepared): Dto<Prepared, Preparing> => ({
 	params,
-	toDomain: (): Workdir =>
-		Reflect.construct(Workdir, [WorkdirOfPrepare.decode(params)]),
+	toDomain: (): Preparing => ({
+		url: TargetUrlCodec.decode(params.url),
+		workdir: Reflect.construct(Workdir, [WorkdirOfPrepare.decode(params)]),
+	}),
 });
 
 const statusDto = (params: Asked): Dto<Asked, Session> => ({
@@ -102,6 +112,7 @@ const checkoutOf = (session: Session): GitCheckout =>
 const placeOf = (session: Session): StoredPlace =>
 	SessionOfPlace.encode(SessionShape.parse(session));
 
+export type { Preparing };
 export {
 	askedOf,
 	checkoutOf,

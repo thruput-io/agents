@@ -5,19 +5,24 @@ import { Back } from "../domain/back.ts";
 import { Change } from "../domain/change.ts";
 import { Forward } from "../domain/forward.ts";
 import { HostError } from "../domain/host-error.ts";
-import { Page } from "../domain/page.ts";
+import type { Page } from "../domain/page.ts";
 import { Posted } from "../domain/posted.ts";
-import { Probe } from "../domain/probe.ts";
+import type { Probe } from "../domain/probe.ts";
 import type { Recorded, Review } from "../domain/review.ts";
-import { Rule } from "../domain/rule.ts";
-import { TargetUrl } from "../domain/target-url.ts";
+import type { TargetUrl } from "../domain/target-url.ts";
 import type { Probes, Task } from "../domain/task.ts";
 import { Verdict } from "../domain/verdict.ts";
 import { StoredRecording } from "../generated/perimeters/stored-recording.g.ts";
 import type { StoredStart } from "../generated/perimeters/stored-start.g.ts";
 import type { StoredVerdict } from "../generated/perimeters/stored-verdict.g.ts";
 import { tasksOf } from "./rulebook.ts";
-import { ProbeCodec } from "./values.ts";
+import {
+	AcknowledgementCodec,
+	PageCodec,
+	ProbeCodec,
+	RuleCodec,
+	TargetUrlCodec,
+} from "./values.ts";
 
 type StoredRecorded = StoredRecording["recorded"];
 
@@ -38,10 +43,10 @@ const isAcknowledgement = (given: Recorded): given is Acknowledgement =>
 	given instanceof Acknowledgement;
 
 const verdictFrom = ({ rule }: StoredVerdict): Verdict =>
-	Verdict.on(Rule.of(rule));
+	Verdict.on(RuleCodec.decode(rule));
 
 const storedVerdict = (verdict: Verdict): StoredVerdict => ({
-	rule: Rule.shapeOf(Verdict.ruleOf(verdict)),
+	rule: RuleCodec.encode(Verdict.ruleOf(verdict)),
 });
 
 const recordedFrom = (stored: StoredRecorded): Recorded =>
@@ -52,7 +57,8 @@ const recordedFrom = (stored: StoredRecorded): Recorded =>
 		Match.when("host-error", (): Recorded => HostError.create()),
 		Match.when(
 			{ acknowledgement: Match.string },
-			({ acknowledgement }): Recorded => Acknowledgement.of(acknowledgement),
+			({ acknowledgement }): Recorded =>
+				AcknowledgementCodec.decode(acknowledgement),
 		),
 		Match.when(
 			{ verdict: Match.defined },
@@ -70,7 +76,7 @@ const storedRecorded = (recorded: Recorded): StoredRecorded =>
 		Match.when(
 			isAcknowledgement,
 			(sent: Acknowledgement): StoredRecorded => ({
-				acknowledgement: Acknowledgement.shapeOf(sent),
+				acknowledgement: AcknowledgementCodec.encode(sent),
 			}),
 		),
 		Match.when(
@@ -83,7 +89,10 @@ const storedRecorded = (recorded: Recorded): StoredRecorded =>
 	);
 
 const startedFrom = ({ url, pages, probes }: StoredStart): Review =>
-	Change.of(TargetUrl.of(url), pages.map(Page.of)).review(
+	Change.of(
+		TargetUrlCodec.decode(url),
+		pages.map((text: string): Page => PageCodec.decode(text)),
+	).review(
 		probes.flatMap(
 			(probe: string): Probes => tasksOf(ProbeCodec.decode(probe)),
 		),
@@ -92,19 +101,19 @@ const startedFrom = ({ url, pages, probes }: StoredStart): Review =>
 const storedStart = (review: Review): StoredStart =>
 	review.started(
 		(url: TargetUrl, pages: readonly Page[], probes: Probes): StoredStart => ({
-			url: TargetUrl.shapeOf(url),
-			pages: pages.map(Page.shapeOf),
+			url: TargetUrlCodec.encode(url),
+			pages: pages.map((page: Page): string => PageCodec.encode(page)),
 			probes: probes.map((task: Task): string => ProbeCodec.encode(task.probe)),
 		}),
 	);
 
 const RecordingCodec = z.codec(StoredRecording, z.custom<Recording>(), {
 	decode: ({ probe, recorded }: StoredRecording): Recording => ({
-		probe: Probe.of(probe),
+		probe: ProbeCodec.decode(probe),
 		recorded: recordedFrom(recorded),
 	}),
 	encode: ({ probe, recorded }: Recording): StoredRecording => ({
-		probe: Probe.shapeOf(probe),
+		probe: ProbeCodec.encode(probe),
 		recorded: storedRecorded(recorded),
 	}),
 });
