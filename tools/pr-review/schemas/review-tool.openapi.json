@@ -7,7 +7,7 @@
 	},
 	"paths": {
 		"/prepare": {
-			"post": {
+			"put": {
 				"operationId": "prepare",
 				"description": "prepare <url> <workdir>: starts the review of the change at the URL, keeps it in the workdir, and answers how the review stands and the session to ask for its status with.",
 				"requestBody": {
@@ -45,7 +45,7 @@
 			}
 		},
 		"/status": {
-			"post": {
+			"put": {
 				"operationId": "status",
 				"description": "status <session>: answers how the review of the session stands.",
 				"requestBody": {

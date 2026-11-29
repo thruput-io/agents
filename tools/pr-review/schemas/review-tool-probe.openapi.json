@@ -7,7 +7,7 @@
 	},
 	"paths": {
 		"/instructions": {
-			"post": {
+			"put": {
 				"operationId": "instructions",
 				"description": "instructions <probe>: answers the instructions of the probe.",
 				"requestBody": {
@@ -38,7 +38,7 @@
 			}
 		},
 		"/ack": {
-			"post": {
+			"put": {
 				"operationId": "ack",
 				"description": "ack <probe> <acknowledgement>: acknowledges the instructions and answers the progress, or answers more detailed instructions when the acknowledgement is not the one asked for.",
 				"requestBody": {
@@ -69,7 +69,7 @@
 			}
 		},
 		"/rules": {
-			"post": {
+			"put": {
 				"operationId": "rules",
 				"description": "rules <probe>: answers the rules of the probe.",
 				"requestBody": {
@@ -100,7 +100,7 @@
 			}
 		},
 		"/define": {
-			"post": {
+			"put": {
 				"operationId": "define",
 				"description": "define <probe> <term>: answers the definition of the term.",
 				"requestBody": {
@@ -131,7 +131,7 @@
 			}
 		},
 		"/next": {
-			"post": {
+			"put": {
 				"operationId": "next",
 				"description": "next <probe>: answers the next page of the surface.",
 				"requestBody": {
@@ -162,7 +162,7 @@
 			}
 		},
 		"/prev": {
-			"post": {
+			"put": {
 				"operationId": "prev",
 				"description": "prev <probe>: answers the previous page of the surface.",
 				"requestBody": {
@@ -193,7 +193,7 @@
 			}
 		},
 		"/report": {
-			"post": {
+			"put": {
 				"operationId": "report",
 				"description": "report <probe> <rule>: records that the rule is judged and answers the rules still to judge.",
 				"requestBody": {
