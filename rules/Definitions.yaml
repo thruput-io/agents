@@ -100,9 +100,6 @@ definitions:
   - Optionality
   - Primitive Obsession
   - Mutator
-- id: Primitive Obsession
-  specification: |
-    Representing a domain value with one or more [[Primitive]]s instead of a dedicated [[Encapsulated type]].
 - id: Optionality
   specification: |
     A choice left open in a value or parameter, such as whether it is present at all.
@@ -188,7 +185,7 @@ definitions:
     A [[Test]] that exercises one [[Subject under test]] against a real [[Instance]] of the [[External dependency]] it communicates with, such as a database container.
 - id: Integration test
   specification: |
-    A [[Test]] that exercises one [[Subject under test]]—the shipped [[Runtime artifact]]—using [[Black-box testing]] against containerized [[External dependency]] instances.
+    A [[Test]] that exercises one [[Subject under test]]—the shipped [[Runtime artifact]]—using [[Black-box testing]] against [[External dependency]] instances run from their official containers, or the most production-like containers available.
 - id: End-to-end test
   specification: |
     A [[Test]] that exercises fully deployed services across a running staging [[Environment]].
@@ -403,9 +400,9 @@ definitions:
 - id: Practitioner
   specification: |
     A human [[Developer]] applying a tool, method, or [[Coding standard]], whose competence or incompetence the tool multiplies.
-- id: Signal
+- id: Telemetry
   specification: |
-    A log line, metric, or alert that shows a behavior working in production.
+    The log lines, metrics, and alerts that show a behavior working in production.
 - id: Runtime check
   specification: |
     A check on a value or condition executed while the program runs.
@@ -430,7 +427,7 @@ definitions:
     Providing an extensive set of capabilities or options within a single system or [[External dependency]].
 - id: Performance
   specification: |
-    The responsiveness, throughput, and resource efficiency of a system under a given workload.
+    A system that is perceived as fast by [[Users]].
 - id: Well documented
   specification: |
     Accompanied by human-readable prose that explains how the system is built, configured, or operated.
@@ -574,7 +571,7 @@ definitions:
     The proportion of [[Production code]] executed while the [[Test]]s run.
 - id: Assertion
   specification: |
-    A statement in a [[Test]] that compares an actual [[Return value]] against the expected value and fails the [[Test]] when they differ.
+    A statement in a [[Test]] that compares an actual result against the expected one and fails the [[Test]] when they differ.
 - id: Flaky test
   specification: |
     A [[Test]] that passes and fails on the same code without any [[Change]].

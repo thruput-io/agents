@@ -13,7 +13,7 @@ levels:
 - id: Principle
   parent: Rationale
   specification: |
-    A memorable one- to three-sentence statement of how we design and write code, such as [[Don't Repeat Yourself]] or [[Contract First]].
+    A short, memorable name for how we design and write code, such as [[Don't Repeat Yourself]] or [[Contract First]], that is cited on its own; its body only clarifies the name, as a present-tense statement.
 - id: Rule
   parent: Principle
   specification: |

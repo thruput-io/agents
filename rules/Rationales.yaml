@@ -197,18 +197,18 @@ rationales:
 - id: Telemetry over guesswork
   parent: Without Verification It Is Worthless
   body: |
-    A behavior shipped without a [[Signal]] is unverified in production. Instrumenting the four golden signals—latency, traffic, errors, and saturation ([Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/))—in the same [[Change]] surfaces regressions before [[Users]] report them.
+    A behavior shipped without [[Telemetry]] is unverified in production. Instrumenting the four golden signals—latency, traffic, errors, and saturation ([Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/))—in the same [[Change]] surfaces regressions before [[Users]] report them.
   solutions:
   - marker: SHOULD
     body: |
       Instrument every service for latency, traffic, errors, and saturation before its initial deployment.
   - marker: SHOULD
     body: |
-      Alert on symptoms [[Users]] experience and retain cause-level [[Signal]]s for diagnosis.
+      Alert on symptoms [[Users]] experience and retain cause-level [[Telemetry]] for diagnosis.
 - id: What wins when values collide
   parent: Quality Uncompromised
   body: |
-    Each [[Software quality axis]] ([ISO/IEC 25010](https://iso25000.com/index.php/en/iso-25000-standards/iso-25010)) is challenged by a [[Competing good]], and when they collide the axis wins: [[Correctness]] and [[Currency of Tools and Libraries]] over [[Feature Rich]]; [[Maintainability]] and [[Readability]] over [[Performance]]; [[Readability]], [[Automation]], and [[Guardrails Against Doing the Wrong Thing]] over [[Well documented]]; [[Testability]] and reproducible [[Automation]] over [[User Friendly]] graphical interfaces that resist automated testing and scripting; [[Structural simplicity]] over [[Industry Standard]]; and [[True Test Coverage]] over [[Measured Coverage]].
+    Each [[Software quality axis]] is challenged by a [[Competing good]], and when they collide the axis wins: [[Correctness]] and [[Currency of Tools and Libraries]] over [[Feature Rich]]; [[Maintainability]] and [[Readability]] over [[Performance]]; [[Readability]], [[Automation]], and [[Guardrails Against Doing the Wrong Thing]] over [[Well documented]]; [[Testability]] and reproducible [[Automation]] over [[User Friendly]] graphical interfaces that resist automated testing and scripting; [[Structural simplicity]] over [[Industry Standard]]; and [[True Test Coverage]] over [[Measured Coverage]]. [[Performance]] and [[Feature Rich]] are requirements like any other, and meeting one is part of [[Correctness]], but neither earns credit against the other axes.
   solutions:
   - marker: SHOULD
     body: |
@@ -252,7 +252,7 @@ rationales:
 - id: Amdahl's Law and the I/O-bound reality
   parent: Simplicity
   body: |
-    Gene Amdahl's law ([AFIPS 1967](https://en.wikipedia.org/wiki/Amdahl%27s_law)) bounds the speedup of any system by the fraction of time spent in the part being improved. In enterprise software, execution time is dominated by I/O—database queries, filesystem access, and [[Calls over the network]] taking milliseconds to hundreds of milliseconds—while [[In-memory operation]]s execute in nanoseconds, representing promilles of the total latency budget. Micro-optimizing [[In-memory operation]]s yields near-zero system return while trading away [[Readability]] and [[Maintainability]]; real [[Performance]] gains come from eliminating redundant I/O and batching [[Calls over the network]].
+    Gene Amdahl's law ([AFIPS 1967](https://en.wikipedia.org/wiki/Amdahl%27s_law)) bounds the speedup of any system by the fraction of time spent in the part being improved. In enterprise software, execution time is dominated by I/O—database queries, filesystem access, and [[Calls over the network]] taking milliseconds to hundreds of milliseconds—while [[In-memory operation]]s execute in nanoseconds, representing promilles of the total latency budget. Micro-optimizing [[In-memory operation]]s yields near-zero system return while trading away [[Readability]] and [[Maintainability]]; real [[Performance]] gains come from eliminating redundant I/O and batching [[Calls over the network]] ([Chatty I/O antipattern](https://learn.microsoft.com/en-us/azure/architecture/antipatterns/chatty-io/)).
   solutions:
   - marker: SHOULD
     body: |

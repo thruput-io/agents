@@ -2,11 +2,11 @@ principles:
 - id: You aren't gonna need it
   parent: Validated user need over speculative scope
   body: |
-    Always implement things when you actually need them, never when you just foresee that you need them.
+    Things are implemented when they are actually needed, never when they are merely foreseen.
 - id: Do One Thing
   parent: Validated user need over speculative scope
   body: |
-    Make each [[Change]] a minimal, self-contained change that addresses its one stated [[Purpose]] and nothing outside it.
+    Each [[Change]] is a minimal, self-contained change that addresses its one stated [[Purpose]] and nothing outside it.
 - id: Principle of Least Astonishment
   parent: Validated user need over speculative scope
   body: |
@@ -14,7 +14,7 @@ principles:
 - id: The best code is no code
   parent: Code is a liability, not an asset
   body: |
-    Satisfy every need at the highest rung of the [[Development Stack]] that serves, descending to a lower rung only when the one above cannot.
+    Every need is met at the highest rung of the [[Development Stack]] that serves; a lower rung is used only when the one above cannot.
 - id: Convention over Invention
   parent: Clarity over cleverness
   body: |
@@ -22,7 +22,7 @@ principles:
 - id: Push tests down the pyramid
   parent: The Practical Test Pyramid
   body: |
-    Catch a defect on the lowest level of the [[Test Pyramid]] that can catch it.
+    A defect is caught on the lowest level of the [[Test Pyramid]] that can catch it.
 - id: No Comments
   parent: Intent lives where it is checked
   body: |
@@ -38,19 +38,19 @@ principles:
 - id: Make illegal states unrepresentable
   parent: Encapsulation
   body: |
-    Choose the [[Type system]] over a [[Runtime check]], and model every business rule, transition, and entity as a dedicated type rather than a data bag. A state that cannot be held needs no validator, no test, and no bug report.
+    The [[Type system]] is chosen over a [[Runtime check]], and every business rule, transition, and entity is a dedicated type rather than a data bag. A state that cannot be held needs no validator, no test, and no bug report.
 - id: Parse, don't validate
   parent: Encapsulation
   body: |
-    Parse raw input once at the [[Perimeter]] through a [[Validating path of creation]] into an [[Encapsulated type]], and pass the validated [[Type]] inward. Never check an input without encapsulating it as proof of the check; where the language provides no [[Encapsulated type]], at least tag or rename the value by a convention.
+    Raw input is parsed once at the [[Perimeter]] through a [[Validating path of creation]] into an [[Encapsulated type]], and the validated [[Type]] passes inward. A checked input is always encapsulated as proof of the check; where the language provides no [[Encapsulated type]], the value is at least tagged or renamed by a convention.
 - id: Immutable by default
   parent: Encapsulation
   body: |
     A [[Domain object]] is [[Immutable]]. A validly constructed object that cannot change cannot become invalid.
-- id: No Primitive Obsession
+- id: Primitive Obsession
   parent: Encapsulation
   body: |
-    Any primitive in a method signature is the [[Primitive Obsession]] smell: the value it carries deserves a type of its own. The only exception is a method at the [[Perimeter]].
+    A domain value is never represented by a [[Primitive]] instead of an [[Encapsulated type]]; only the [[Perimeter]] is exempt.
 - id: Avoid optionality
   parent: Optionality Drives Complexity
   body: |
@@ -58,7 +58,7 @@ principles:
 - id: Test-Driven Development
   parent: Tests prove behavior, not execution
   body: |
-    Write a test first.
+    The test is written before the code.
 - id: Never fix a bug without a test pinning it
   parent: Tests prove behavior, not execution
   body: |
@@ -90,7 +90,7 @@ principles:
 - id: Quality axes over competing goods
   parent: What wins when values collide
   body: |
-    Uphold every [[Software quality axis]] over any [[Competing good]], and report any weakening of [[Guardrails Against Doing the Wrong Thing]] on detection.
+    Every [[Software quality axis]] wins over any [[Competing good]].
 - id: Prepare reader for evolving producer
   parent: Robustness Principle
   body: |
@@ -110,15 +110,15 @@ principles:
 - id: Own the Runtime
   parent: Telemetry over guesswork
   body: |
-    A behavior ships with its [[Signal]]; if we cannot see it, it is not shipped.
+    A behavior ships with the [[Telemetry]] that lets us monitor it; if we cannot see it, it is not shipped.
 - id: Don't Repeat Yourself
   parent: Duplication drifts
   body: |
-    Every piece of knowledge must have a single, unambiguous, authoritative representation within a system.
+    Every piece of knowledge has a single, unambiguous, authoritative representation within a system.
 - id: Replace conditional with polymorphism
   parent: Polymorphism over conditionals
   body: |
-    Resolve variant selection and optional assembly once at the [[Perimeter]] through a [[Factory]], [[Feature]], or [[Builder]], and execute domain and application logic through polymorphic [[Domain object]]s without conditional [[Branching logic]].
+    Variant selection and optional assembly are resolved once at the [[Perimeter]] through a [[Factory]], [[Feature]], or [[Builder]], and domain and application logic executes through polymorphic [[Domain object]]s without conditional [[Branching logic]].
 - id: Contract First
   parent: Agree at the boundary
   body: |
@@ -126,12 +126,12 @@ principles:
 - id: Less is more
   parent: Clarity over cleverness
   body: |
-    Perfection is achieved, not when there is nothing more to add, but when there is nothing left to take away. Keep only what serves the intent and remove everything else.
+    Perfection is achieved, not when there is nothing more to add, but when there is nothing left to take away. Only what serves the intent stays; everything else is removed.
 - id: Make it work, make it right, make it fast
   parent: Premature optimization and Jackson's rules
   body: |
-    Deliver working behavior in small slices first, structure code for [[Readability]] second, and optimize only bottlenecks proved by [[Evidence]] last.
-- id: Iterations over calls over the network is bad design
+    Working behavior is delivered in small slices first, code is structured for [[Readability]] second, and only bottlenecks proved by [[Evidence]] are optimized last.
+- id: Chatty I/O
   parent: Amdahl's Law and the I/O-bound reality
   body: |
-    Iterations over [[Calls over the network]] is bad design.
+    [[Calls over the network]] are batched, never iterated over.

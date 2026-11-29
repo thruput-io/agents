@@ -139,6 +139,7 @@ rules:
   - An [[Architectural Direction]] record describing current codebase state, [[File]] inventory, or a step-by-step implementation walkthrough.
   - An [[Architectural Direction]] record that embeds code snippets or rollout phases instead of the decision itself.
   - An [[Architectural Direction]] record that enumerates [[File]]s, references, or other items that belong in a definition.
+  - An [[Architectural Direction]] record with sections outside of its schema present.
 - id: Validating factory
   marker: MUST
   group: Types
@@ -182,7 +183,7 @@ rules:
 - id: Wrap primitives
   marker: MUST
   group: Types
-  parent: No Primitive Obsession
+  parent: Primitive Obsession
   body: |
     Wrap a [[Primitive]] in its [[Domain primitive]] before it crosses any [[Interface]] of ours.
   smells:
@@ -190,9 +191,9 @@ rules:
 - id: Opaque encapsulated types
   marker: MUST
   group: Types
-  parent: No Primitive Obsession
+  parent: Primitive Obsession
   body: |
-    Keep every [[Encapsulated type]] opaque, convert it to another [[Type]] only through a verified conversion, and fold it into a [[Foreign shape]] only at an outbound [[Perimeter]].
+    Keep every [[Encapsulated type]] opaque, never collapse it back into [[Primitive]]s inside our code, convert it to another [[Type]] only through a verified conversion, and fold it into a [[Foreign shape]] only at an outbound [[Perimeter]].
   smells:
   - Unwrapping [[Domain objects]] into [[Primitive]]s anywhere outside a [[Perimeter]].
 - id: Exhaustive matching
@@ -278,7 +279,7 @@ rules:
 - id: No primitive leakage
   marker: MUST
   group: Domain Model
-  parent: No Primitive Obsession
+  parent: Primitive Obsession
   body: |
     Keep raw [[Primitive]]s from crossing a [[Layer]] boundary.
 - id: Delete unused
@@ -352,7 +353,7 @@ rules:
   group: Tests
   parent: Never trust a test you haven't seen fail
   body: |
-    Verify the expected outcome of the [[Subject under test]] with an [[Assertion]] on the actual [[Return value]]s produced, achieving [[True Test Coverage]].
+    Verify the expected outcome of the [[Subject under test]] with an [[Assertion]] on the actual values produced, achieving [[True Test Coverage]].
   smells:
   - "[[Test]]s that discard [[Return value]]s just to inflate [[Code coverage]]."
   - "[[Assertion]]s that check only that no [[Exception]] or error occurred."
@@ -360,15 +361,21 @@ rules:
 - id: Add tests for new code
   marker: MUST
   group: Tests
-  parent: Verification ends the chain
+  parent: Test-Driven Development
   body: |
     Add [[Test]]s for new [[Production code]].
 - id: Add tests for updated code
   marker: MUST
   group: Tests
-  parent: Verification ends the chain
+  parent: Test-Driven Development
   body: |
     Add [[Test]]s for updated [[Production code]].
+- id: Measure coverage
+  marker: MUST
+  group: Tests
+  parent: Test-Driven Development
+  body: |
+    Measure the [[Code coverage]] of [[Production code]] in the build.
 - id: Troubleshooting unit test
   marker: MUST
   group: Tests
@@ -523,7 +530,7 @@ rules:
   group: Conventions
   parent: Adoption is articulation
   body: |
-    Instruct an [[AI agent]] to follow a [[Coding standard]] that is not [[Defined]]; add the [[Id]] and cite it.
+    Instruct an [[AI agent]] to follow a [[Coding standard]] that is not [[Defined]]; add the entry and cite it.
 - id: One-command setup
   marker: MUST
   group: Toolchain & Environment
@@ -549,11 +556,11 @@ rules:
   group: Toolchain & Environment
   parent: Own the Runtime
   body: |
-    Add the [[Signal]] in the [[Change]] that adds the behavior it shows.
+    Add the [[Telemetry]] in the [[Change]] that adds the behavior it shows.
 - id: No iteration over calls over the network
   marker: MUST NOT
   group: Performance
-  parent: Iterations over calls over the network is bad design
+  parent: Chatty I/O
   body: |
     Iterate over [[Calls over the network]].
 - id: No performance motivations on in-memory operations
