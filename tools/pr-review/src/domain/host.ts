@@ -16,12 +16,12 @@ type NotReviewable =
 	| Refused
 	| HostError;
 
-interface Host extends Poster {
-	canHandle: (url: TargetUrl) => Effect.Effect<TargetUrl, UnknownFormat>;
-	getChange: (
-		url: TargetUrl,
-		workdir: Session,
-	) => Effect.Effect<Change, NotReviewable>;
+interface HandledUrl {
+	getChange: (workdir: Session) => Effect.Effect<Change, NotReviewable>;
 }
 
-export type { Host, NotReviewable };
+interface Host extends Poster {
+	canHandle: (url: TargetUrl) => Effect.Effect<HandledUrl, UnknownFormat>;
+}
+
+export type { HandledUrl, Host, NotReviewable };

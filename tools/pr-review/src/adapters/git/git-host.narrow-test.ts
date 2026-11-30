@@ -52,7 +52,9 @@ it("get change reads the lines a branch adds from a repository the host serves",
 		`${mockHost}/first-review.git@main..first-review`,
 	);
 	const change: Change = await Effect.runPromise(
-		gitHostOver(gitBinary).getChange(url, emptyWorkdir()),
+		gitHostOver(gitBinary)
+			.canHandle(url)
+			.pipe(Effect.flatMap((handled) => handled.getChange(emptyWorkdir()))),
 	);
 
 	assert.equal(firstPageOf(change), "\tone\nfile.txt:2\ttwo");
@@ -63,7 +65,11 @@ it("get change fails with a host error for a repository the host does not serve"
 		`${mockHost}/missing.git@main..first-review`,
 	);
 	const failed = await Effect.runPromise(
-		Effect.flip(gitHostOver(gitBinary).getChange(url, emptyWorkdir())),
+		Effect.flip(
+			gitHostOver(gitBinary)
+				.canHandle(url)
+				.pipe(Effect.flatMap((handled) => handled.getChange(emptyWorkdir()))),
+		),
 	);
 
 	assert.equal(failed instanceof HostError, true);

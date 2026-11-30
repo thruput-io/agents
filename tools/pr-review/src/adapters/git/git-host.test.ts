@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { Change } from "../../domain/change.ts";
+import type { NotReviewable } from "../../domain/host.ts";
 import { HostError } from "../../domain/host-error.ts";
 import type { Session } from "../../domain/session.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
@@ -15,18 +16,13 @@ const url: TargetUrl = TargetUrlCodec.decode(
 );
 const workdir: Session = sessionAt("/work");
 
-it("can handle accepts a git range URL and refuses a plain URL", () => {
-	const host = gitHostOver((): Promise<string> => Promise.resolve(""));
-	const plain = TargetUrlCodec.decode("https://host.test/change");
-
-	assert.deepEqual(
-		[
-			Effect.runSync(host.canHandle(url)),
-			Effect.runSync(Effect.flip(host.canHandle(plain))),
-		],
-		[url, UnknownFormat.create()],
-	);
-});
+const getChange = (
+	git: Git,
+	given: TargetUrl,
+): Effect.Effect<Change, NotReviewable> =>
+	gitHostOver(git)
+		.canHandle(given)
+		.pipe(Effect.flatMap((handled) => handled.getChange(workdir)));
 
 it("get change clones the remote into the workdir and takes the diff of the range", async () => {
 	const asked: (readonly string[])[] = [];
@@ -36,7 +32,7 @@ it("get change clones the remote into the workdir and takes the diff of the rang
 		return Promise.resolve("");
 	};
 
-	await Effect.runPromise(gitHostOver(git).getChange(url, workdir));
+	await Effect.runPromise(getChange(git, url));
 
 	assert.deepEqual(asked, [
 		[
@@ -52,9 +48,7 @@ it("get change clones the remote into the workdir and takes the diff of the rang
 
 it("get change answers a change when git answers", async () => {
 	const git: Git = (): Promise<string> => Promise.resolve("");
-	const change = await Effect.runPromise(
-		gitHostOver(git).getChange(url, workdir),
-	);
+	const change = await Effect.runPromise(getChange(git, url));
 
 	assert.equal(change instanceof Change, true);
 });
@@ -62,14 +56,12 @@ it("get change answers a change when git answers", async () => {
 it("get change fails with a host error when git fails", async () => {
 	const git: Git = (): Promise<string> =>
 		Promise.reject(new Error("no remote"));
-	const failed = await Effect.runPromise(
-		Effect.flip(gitHostOver(git).getChange(url, workdir)),
-	);
+	const failed = await Effect.runPromise(Effect.flip(getChange(git, url)));
 
 	assert.equal(failed instanceof HostError, true);
 });
 
-it("get change does not ask git about an address of an unknown format", async () => {
+it("can handle does not ask git about an address of an unknown format", async () => {
 	const asked: (readonly string[])[] = [];
 	const git: Git = (gitArguments: readonly string[]): Promise<string> => {
 		asked.push(gitArguments);
@@ -78,10 +70,7 @@ it("get change does not ask git about an address of an unknown format", async ()
 	};
 	const failed = await Effect.runPromise(
 		Effect.flip(
-			gitHostOver(git).getChange(
-				TargetUrlCodec.decode("https://host.test/change"),
-				workdir,
-			),
+			getChange(git, TargetUrlCodec.decode("https://host.test/change")),
 		),
 	);
 

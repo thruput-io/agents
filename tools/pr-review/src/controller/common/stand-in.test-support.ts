@@ -4,7 +4,7 @@ import type { Agent } from "../../domain/agent.ts";
 import type { Assignment } from "../../domain/assignment.ts";
 import { Change } from "../../domain/change.ts";
 import type { CreatedDir } from "../../domain/created-dir.ts";
-import type { Host, NotReviewable } from "../../domain/host.ts";
+import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
 import type { HostError } from "../../domain/host-error.ts";
 import { NoReview } from "../../domain/no-review.ts";
 import type { Poster } from "../../domain/posting.ts";
@@ -34,8 +34,11 @@ const sent: Acknowledgement = acknowledgementSample();
 const change: Change = Change.of(urlSample(), [pageSample()]);
 
 const host: Host = {
-	canHandle: (url: TargetUrl): Effect.Effect<TargetUrl> => Effect.succeed(url),
-	getChange: (): Effect.Effect<Change, NotReviewable> => Effect.succeed(change),
+	canHandle: (): Effect.Effect<HandledUrl> =>
+		Effect.succeed({
+			getChange: (): Effect.Effect<Change, NotReviewable> =>
+				Effect.succeed(change),
+		}),
 	postReport: (
 		_to: TargetUrl,
 		outcome: Outcome,

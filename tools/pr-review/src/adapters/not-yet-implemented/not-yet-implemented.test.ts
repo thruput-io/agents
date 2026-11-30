@@ -13,13 +13,6 @@ it("the host stops on can handle", () => {
 	);
 });
 
-it("the host stops on get change", () => {
-	assert.throws(
-		(): never => Effect.runSync(notYetImplementedHost.getChange()),
-		{ message: "not yet implemented: Host.getChange" },
-	);
-});
-
 it("the host stops on post report", () => {
 	assert.throws(
 		(): never => Effect.runSync(notYetImplementedHost.postReport()),

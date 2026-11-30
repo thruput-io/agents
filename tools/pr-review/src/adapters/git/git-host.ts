@@ -1,10 +1,11 @@
 import { Effect } from "effect";
 import type { Change } from "../../domain/change.ts";
-import type { Host, NotReviewable } from "../../domain/host.ts";
+import type { HandledUrl, Host } from "../../domain/host.ts";
 import { HostError } from "../../domain/host-error.ts";
 import type { Session } from "../../domain/session.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 import type { UnknownFormat } from "../../domain/unknown-format.ts";
+import type { GitAddress } from "../../generated/perimeters/git-address.g.ts";
 import { changeOf } from "../../perimeters/change.ts";
 import { addressOf, repositoryOf } from "./git-address.ts";
 import { pagesOf } from "./git-diff.ts";
@@ -38,27 +39,25 @@ const diffOf = (workdir: Session, range: string): readonly string[] => [
 	range,
 ];
 
-const gitHostOver = (git: Git): Pick<Host, "canHandle" | "getChange"> => {
-	const asked = askedOver(git);
-
-	return {
-		canHandle: (url: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> =>
-			addressOf(url).pipe(Effect.map((): TargetUrl => url)),
-		getChange: (
-			url: TargetUrl,
-			workdir: Session,
-		): Effect.Effect<Change, NotReviewable> =>
-			addressOf(url).pipe(
-				Effect.flatMap(({ remote, base, head }) =>
-					asked(cloneOf(remote, workdir)).pipe(
-						Effect.flatMap(
-							(): Effect.Effect<string, HostError> =>
-								asked(diffOf(workdir, `${base}...${head}`)),
-						),
-					),
+const handledOver =
+	(asked: Asked, url: TargetUrl) =>
+	({ remote, base, head }: GitAddress): HandledUrl => ({
+		getChange: (workdir: Session): Effect.Effect<Change, HostError> =>
+			asked(cloneOf(remote, workdir)).pipe(
+				Effect.flatMap(
+					(): Effect.Effect<string, HostError> =>
+						asked(diffOf(workdir, `${base}...${head}`)),
 				),
 				Effect.map((diff: string): Change => changeOf(url, pagesOf(diff))),
 			),
+	});
+
+const gitHostOver = (git: Git): Pick<Host, "canHandle"> => {
+	const asked = askedOver(git);
+
+	return {
+		canHandle: (url: TargetUrl): Effect.Effect<HandledUrl, UnknownFormat> =>
+			addressOf(url).pipe(Effect.map(handledOver(asked, url))),
 	};
 };
 

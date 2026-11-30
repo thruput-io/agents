@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import type { Agent } from "../../domain/agent.ts";
 import type { Assignment } from "../../domain/assignment.ts";
 import { Change } from "../../domain/change.ts";
-import type { Host, NotReviewable } from "../../domain/host.ts";
+import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
 import { HostError } from "../../domain/host-error.ts";
 import { NoReview } from "../../domain/no-review.ts";
 import { NotStarted } from "../../domain/not-started.ts";
@@ -39,10 +39,11 @@ const rules: Rules = {
 };
 
 const host: Host = {
-	canHandle: (to: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> =>
-		Effect.succeed(to),
-	getChange: (to: TargetUrl): Effect.Effect<Change, NotReviewable> =>
-		Effect.succeed(Change.of(to, [])),
+	canHandle: (to: TargetUrl): Effect.Effect<HandledUrl, UnknownFormat> =>
+		Effect.succeed({
+			getChange: (): Effect.Effect<Change, NotReviewable> =>
+				Effect.succeed(Change.of(to, [])),
+		}),
 	postReport: (): Effect.Effect<Outcome, HostError> =>
 		Effect.fail(HostError.create()),
 };
@@ -94,7 +95,7 @@ it("prepare fails with what the host answers", () => {
 	const unknownFormat: UnknownFormat = UnknownFormat.create();
 	const refusing: Host = {
 		...host,
-		getChange: (): Effect.Effect<Change, NotReviewable> =>
+		canHandle: (): Effect.Effect<HandledUrl, UnknownFormat> =>
 			Effect.fail(unknownFormat),
 	};
 	const prepared = MainController.over(refusing, emptyStore(), agent).prepare(

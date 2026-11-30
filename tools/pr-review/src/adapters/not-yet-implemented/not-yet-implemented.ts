@@ -11,7 +11,6 @@ const stopped = (operation: string): Effect.Effect<never> =>
 
 const notYetImplementedHost: Stopping<Host> = {
 	canHandle: (): Effect.Effect<never> => stopped("Host.canHandle"),
-	getChange: (): Effect.Effect<never> => stopped("Host.getChange"),
 	postReport: (): Effect.Effect<never> => stopped("Host.postReport"),
 };
 

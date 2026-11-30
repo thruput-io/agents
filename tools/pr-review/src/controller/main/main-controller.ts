@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { Agent } from "../../domain/agent.ts";
 import type { Change } from "../../domain/change.ts";
-import type { Host, NotReviewable } from "../../domain/host.ts";
+import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
 import type { NoReview } from "../../domain/no-review.ts";
 import type { NotStarted } from "../../domain/not-started.ts";
 import type { Review, ReviewStatus } from "../../domain/review.ts";
@@ -51,8 +51,8 @@ class MainController {
 	): Effect.Effect<Session, NotReviewable | NotStarted | WorkdirFailed> {
 		return this.host.canHandle(url).pipe(
 			Effect.flatMap(
-				(checked: TargetUrl): Effect.Effect<Change, NotReviewable> =>
-					this.host.getChange(checked, session),
+				(handled: HandledUrl): Effect.Effect<Change, NotReviewable> =>
+					handled.getChange(session),
 			),
 			Effect.flatMap(
 				(change: Change): Effect.Effect<Review, WorkdirFailed> =>
