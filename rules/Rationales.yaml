@@ -134,10 +134,10 @@ rationales:
   solutions:
   - marker: SHOULD
     body: |
-      Make the toggle a strategy so that it encodes all options it controls
+      Make a [[Feature toggle]] a [[Strategy]] that encodes all options it controls.
   - marker: SHOULD
     body: |
-      Make overload or specific behavior [[Explicitly named method]]s instead of optional flags
+      Provide [[Overload]]s or [[Explicitly named method]]s instead of [[Optional parameter]]s.
 - id: Tests prove behavior, not execution
   parent: Without Verification It Is Worthless
   body: |

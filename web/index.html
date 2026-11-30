@@ -8,13 +8,12 @@ layout: default
 
 <section id="taxonomy">
   <h2>Taxonomy</h2>
-  <p>Six levels, each a definition with criteria for what belongs to it. Every entry below the root names its parent one level up, so every rule traces back to a value. Standards that a linter enforces live in <a href="{{ site.standards_repository }}">the semgrep repository</a>.</p>
+  <p>Six levels, each a definition stating what belongs to it. Every entry below the root names its parent one level up, so every rule traces back to a value. Standards that a linter enforces live in <a href="{{ site.standards_repository }}">the semgrep repository</a>.</p>
   <ol class="levels">
   {%- for level in site.data.CodingPyramid.levels %}
     <li id="{% include anchor.html id=level.id %}">
       <h3>{{ level.id | escape }}</h3>
       {% include prose.html text=level.specification %}
-      {% include criteria.html criteria=level.criteria %}
     </li>
   {%- endfor %}
   </ol>
@@ -47,7 +46,6 @@ layout: default
     <dt id="{% include anchor.html id=definition.id %}">{{ definition.id | escape }}</dt>
     <dd>
       {% include prose.html text=definition.specification %}
-      {%- include criteria.html criteria=definition.criteria %}
       <p class="enumeration">Exactly these kinds: <span class="ids">{% include references.html ids=definition.closedEnumerationOf %}</span>.</p>
       <p class="enumeration">Kinds known so far: <span class="ids">{% include references.html ids=definition.openEnumerationOf %}</span>.</p>
     </dd>

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://thruput.se/agents/schemas/governance/taxonomy.schema.json",
   "title": "Taxonomy",
-  "description": "A classification scheme: a hierarchy of levels, each a definition with criteria for what belongs to it",
+  "description": "A classification scheme: a hierarchy of levels, each a definition stating what belongs to it",
   "type": "object",
   "properties": {
     "levels": {

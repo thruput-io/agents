@@ -9,7 +9,7 @@ levels:
 - id: Rationale
   parent: Axiom
   specification: |
-    The argument that leads from an [[Axiom]] to a [[Principle]], resting on a [[Document reference]] outside our own documents; it is the only level that argues.
+    The argument that leads from an [[Axiom]] to a [[Principle]]; it is the only level that argues and that may cite a [[Document reference]] outside our own documents.
 - id: Principle
   parent: Rationale
   specification: |

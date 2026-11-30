@@ -277,14 +277,14 @@
         },
         {
           "bookRule": {
-            "ruleset": "https://github.com/ciembor/agent-rules-books/blob/main/domain-driven-design/domain-driven-design.md",
-            "heading": "Make implicit concepts explicit"
+            "ruleset": "https://google.github.io/eng-practices/review/developer/small-cls.html",
+            "heading": "What is Small?"
           },
           "examined": [
             "scripts/verify.sh"
           ],
           "verdict": "clean",
-          "evidence": "The change adds one check to a script and introduces no domain concept that could be left implicit."
+          "evidence": "The change touches one script and stays well within a single self-contained slice."
         }
       ]
     }

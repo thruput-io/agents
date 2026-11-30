@@ -387,7 +387,7 @@ rules:
   group: Tests
   parent: Never fix a bug without a test pinning it
   body: |
-    Any bug fix has a [[Unit test]] pinning it.
+    Pin every bug fix with a [[Unit test]].
 - id: No retry on failure
   marker: MUST NOT
   group: Tests
@@ -485,7 +485,7 @@ rules:
   group: Toolchain & Environment
   parent: Quality axes over competing goods
   body: |
-    [[Developers]] can base weeks of effort on the basis that [[Test]]s and [[Lint rule]]s are operational. A non-operational [[Guardrails Against Doing the Wrong Thing]] may ruin such efforts and cause direct financial damage as well as legal. Report any spotted weakening of [[Guardrails Against Doing the Wrong Thing]] **on detection**—not later, never finishing a task before or delaying in any other way—and make sure via explicit confirmation from the human, as every [[Developer]]'s responsibility.
+    Stop work at once and report any spotted weakening or failure of [[Guardrails Against Doing the Wrong Thing]]—such as non-operational [[Test]]s or [[Lint rule]]s—on detection, never finishing the current task first or delaying in any other way, and continue only after explicit confirmation from the human. [[Developers]] base weeks of effort on those guardrails being operational; a non-operational guardrail can ruin that effort and cause direct financial and legal damage.
 - id: No optionality
   marker: MUST NOT
   group: Contracts
