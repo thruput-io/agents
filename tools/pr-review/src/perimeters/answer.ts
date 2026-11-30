@@ -104,6 +104,11 @@ const a =
 	(value: object): value is Value =>
 		value instanceof kind;
 
+const usageIn = ({ paths }: ClientDocument): string[] =>
+	Object.values(paths)
+		.flatMap((methods): readonly Described[] => Object.values(methods))
+		.map(({ description }: Described): string => description);
+
 const helpAnswer = ({ info, paths }: ClientDocument): Help => ({
 	description: info.description,
 	commands: Object.fromEntries(
@@ -186,4 +191,5 @@ export {
 	pageAnswer,
 	rulesAnswer,
 	standingAnswer,
+	usageIn,
 };

@@ -1,17 +1,34 @@
 #!/usr/bin/env node
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
+import document from "../../../schemas/review-tool-probe.openapi.json" with {
+	type: "json",
+};
 import {
 	notYetImplementedAgent,
 	notYetImplementedHost,
 } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
-import { diskStore } from "../../persistence/disk/disk-store.ts";
+import type { Rulebook } from "../../generated/perimeters/rulebook.g.ts";
+import { usageIn } from "../../perimeters/answer.ts";
+import { diskStoreOver } from "../../persistence/disk/disk-store.ts";
+import { reviewFileAt } from "../../persistence/disk/review-file.ts";
+import { rulebookIn } from "../../persistence/disk/rule-files.ts";
 import { type Printed, run } from "../common/runner.ts";
 import { subTool } from "./sub-commands.ts";
 
+const rulebook: Rulebook = await rulebookIn(
+	fileURLToPath(new URL("../..", import.meta.url)),
+	usageIn(document),
+);
+
 const printed: Printed = await Effect.runPromise(
 	run(
-		subTool(notYetImplementedHost, diskStore, notYetImplementedAgent),
+		subTool(
+			notYetImplementedHost,
+			diskStoreOver(reviewFileAt, rulebook),
+			notYetImplementedAgent,
+		),
 		process.argv.slice(2),
 	),
 );

@@ -1,0 +1,96 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "probes-file",
+		"version": "0.0.0",
+		"description": "The probes file as the review tool reads it when it runs, and everything it reads together with the rule files."
+	},
+	"paths": {},
+	"components": {
+		"schemas": {
+			"Rulebook": {
+				"description": "Everything the review tool reads to know its probes and their rules",
+				"type": "object",
+				"properties": {
+					"rules": {
+						"$ref": "rules.g.schema.json#/properties/rules"
+					},
+					"principles": {
+						"$ref": "principles.g.schema.json#/properties/principles"
+					},
+					"definitions": {
+						"$ref": "definitions.g.schema.json#/properties/definitions"
+					},
+					"assigned": {
+						"$ref": "#/components/schemas/ProbesFile"
+					},
+					"usage": {
+						"type": "array",
+						"items": {
+							"$ref": "domain.openapi.json#/components/schemas/UsageLine"
+						}
+					}
+				},
+				"required": ["rules", "principles", "definitions", "assigned", "usage"]
+			},
+			"ProbesFile": {
+				"description": "The probes file: what every probe is asked to send back, the kinds of probe, and the probes",
+				"type": "object",
+				"properties": {
+					"acknowledgementRequest": {
+						"$ref": "domain.openapi.json#/components/schemas/AcknowledgementRequestText"
+					},
+					"kinds": {
+						"type": "object",
+						"additionalProperties": {
+							"$ref": "#/components/schemas/KindEntry"
+						}
+					},
+					"probes": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ProbeEntry"
+						}
+					}
+				},
+				"required": ["acknowledgementRequest", "kinds", "probes"]
+			},
+			"KindEntry": {
+				"description": "One kind of probe",
+				"type": "object",
+				"properties": {
+					"task": {
+						"$ref": "domain.openapi.json#/components/schemas/ProbeTask"
+					}
+				},
+				"required": ["task"]
+			},
+			"ProbeEntry": {
+				"description": "One probe: its name, the group of rules it is handed, and its kind",
+				"type": "object",
+				"properties": {
+					"name": {
+						"$ref": "#/components/schemas/ProbeEntryName"
+					},
+					"group": {
+						"$ref": "rules.g.schema.json#/properties/rules/items/properties/group"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/ProbeKind"
+					}
+				},
+				"required": ["name", "group", "kind"]
+			},
+			"ProbeEntryName": {
+				"description": "What a probe is called",
+				"type": "string",
+				"pattern": "^[a-z]+(?:-[a-z]+)*$"
+			},
+			"ProbeKind": {
+				"description": "What a kind of probe is called",
+				"type": "string",
+				"minLength": 1
+			}
+		}
+	}
+}

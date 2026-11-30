@@ -3,7 +3,9 @@ import type { Probe } from "../domain/probe.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Session } from "../domain/session.ts";
 import type { Defined, Probes, Task } from "../domain/task.ts";
-import { rulebook } from "../generated/perimeters/rulebook.g.ts";
+import { KindEntry } from "../generated/perimeters/kind-entry.g.ts";
+import type { ProbeEntry } from "../generated/perimeters/probe-entry.g.ts";
+import type { Rulebook } from "../generated/perimeters/rulebook.g.ts";
 import { heldBy, probeIn } from "./probe-session.ts";
 import { TermCodec } from "./term.ts";
 import {
@@ -15,7 +17,9 @@ import {
 	WorkflowCodec,
 } from "./values.ts";
 
-type Assigned = (typeof rulebook.probes)[number];
+type RuleEntry = Rulebook["rules"][number];
+type PrincipleEntry = Rulebook["principles"][number];
+type DefinitionEntry = Rulebook["definitions"][number];
 
 const STEPS: readonly string[] = [
 	"You are one probe of a pull request review performing a read-only inspection. Nobody will answer questions",
@@ -25,42 +29,64 @@ const STEPS: readonly string[] = [
 	"Judge the change against each rule the rules command answers, in order, and report each rule with report",
 ];
 
-const instructionsOf = (task: string): Instructions =>
+const defined = (id: string, text: string): Defined => [
+	TermCodec.decode(id),
+	DefinitionCodec.decode(text.trim()),
+];
+
+const instructionsOf = (rulebook: Rulebook, kind: string): Instructions =>
 	Instructions.of({
 		workflow: WorkflowCodec.decode([...STEPS]),
-		context: ContextCodec.decode(task),
-		usage: UsageCodec.decode([...rulebook.usage]),
+		context: ContextCodec.decode(
+			KindEntry.parse(rulebook.assigned.kinds[kind]).task,
+		),
+		usage: UsageCodec.decode(rulebook.usage),
 		request: AcknowledgementRequestCodec.decode(
-			rulebook.acknowledgementRequest,
+			rulebook.assigned.acknowledgementRequest,
 		),
 	});
 
-const glossaryOf = (): readonly Defined[] =>
-	rulebook.glossary.map(
-		([id, text]: readonly [string, string]): Defined => [
-			TermCodec.decode(id),
-			DefinitionCodec.decode(text),
-		],
-	);
+const glossaryOf = (rulebook: Rulebook): readonly Defined[] => [
+	...rulebook.definitions.map(
+		({ id, specification }: DefinitionEntry): Defined =>
+			defined(id, specification),
+	),
+	...rulebook.principles.map(
+		({ id, body }: PrincipleEntry): Defined => defined(id, body),
+	),
+	...rulebook.rules.map(
+		({ id, body }: RuleEntry): Defined => defined(id, body),
+	),
+];
+
+const rulesOf = (rulebook: Rulebook, group: string): readonly Rule[] =>
+	rulebook.rules
+		.filter((rule: RuleEntry): boolean => rule.group === group)
+		.map(({ id }: RuleEntry): Rule => RuleCodec.decode(id));
 
 const taskFor =
-	(probe: Probe) =>
-	({ rules, task }: Assigned): Task => ({
+	(rulebook: Rulebook, probe: Probe) =>
+	({ group, kind }: ProbeEntry): Task => ({
 		probe,
-		instructions: instructionsOf(task),
-		detailed: instructionsOf(task),
-		rules: rules.map((id: string): Rule => RuleCodec.decode(id)),
-		glossary: glossaryOf(),
+		instructions: instructionsOf(rulebook, kind),
+		detailed: instructionsOf(rulebook, kind),
+		rules: rulesOf(rulebook, group),
+		glossary: glossaryOf(rulebook),
 	});
 
-const tasksOf = (probe: Probe): Probes =>
-	rulebook.probes
-		.filter(({ name }: Assigned): boolean => name === heldBy(probe).name)
-		.map(taskFor(probe));
+const tasksOf =
+	(rulebook: Rulebook) =>
+	(probe: Probe): Probes =>
+		rulebook.assigned.probes
+			.filter(({ name }: ProbeEntry): boolean => name === heldBy(probe).name)
+			.map(taskFor(rulebook, probe));
 
-const probesIn = (session: Session): Probes =>
-	rulebook.probes.flatMap(
-		({ name }: Assigned): Probes => tasksOf(probeIn(session, name)),
-	);
+const probesIn =
+	(rulebook: Rulebook) =>
+	(session: Session): Probes =>
+		rulebook.assigned.probes.flatMap(
+			({ name }: ProbeEntry): Probes =>
+				tasksOf(rulebook)(probeIn(session, name)),
+		);
 
-export { probesIn, tasksOf };
+export { probesIn };

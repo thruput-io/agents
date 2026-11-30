@@ -5,6 +5,7 @@ import type { Rule } from "../domain/rule.ts";
 import type { Session } from "../domain/session.ts";
 import type { Task } from "../domain/task.ts";
 import { probeIn } from "./probe-session.ts";
+import { rulebookSample } from "./rulebook.test-support.ts";
 import { probesIn } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
 import { TermCodec } from "./term.ts";
@@ -22,7 +23,7 @@ const workdir: Session = sessionAt("/work");
 const purpose = probeIn(workdir, "purpose");
 
 const taskOfPurpose = (): readonly Task[] =>
-	probesIn(workdir).filter((task: Task): boolean =>
+	probesIn(rulebookSample)(workdir).filter((task: Task): boolean =>
 		task.probe.isSameAs(purpose),
 	);
 
@@ -63,7 +64,7 @@ it("the probe of a group holds a place in the workdir and is handed the rules of
 });
 
 it("no rule is handed to two probes", () => {
-	const handed = probesIn(workdir).flatMap(rulesOf);
+	const handed = probesIn(rulebookSample)(workdir).flatMap(rulesOf);
 
 	assert.equal(new Set(handed).size, handed.length);
 });
@@ -97,7 +98,7 @@ it("the instructions of a probe end by asking for the sentence the acknowledgeme
 });
 
 it("the instructions of the reuse probe hold the generic steps, the task of its kind and how each command is called", () => {
-	const told = probesIn(workdir)
+	const told = probesIn(rulebookSample)(workdir)
 		.filter((task: Task): boolean =>
 			task.probe.isSameAs(probeIn(workdir, "reuse")),
 		)
@@ -112,7 +113,7 @@ it("the instructions of the reuse probe hold the generic steps, the task of its 
 			[
 				"Judge the change against each rule the rules command answers, in order, and report each rule with report",
 			],
-			"Probe the pull request in review against every rule the rules command answers and report each rule. These rules ask whether the code needed to be written at all: search the repository and the web. Research on the web is required",
+			"Probe the change and search the web",
 			["instructions <probe>: answers the instructions of the probe."],
 		],
 	]);

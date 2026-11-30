@@ -25,6 +25,7 @@ import {
 	pageAnswer,
 	rulesAnswer,
 	standingAnswer,
+	usageIn,
 } from "./answer.ts";
 import { DefinitionCodec, PageCodec } from "./values.ts";
 
@@ -102,5 +103,19 @@ it("every failure is answered by its name", () => {
 			{ failure: "not-acknowledged" },
 			{ failure: "workdir-failed" },
 		],
+	);
+});
+
+it("how the commands are called is read from the descriptions of a contract", () => {
+	assert.deepEqual(
+		usageIn({
+			info: { description: "a tool" },
+			paths: {
+				"/rules": {
+					put: { operationId: "rules", description: "rules <probe>: answers." },
+				},
+			},
+		}),
+		["rules <probe>: answers."],
 	);
 });

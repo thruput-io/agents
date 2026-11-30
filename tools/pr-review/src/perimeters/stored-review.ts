@@ -10,12 +10,14 @@ import { Posted } from "../domain/posted.ts";
 import type { Probe } from "../domain/probe.ts";
 import type { Recorded, Review } from "../domain/review.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
-import type { Probes, Task } from "../domain/task.ts";
 import { Verdict } from "../domain/verdict.ts";
+import type { Rulebook } from "../generated/perimeters/rulebook.g.ts";
+import type { StoredPlace } from "../generated/perimeters/stored-place.g.ts";
 import { StoredRecording } from "../generated/perimeters/stored-recording.g.ts";
 import type { StoredStart } from "../generated/perimeters/stored-start.g.ts";
 import type { StoredVerdict } from "../generated/perimeters/stored-verdict.g.ts";
-import { tasksOf } from "./rulebook.ts";
+import { probesIn } from "./rulebook.ts";
+import { sessionOf } from "./session.ts";
 import {
 	AcknowledgementCodec,
 	PageCodec,
@@ -88,22 +90,19 @@ const storedRecorded = (recorded: Recorded): StoredRecorded =>
 		Match.exhaustive,
 	);
 
-const startedFrom = ({ url, pages, probes }: StoredStart): Review =>
-	Change.of(
-		TargetUrlCodec.decode(url),
-		pages.map((text: string): Page => PageCodec.decode(text)),
-	).review(
-		probes.flatMap(
-			(probe: string): Probes => tasksOf(ProbeCodec.decode(probe)),
-		),
-	);
+const startedFrom =
+	(rulebook: Rulebook, place: StoredPlace) =>
+	({ url, pages }: StoredStart): Review =>
+		Change.of(
+			TargetUrlCodec.decode(url),
+			pages.map((text: string): Page => PageCodec.decode(text)),
+		).review(probesIn(rulebook)(sessionOf(place)));
 
 const storedStart = (review: Review): StoredStart =>
 	review.started(
-		(url: TargetUrl, pages: readonly Page[], probes: Probes): StoredStart => ({
+		(url: TargetUrl, pages: readonly Page[]): StoredStart => ({
 			url: TargetUrlCodec.encode(url),
 			pages: pages.map((page: Page): string => PageCodec.encode(page)),
-			probes: probes.map((task: Task): string => ProbeCodec.encode(task.probe)),
 		}),
 	);
 

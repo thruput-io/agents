@@ -21,16 +21,9 @@
 						"items": {
 							"$ref": "domain.openapi.json#/components/schemas/PageText"
 						}
-					},
-					"probes": {
-						"description": "The session of each sub agent of the review",
-						"type": "array",
-						"items": {
-							"$ref": "domain.openapi.json#/components/schemas/ProbeToken"
-						}
 					}
 				},
-				"required": ["url", "pages", "probes"]
+				"required": ["url", "pages"]
 			},
 			"StoredVerdict": {
 				"description": "That a rule is judged",
@@ -139,6 +132,23 @@
 				"description": "The name of the part of the review",
 				"type": "string",
 				"minLength": 1
+			},
+			"StoredReview": {
+				"description": "What the file of a review holds: what it was started from, and everything that happened since, in order",
+				"type": "object",
+				"properties": {
+					"start": {
+						"$ref": "#/components/schemas/StoredStart"
+					},
+					"recordings": {
+						"description": "What happened, in order",
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/StoredRecording"
+						}
+					}
+				},
+				"required": ["start", "recordings"]
 			}
 		}
 	}

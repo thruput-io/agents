@@ -7,63 +7,72 @@ import type { Rule } from "../domain/rule.ts";
 import { ruleSample, urlSample } from "../domain/sample.test-support.ts";
 import { Verdict } from "../domain/verdict.ts";
 import { WorkdirFailed } from "../domain/workdir-failed.ts";
+import type { StoredReview } from "../generated/perimeters/stored-review.g.ts";
 import {
-	fileIn,
-	fileOf,
 	nothingStored,
 	notWritable,
-	reviewOfText,
-	writtenRecording,
-	writtenReview,
+	placeHeldBy,
+	ReviewText,
+	reviewFrom,
+	storedRecording,
 } from "./disk.ts";
 import { probeIn } from "./probe-session.ts";
 import {
-	purposeRules,
-	purposeRulesAfterTheFirst,
+	everyRule,
+	everyRuleAfterTheFirst,
+	rulebookSample,
 } from "./rulebook.test-support.ts";
-import { tasksOf } from "./rulebook.ts";
+import { probesIn } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
+import { placeOf } from "./session.ts";
+import { storedStart } from "./stored-review.ts";
 import { RuleCodec } from "./values.ts";
 
 const probe = probeIn(sessionAt("/work"), "purpose");
-const review: Review = Change.of(urlSample(), []).review(tasksOf(probe));
+const review: Review = Change.of(urlSample(), []).review(
+	probesIn(rulebookSample)(sessionAt("/work")),
+);
+const started: StoredReview = { start: storedStart(review), recordings: [] };
+const judged: StoredReview = {
+	start: storedStart(review),
+	recordings: [
+		storedRecording(probe, Verdict.on(ruleSample("Stated purpose"))),
+	],
+};
 
-const remainingIn = (text: string): readonly string[] =>
-	reviewOfText(text)
-		.status()
-		.remaining.map((rule: Rule): string => RuleCodec.encode(rule));
+const remainingIn = (stored: StoredReview): readonly Rule[] =>
+	reviewFrom(rulebookSample, placeOf(sessionAt("/work")))(stored).status()
+		.remaining;
 
-it("a review is kept in one file in its workdir", () => {
-	assert.equal(fileIn(sessionAt("/work")), "/work/review.jsonl");
+const rulesNamed = (names: readonly RuleText[]): readonly Rule[] =>
+	names.map((name: RuleText): Rule => RuleCodec.decode(name));
+
+type RuleText = ReturnType<typeof RuleCodec.encode>;
+
+it("a probe leads to the place of its review", () => {
+	assert.deepEqual(placeHeldBy(probe), placeOf(sessionAt("/work")));
 });
 
-it("a probe leads to the file of its review", () => {
-	const held = probeIn(sessionAt("/work"), "purpose");
-
-	assert.equal(fileOf(held), "/work/review.jsonl");
+it("a review is written as one line for its start and one for each recording", () => {
+	assert.equal(ReviewText.encode(judged).trimEnd().split("\n").length, 2);
 });
 
-it("a review is written as one line", () => {
-	assert.equal(writtenReview(review).trimEnd().split("\n").length, 1);
+it("a written review reads back as what was written", () => {
+	assert.deepEqual(ReviewText.decode(ReviewText.encode(judged)), judged);
 });
 
-it("a written review reads back with every rule left", () => {
-	assert.deepEqual(remainingIn(writtenReview(review)), purposeRules);
+it("a stored review reads back with every rule left", () => {
+	assert.deepEqual(remainingIn(started), rulesNamed(everyRule));
 });
 
-it("a line written after the review is applied to it when read", () => {
-	const text = [
-		writtenReview(review),
-		writtenRecording(probe, Verdict.on(ruleSample("Stated purpose"))),
-	].join("");
-
-	assert.deepEqual(remainingIn(text), purposeRulesAfterTheFirst);
+it("what is recorded after the start is applied to the review when read", () => {
+	assert.deepEqual(remainingIn(judged), rulesNamed(everyRuleAfterTheFirst));
 });
 
 it("nothing stored is a no review", () => {
-	assert.equal(nothingStored() instanceof NoReview, true);
+	assert.deepEqual(nothingStored(), NoReview.create());
 });
 
 it("a file that cannot be written is a failed workdir", () => {
-	assert.equal(notWritable() instanceof WorkdirFailed, true);
+	assert.deepEqual(notWritable(), WorkdirFailed.create());
 });

@@ -14,38 +14,48 @@ import {
 	ruleSample,
 	urlSample,
 } from "../domain/sample.test-support.ts";
+import type { Session } from "../domain/session.ts";
 import { Verdict } from "../domain/verdict.ts";
-import { reviewOfText, writtenRecording, writtenReview } from "./disk.ts";
+import { ReviewText, reviewFrom, storedRecording } from "./disk.ts";
 import { probeIn } from "./probe-session.ts";
-import { purposeRulesAfterTheFirst } from "./rulebook.test-support.ts";
-import { tasksOf } from "./rulebook.ts";
+import {
+	everyRuleAfterTheFirst,
+	rulebookSample,
+} from "./rulebook.test-support.ts";
+import { probesIn } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
+import { placeOf } from "./session.ts";
+import { storedStart } from "./stored-review.ts";
 import { TermCodec } from "./term.ts";
 import { AcknowledgementCodec, PageCodec, RuleCodec } from "./values.ts";
 
-const probe: Probe = probeIn(sessionAt("/work"), "purpose");
+const workdir: Session = sessionAt("/work");
+const probe: Probe = probeIn(workdir, "purpose");
 const sentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 const started: Review = Change.of(urlSample(), [pageSample()]).review(
-	tasksOf(probe),
+	probesIn(rulebookSample)(workdir),
 );
-const text = [
-	writtenReview(started),
-	writtenRecording(probe, AcknowledgementCodec.decode(sentence)),
-	writtenRecording(probe, Forward.create()),
-	writtenRecording(probe, Verdict.on(ruleSample("Stated purpose"))),
-	writtenRecording(probe, HostError.create()),
-	writtenRecording(probe, Posted.create()),
-].join("");
+const text = ReviewText.encode({
+	start: storedStart(started),
+	recordings: [
+		storedRecording(probe, AcknowledgementCodec.decode(sentence)),
+		storedRecording(probe, Forward.create()),
+		storedRecording(probe, Verdict.on(ruleSample("Stated purpose"))),
+		storedRecording(probe, HostError.create()),
+		storedRecording(probe, Posted.create()),
+	],
+});
 
-const readBack = (): Review => reviewOfText(text);
+const readBack = (): Review =>
+	reviewFrom(rulebookSample, placeOf(workdir))(ReviewText.decode(text));
 
 it("a review read back has the same rules left", () => {
 	assert.deepEqual(
 		readBack()
 			.status()
 			.remaining.map((rule: Rule): string => RuleCodec.encode(rule)),
-		purposeRulesAfterTheFirst,
+		everyRuleAfterTheFirst,
 	);
 });
 
@@ -83,5 +93,11 @@ it("a review read back still defines its terms", () => {
 });
 
 it("text that does not hold what a review was started from is not read", () => {
-	assert.throws((): Review => reviewOfText('{"url":""}\n'));
+	assert.throws(
+		(): Review =>
+			reviewFrom(
+				rulebookSample,
+				placeOf(workdir),
+			)(ReviewText.decode('{"url":""}\n')),
+	);
 });

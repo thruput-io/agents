@@ -103,6 +103,8 @@ const statusDto = (params: Asked): Dto<Asked, Session> => ({
 		),
 });
 
+const sessionOf = (place: StoredPlace): Session => Session.in(createdAt(place));
+
 const askedOf = (session: Session): Asked =>
 	SessionOfAsked.encode(SessionShape.parse(session));
 
@@ -120,5 +122,6 @@ export {
 	placeOf,
 	placeUnder,
 	prepareDto,
+	sessionOf,
 	statusDto,
 };
