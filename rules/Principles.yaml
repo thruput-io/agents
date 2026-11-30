@@ -131,7 +131,7 @@ principles:
   parent: Premature optimization and Jackson's rules
   body: |
     Working behavior is delivered in small slices first, code is structured for [[Readability]] second, and only bottlenecks proved by [[Evidence]] are optimized last.
-- id: Chatty I/O
+- id: Main rule of Optimization - don't do it
   parent: Amdahl's Law and the I/O-bound reality
   body: |
-    [[Calls over the network]] are batched, never iterated over.
+    [[In-memory operation]]s are not optimized; [[Calls over the network]] are batched, never iterated over.

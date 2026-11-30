@@ -566,12 +566,12 @@ rules:
 - id: No iteration over calls over the network
   marker: MUST NOT
   group: Performance
-  parent: Chatty I/O
+  parent: Main rule of Optimization - don't do it
   body: |
     Iterate over [[Calls over the network]].
 - id: No performance motivations on in-memory operations
   marker: MUST NOT
   group: Performance
-  parent: Make it work, make it right, make it fast
+  parent: Main rule of Optimization - don't do it
   body: |
     Motivate any [[Change]] by [[Performance]] on [[In-memory operation]]s; a performance change reduces [[Calls over the network]] or addresses a bottleneck proven by a named measurement as [[Evidence]].
