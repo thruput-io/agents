@@ -18,7 +18,7 @@ import {
 	everyRuleAfterTheFirst,
 	rulebookSample,
 } from "../../perimeters/rulebook.test-support.ts";
-import { probesIn } from "../../perimeters/rulebook.ts";
+import { rulesOver } from "../../perimeters/rulebook.ts";
 import { sessionAt } from "../../perimeters/session.test-support.ts";
 import { prepareDto } from "../../perimeters/session.ts";
 import { RuleCodec } from "../../perimeters/values.ts";
@@ -29,13 +29,14 @@ const workdir: Session = sessionAt("/work");
 const probe: Probe = probeIn(workdir, "purpose");
 const purpose: Rule = ruleSample("Stated purpose");
 const review: Review = Change.of(urlSample(), []).review(
-	probesIn(rulebookSample)(workdir),
+	rulesOver(rulebookSample).probesIn(workdir),
 );
 
 const storeOver = (kept: Kept): HistoryStore => diskStoreOver(filesOver(kept));
 
 const remainingOf = (found: History): readonly Rule[] =>
-	found.reviewOf(probesIn(rulebookSample)(workdir)).status().remaining;
+	found.reviewOf(rulesOver(rulebookSample).probesIn(workdir)).status()
+		.remaining;
 
 const rulesNamed = (names: readonly RuleCodecText[]): readonly Rule[] =>
 	names.map((name: RuleCodecText): Rule => RuleCodec.decode(name));

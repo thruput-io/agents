@@ -8,6 +8,7 @@ import { NoReview } from "../../domain/no-review.ts";
 import type { Probe } from "../../domain/probe.ts";
 import type { Recorded, Review } from "../../domain/review.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
+import type { Rules } from "../../domain/rules.ts";
 import {
 	createdSample,
 	pageSample,
@@ -19,7 +20,6 @@ import {
 } from "../../domain/sample.test-support.ts";
 import type { Session } from "../../domain/session.ts";
 import type { Probes } from "../../domain/task.ts";
-import type { TaskSource } from "../../domain/task-source.ts";
 import { Verdict } from "../../domain/verdict.ts";
 import { reviewStoreOver } from "./reviews.ts";
 
@@ -28,9 +28,9 @@ const purpose = ruleSample("Stated purpose");
 const unused = ruleSample("Delete unused");
 const probes: Probes = [taskSample(probe, [purpose, unused])];
 
-const tasks: TaskSource = {
-	probesIn: (): Effect.Effect<Probes> => Effect.succeed(probes),
-	probesBeside: (): Effect.Effect<Probes> => Effect.succeed(probes),
+const rules: Rules = {
+	probesIn: (): Probes => probes,
+	probesBeside: (): Probes => probes,
 };
 
 const historyOf = (recorded: readonly Recorded[]): History =>
@@ -55,7 +55,7 @@ const keeping = (recorded: Recorded[]): HistoryStore => ({
 });
 
 const storeOver = (recorded: Recorded[]): ReviewStore =>
-	reviewStoreOver(keeping(recorded), tasks);
+	reviewStoreOver(keeping(recorded), rules);
 
 it("a review in a session has every rule of its probes left when nothing is recorded", async () => {
 	const review = await Effect.runPromise(

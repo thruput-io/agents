@@ -23,7 +23,7 @@ import {
 	everyRuleAfterTheFirst,
 	rulebookSample,
 } from "./rulebook.test-support.ts";
-import { probesIn } from "./rulebook.ts";
+import { rulesOver } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
 import { historyFrom, storedStart } from "./stored-review.ts";
 import { TermCodec } from "./term.ts";
@@ -34,7 +34,7 @@ const probe: Probe = probeIn(workdir, "purpose");
 const sentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 const started: Review = Change.of(urlSample(), [pageSample()]).review(
-	probesIn(rulebookSample)(workdir),
+	rulesOver(rulebookSample).probesIn(workdir),
 );
 const text = ReviewText.encode({
 	start: storedStart(started),
@@ -49,7 +49,7 @@ const text = ReviewText.encode({
 
 const readBack = (): Review =>
 	historyFrom(ReviewText.decode(text)).reviewOf(
-		probesIn(rulebookSample)(workdir),
+		rulesOver(rulebookSample).probesIn(workdir),
 	);
 
 it("a review read back has the same rules left", () => {

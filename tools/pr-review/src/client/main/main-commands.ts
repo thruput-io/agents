@@ -3,8 +3,8 @@ import document from "../../../schemas/review-tool.openapi.json" with {
 	type: "json",
 };
 import type { MainController } from "../../controller/main/main-controller.ts";
+import type { Rules } from "../../domain/rules.ts";
 import type { Session } from "../../domain/session.ts";
-import type { Probes } from "../../domain/task.ts";
 import {
 	type Answer,
 	failureAnswer,
@@ -17,16 +17,13 @@ import {
 import { statusAnswer } from "../../perimeters/status-answer.ts";
 import type { Commands } from "../common/runner.ts";
 
-const mainCommands = (
-	controller: MainController,
-	probesFor: (session: Session) => Probes,
-): Commands => ({
+const mainCommands = (controller: MainController, rules: Rules): Commands => ({
 	prepare: (
 		commandArguments: readonly string[],
 	): Effect.Effect<Answer, Answer> =>
 		prepareCommandOf(commandArguments).pipe(
 			Effect.flatMap(({ url, workdir }) =>
-				controller.prepare(url, workdir, probesFor),
+				controller.prepare(url, workdir, rules),
 			),
 			Effect.flatMap((session: Session) =>
 				controller.status(session).pipe(Effect.map(statusAnswer(session))),
@@ -44,11 +41,8 @@ const mainCommands = (
 		),
 });
 
-const mainTool = (
-	controller: MainController,
-	probesFor: (session: Session) => Probes,
-): Commands => ({
-	...mainCommands(controller, probesFor),
+const mainTool = (controller: MainController, rules: Rules): Commands => ({
+	...mainCommands(controller, rules),
 	"-h": (): Effect.Effect<Answer, Answer> =>
 		Effect.succeed(helpAnswer(document)),
 });

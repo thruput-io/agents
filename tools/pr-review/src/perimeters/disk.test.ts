@@ -21,7 +21,7 @@ import {
 	everyRuleAfterTheFirst,
 	rulebookSample,
 } from "./rulebook.test-support.ts";
-import { probesIn } from "./rulebook.ts";
+import { rulesOver } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
 import { placeOf } from "./session.ts";
 import { historyFrom, storedStart } from "./stored-review.ts";
@@ -29,7 +29,7 @@ import { RuleCodec } from "./values.ts";
 
 const probe = probeIn(sessionAt("/work"), "purpose");
 const review: Review = Change.of(urlSample(), []).review(
-	probesIn(rulebookSample)(sessionAt("/work")),
+	rulesOver(rulebookSample).probesIn(sessionAt("/work")),
 );
 const started: StoredReview = { start: storedStart(review), recordings: [] };
 const judged: StoredReview = {
@@ -41,7 +41,7 @@ const judged: StoredReview = {
 
 const remainingIn = (stored: StoredReview): readonly Rule[] =>
 	historyFrom(stored)
-		.reviewOf(probesIn(rulebookSample)(sessionAt("/work")))
+		.reviewOf(rulesOver(rulebookSample).probesIn(sessionAt("/work")))
 		.status().remaining;
 
 const rulesNamed = (names: readonly RuleText[]): readonly Rule[] =>

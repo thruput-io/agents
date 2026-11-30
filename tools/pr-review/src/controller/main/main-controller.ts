@@ -6,6 +6,7 @@ import type { NoReview } from "../../domain/no-review.ts";
 import type { NotStarted } from "../../domain/not-started.ts";
 import type { Review, ReviewStatus } from "../../domain/review.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
+import type { Rules } from "../../domain/rules.ts";
 import { Session } from "../../domain/session.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 import type { Probes } from "../../domain/task.ts";
@@ -30,7 +31,7 @@ class MainController {
 	prepare(
 		url: TargetUrl,
 		workdir: Workdir,
-		probesFor: (session: Session) => Probes,
+		rules: Rules,
 	): Effect.Effect<Session, NotReviewable | NotStarted | WorkdirFailed> {
 		return this.store.created(workdir).pipe(
 			Effect.map(Session.in),
@@ -38,7 +39,7 @@ class MainController {
 				(
 					session: Session,
 				): Effect.Effect<Session, NotReviewable | NotStarted | WorkdirFailed> =>
-					this.started(url, session, probesFor(session)),
+					this.started(url, session, rules.probesIn(session)),
 			),
 		);
 	}

@@ -71,4 +71,4 @@ const rulebookSample: Rulebook = {
 	usage: ["instructions <probe>: answers the instructions of the probe."],
 };
 
-export { everyRule, everyRuleAfterTheFirst, purposeRules, rulebookSample };
+export { everyRule, everyRuleAfterTheFirst, rulebookSample };

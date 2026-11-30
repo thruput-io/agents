@@ -6,22 +6,21 @@ import type { NoReview } from "../../domain/no-review.ts";
 import type { Probe } from "../../domain/probe.ts";
 import type { Recorded, Review } from "../../domain/review.ts";
 import type { NotRecorded, ReviewStore } from "../../domain/review-store.ts";
+import type { Rules } from "../../domain/rules.ts";
 import type { Session } from "../../domain/session.ts";
-import type { Probes } from "../../domain/task.ts";
-import type { TaskSource } from "../../domain/task-source.ts";
 
-const reviewed =
-	(probes: Effect.Effect<Probes>) =>
-	(history: History): Effect.Effect<Review> =>
-		Effect.map(probes, (found: Probes): Review => history.reviewOf(found));
+const besideProbe =
+	(rules: Rules, probe: Probe) =>
+	(history: History): Review =>
+		history.reviewOf(rules.probesBeside(probe));
 
 const assigned = (
 	histories: HistoryStore,
-	tasks: TaskSource,
+	rules: Rules,
 	probe: Probe,
 ): Effect.Effect<Assignment, NoReview> =>
 	histories.ofProbe(probe).pipe(
-		Effect.flatMap(reviewed(tasks.probesBeside(probe))),
+		Effect.map(besideProbe(rules, probe)),
 		Effect.flatMap(
 			(review: Review): Effect.Effect<Assignment, NoReview> =>
 				review.assignmentOf(probe),
@@ -30,26 +29,31 @@ const assigned = (
 
 const reviewStoreOver = (
 	histories: HistoryStore,
-	tasks: TaskSource,
+	rules: Rules,
 ): ReviewStore => ({
 	created: histories.created,
 	save: histories.save,
 	inWorkdir: (session: Session): Effect.Effect<Review, NoReview> =>
 		histories
 			.inWorkdir(session)
-			.pipe(Effect.flatMap(reviewed(tasks.probesIn(session)))),
+			.pipe(
+				Effect.map(
+					(history: History): Review =>
+						history.reviewOf(rules.probesIn(session)),
+				),
+			),
 	ofProbe: (probe: Probe): Effect.Effect<Assignment, NoReview> =>
-		assigned(histories, tasks, probe),
+		assigned(histories, rules, probe),
 	append: (
 		probe: Probe,
 		recorded: Recorded,
 	): Effect.Effect<Review, NotRecorded> =>
-		assigned(histories, tasks, probe).pipe(
+		assigned(histories, rules, probe).pipe(
 			Effect.flatMap(
 				(): Effect.Effect<History, NotRecorded> =>
 					histories.append(probe, recorded),
 			),
-			Effect.flatMap(reviewed(tasks.probesBeside(probe))),
+			Effect.map(besideProbe(rules, probe)),
 		),
 });
 

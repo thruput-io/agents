@@ -10,6 +10,7 @@ import { NoReview } from "../../domain/no-review.ts";
 import { NotStarted } from "../../domain/not-started.ts";
 import type { Poster } from "../../domain/posting.ts";
 import type { Rule } from "../../domain/rule.ts";
+import type { Rules } from "../../domain/rules.ts";
 import {
 	probeSample,
 	ruleSample,
@@ -30,9 +31,12 @@ type Outcome = Parameters<Poster["post"]>[1];
 
 const url: TargetUrl = urlSample();
 const workdir: Workdir = workdirSample();
-const probesFor = (): Probes => probes;
 const purpose: Rule = ruleSample("Stated purpose");
 const probes: Probes = [taskSample(probeSample("probe-1"), [purpose])];
+const rules: Rules = {
+	probesIn: (): Probes => probes,
+	probesBeside: (): Probes => probes,
+};
 
 const host: Host = {
 	getChange: (to: TargetUrl): Effect.Effect<Change, NotReviewable> =>
@@ -55,7 +59,7 @@ it("prepare answers the rules the review has to judge", () => {
 		agent,
 	);
 	const prepared = controller
-		.prepare(url, workdir, probesFor)
+		.prepare(url, workdir, rules)
 		.pipe(Effect.flatMap((session: Session) => controller.status(session)));
 
 	assert.deepEqual(Effect.runSync(prepared).remaining, [purpose]);
@@ -77,7 +81,7 @@ it("prepare spawns a sub agent for each probe", () => {
 		MainController.over(host, emptyStore(), recording).prepare(
 			url,
 			workdir,
-			probesFor,
+			rules,
 		),
 	);
 
@@ -94,7 +98,7 @@ it("prepare fails with what the host answers", () => {
 	const prepared = MainController.over(refusing, emptyStore(), agent).prepare(
 		url,
 		workdir,
-		probesFor,
+		rules,
 	);
 
 	assert.equal(Effect.runSync(Effect.flip(prepared)), unknownFormat);
@@ -109,7 +113,7 @@ it("prepare fails when a sub agent is not started", () => {
 	const prepared = MainController.over(host, emptyStore(), stalling).prepare(
 		url,
 		workdir,
-		probesFor,
+		rules,
 	);
 
 	assert.equal(Effect.runSync(Effect.flip(prepared)), notStarted);
@@ -122,7 +126,7 @@ it("status answers how the prepared review stands", () => {
 		agent,
 	);
 	const answered = controller
-		.prepare(url, workdir, probesFor)
+		.prepare(url, workdir, rules)
 		.pipe(Effect.flatMap((session: Session) => controller.status(session)));
 
 	assert.deepEqual(Effect.runSync(answered).remaining, [purpose]);

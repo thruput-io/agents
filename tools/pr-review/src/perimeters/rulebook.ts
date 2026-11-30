@@ -1,10 +1,9 @@
-import { Effect } from "effect";
 import { Instructions } from "../domain/instructions.ts";
 import type { Probe } from "../domain/probe.ts";
 import type { Rule } from "../domain/rule.ts";
+import type { Rules } from "../domain/rules.ts";
 import type { Session } from "../domain/session.ts";
 import type { Defined, Probes, Task } from "../domain/task.ts";
-import type { TaskSource } from "../domain/task-source.ts";
 import { KindEntry } from "../generated/perimeters/kind-entry.g.ts";
 import type { ProbeEntry } from "../generated/perimeters/probe-entry.g.ts";
 import type { Rulebook } from "../generated/perimeters/rulebook.g.ts";
@@ -92,18 +91,10 @@ const probesIn =
 				tasksOf(rulebook)(probeIn(session, name)),
 		);
 
-const taskSourceOver = (read: Effect.Effect<Rulebook>): TaskSource => ({
-	probesIn: (session: Session): Effect.Effect<Probes> =>
-		Effect.map(
-			read,
-			(rulebook: Rulebook): Probes => probesIn(rulebook)(session),
-		),
-	probesBeside: (probe: Probe): Effect.Effect<Probes> =>
-		Effect.map(
-			read,
-			(rulebook: Rulebook): Probes =>
-				probesIn(rulebook)(sessionOf(heldBy(probe).place)),
-		),
+const rulesOver = (rulebook: Rulebook): Rules => ({
+	probesIn: probesIn(rulebook),
+	probesBeside: (probe: Probe): Probes =>
+		probesIn(rulebook)(sessionOf(heldBy(probe).place)),
 });
 
-export { probesIn, taskSourceOver };
+export { rulesOver };

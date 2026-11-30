@@ -6,7 +6,7 @@ import type { Session } from "../domain/session.ts";
 import type { Task } from "../domain/task.ts";
 import { probeIn } from "./probe-session.ts";
 import { rulebookSample } from "./rulebook.test-support.ts";
-import { probesIn } from "./rulebook.ts";
+import { rulesOver } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
 import { TermCodec } from "./term.ts";
 import {
@@ -23,9 +23,9 @@ const workdir: Session = sessionAt("/work");
 const purpose = probeIn(workdir, "purpose");
 
 const taskOfPurpose = (): readonly Task[] =>
-	probesIn(rulebookSample)(workdir).filter((task: Task): boolean =>
-		task.probe.isSameAs(purpose),
-	);
+	rulesOver(rulebookSample)
+		.probesIn(workdir)
+		.filter((task: Task): boolean => task.probe.isSameAs(purpose));
 
 const rulesOf = (task: Task): readonly string[] =>
 	task.rules.map((rule: Rule): string => RuleCodec.encode(rule));
@@ -64,9 +64,18 @@ it("the probe of a group holds a place in the workdir and is handed the rules of
 });
 
 it("no rule is handed to two probes", () => {
-	const handed = probesIn(rulebookSample)(workdir).flatMap(rulesOf);
+	const handed = rulesOver(rulebookSample).probesIn(workdir).flatMap(rulesOf);
 
 	assert.equal(new Set(handed).size, handed.length);
+});
+
+it("the probes beside a probe are handed the rules the probes of its session are handed", () => {
+	const rules = rulesOver(rulebookSample);
+
+	assert.deepEqual(
+		rules.probesBeside(purpose).map(rulesOf),
+		rules.probesIn(workdir).map(rulesOf),
+	);
 });
 
 it("the glossary of a probe defines a rule, a principle and a definition", () => {
@@ -98,7 +107,8 @@ it("the instructions of a probe end by asking for the sentence the acknowledgeme
 });
 
 it("the instructions of the reuse probe hold the generic steps, the task of its kind and how each command is called", () => {
-	const told = probesIn(rulebookSample)(workdir)
+	const told = rulesOver(rulebookSample)
+		.probesIn(workdir)
 		.filter((task: Task): boolean =>
 			task.probe.isSameAs(probeIn(workdir, "reuse")),
 		)

@@ -8,7 +8,7 @@ import {
 } from "../../controller/common/stand-in.test-support.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
 import { rulebookSample } from "../../perimeters/rulebook.test-support.ts";
-import { probesIn } from "../../perimeters/rulebook.ts";
+import { rulesOver } from "../../perimeters/rulebook.ts";
 import { sessionAt } from "../../perimeters/session.test-support.ts";
 import { askedOf } from "../../perimeters/session.ts";
 import { type Commands, type Printed, run } from "../common/runner.ts";
@@ -17,7 +17,7 @@ import { mainTool } from "./main-commands.ts";
 const tool = (): Commands =>
 	mainTool(
 		MainController.over(host, emptyStore(), agent),
-		probesIn(rulebookSample),
+		rulesOver(rulebookSample),
 	);
 
 const standingIn = ({
