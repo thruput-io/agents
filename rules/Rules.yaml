@@ -376,6 +376,12 @@ rules:
   parent: Test-Driven Development
   body: |
     Measure the [[Code coverage]] of [[Production code]] in the build.
+- id: No tests for test code
+  marker: MUST NOT
+  group: Tests
+  parent: Verification ends the chain
+  body: |
+    Test [[Verification code]] with yet more code.
 - id: Troubleshooting unit test
   marker: MUST
   group: Tests
