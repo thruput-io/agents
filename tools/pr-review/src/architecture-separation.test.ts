@@ -20,12 +20,12 @@ const TEST = /\.(?:test|test-support|narrow-test)\.ts$/u;
 const ENTRY_POINTS =
 	"{src/client/main/review-tool.ts,src/client/sub/review-tool-probe.ts}";
 
-it("only the entry points depend on adapters", async () => {
+it("only the entry points depend on adapters or persistence", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
 		.inPath("src/client/**", { except: { inPath: ENTRY_POINTS } })
 		.shouldNot()
 		.dependOnFiles()
-		.inPath("src/adapters/**")
+		.inPath("{src/adapters/**,src/persistence/**}")
 		.check({ allowEmptyTests: true });
 
 	assert.deepEqual(violations, []);
@@ -101,13 +101,15 @@ it("generated files exist only in the generated folder", async () => {
 	assert.deepEqual(violations, []);
 });
 
-it("narrow tests exist only beside adapters", async () => {
+it("narrow tests exist only beside adapters and persistence", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath(NARROW_TEST, { except: { inPath: "src/adapters/**" } })
+		.inPath(NARROW_TEST, {
+			except: { inPath: "{src/adapters/**,src/persistence/**}" },
+		})
 		.should()
 		.adhereTo(
 			(): boolean => false,
-			"A narrow test tests an adapter and sits beside it",
+			"A narrow test tests an adapter or persistence and sits beside it",
 		)
 		.check({ allowEmptyTests: true });
 

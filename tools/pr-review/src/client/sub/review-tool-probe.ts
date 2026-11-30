@@ -5,18 +5,13 @@ import {
 	notYetImplementedAgent,
 	notYetImplementedHost,
 } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
-import { diskFiles } from "../../adapters/persistence/disk/disk-files.ts";
-import { diskStoreOver } from "../../adapters/persistence/disk/disk-store.ts";
+import { diskStore } from "../../persistence/disk/disk-store.ts";
 import { type Printed, run } from "../common/runner.ts";
 import { subTool } from "./sub-commands.ts";
 
 const printed: Printed = await Effect.runPromise(
 	run(
-		subTool(
-			notYetImplementedHost,
-			diskStoreOver(diskFiles),
-			notYetImplementedAgent,
-		),
+		subTool(notYetImplementedHost, diskStore, notYetImplementedAgent),
 		process.argv.slice(2),
 	),
 );

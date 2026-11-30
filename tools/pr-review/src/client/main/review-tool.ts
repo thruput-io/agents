@@ -7,8 +7,7 @@ import {
 	notYetImplementedAgent,
 	notYetImplementedHost,
 } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
-import { diskFiles } from "../../adapters/persistence/disk/disk-files.ts";
-import { diskStoreOver } from "../../adapters/persistence/disk/disk-store.ts";
+import { diskStore } from "../../persistence/disk/disk-store.ts";
 import { type Printed, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
 
@@ -16,7 +15,7 @@ const printed: Printed = await Effect.runPromise(
 	run(
 		mainTool(
 			{ ...notYetImplementedHost, ...gitHostOver(gitBinary) },
-			diskStoreOver(diskFiles),
+			diskStore,
 			notYetImplementedAgent,
 		),
 		process.argv.slice(2),
