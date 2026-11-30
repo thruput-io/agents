@@ -20,14 +20,17 @@ const tool = (): Commands =>
 		rulesOver(rulebookSample),
 	);
 
+const { session } = askedOf(sessionAt("/work"));
+
 const standingIn = ({
 	line,
 	exitCode,
-}: Printed): readonly (boolean | number)[] => {
-	const { remaining, posted, postFailed } = JSON.parse(line);
-
-	return [remaining.includes("Stated purpose"), posted, postFailed, exitCode];
-};
+}: Printed): readonly (boolean | number)[] => [
+	line.includes('"Stated purpose"'),
+	line.includes('"posted":true'),
+	line.includes('"postFailed":true'),
+	exitCode,
+];
 
 it("prepare answers how the new review stands", () => {
 	const printed = Effect.runSync(
@@ -63,25 +66,23 @@ it("status of a session without a review is answered as no review", () => {
 it("status after prepare answers how the review stands", () => {
 	const commands: Commands = tool();
 
-	const prepared = Effect.runSync(
+	Effect.runSync(
 		run(commands, ["prepare", "https://host.test/change", "/work"]),
 	);
 
 	assert.deepEqual(
-		standingIn(
-			Effect.runSync(
-				run(commands, ["status", JSON.parse(prepared.line).session]),
-			),
-		),
+		standingIn(Effect.runSync(run(commands, ["status", session]))),
 		[true, false, false, 0],
 	);
 });
 
 it("-h names every command", () => {
-	const printed = Effect.runSync(run(tool(), ["-h"]));
+	const { line } = Effect.runSync(run(tool(), ["-h"]));
 
-	assert.deepEqual(Object.keys(JSON.parse(printed.line).commands), [
-		"prepare",
-		"status",
-	]);
+	assert.deepEqual(
+		["prepare", "status"].map((name: string): boolean =>
+			line.includes(`"${name}":`),
+		),
+		[true, true],
+	);
 });

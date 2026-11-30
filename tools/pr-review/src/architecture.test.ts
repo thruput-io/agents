@@ -120,7 +120,7 @@ it("the disk store depends only on itself and the perimeters", async () => {
 	assert.deepEqual(
 		await dependsOnlyOn(
 			"src/persistence/disk/**",
-			`{src/persistence/disk/**,src/adapters/not-yet-implemented/**,${PERIMETERS}}`,
+			`{src/persistence/disk/**,${PERIMETERS}}`,
 		),
 		[],
 	);

@@ -2,22 +2,25 @@ import { Effect } from "effect";
 import type { CreatedDir } from "../../domain/created-dir.ts";
 import type { History } from "../../domain/history.ts";
 import type { HistoryStore } from "../../domain/history-store.ts";
-import type { NoReview } from "../../domain/no-review.ts";
+import { NoReview } from "../../domain/no-review.ts";
 import type { Probe } from "../../domain/probe.ts";
 import type { Recorded, Review } from "../../domain/review.ts";
 import type { NotRecorded } from "../../domain/review-store.ts";
 import type { Session } from "../../domain/session.ts";
 import type { Workdir } from "../../domain/workdir.ts";
-import type { WorkdirFailed } from "../../domain/workdir-failed.ts";
+import { WorkdirFailed } from "../../domain/workdir-failed.ts";
+import { createdAt, placeOf, placeUnder } from "../../perimeters/session.ts";
 import {
-	nothingStored,
-	notWritable,
+	historyFrom,
 	placeHeldBy,
 	storedRecording,
-} from "../../perimeters/disk.ts";
-import { createdAt, placeOf, placeUnder } from "../../perimeters/session.ts";
-import { historyFrom, storedStart } from "../../perimeters/stored-review.ts";
+	storedStart,
+} from "../../perimeters/stored-review.ts";
 import type { ReviewFile, ReviewFiles } from "./review-file.ts";
+
+const nothingStored = (): NoReview => NoReview.create();
+
+const notWritable = (): WorkdirFailed => WorkdirFailed.create();
 
 const historyIn = (file: ReviewFile): Effect.Effect<History, NoReview> =>
 	Effect.tryPromise({

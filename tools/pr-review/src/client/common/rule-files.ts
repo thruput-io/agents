@@ -1,8 +1,8 @@
-import { Definitions } from "../generated/domain/definitions.g.ts";
-import { Principles } from "../generated/domain/principles.g.ts";
-import { Rules } from "../generated/domain/rules.g.ts";
-import { ProbesFile } from "../generated/perimeters/probes-file.g.ts";
-import { Rulebook } from "../generated/perimeters/rulebook.g.ts";
+import { Definitions } from "../../generated/domain/definitions.g.ts";
+import { Principles } from "../../generated/domain/principles.g.ts";
+import { Rules } from "../../generated/domain/rules.g.ts";
+import { ProbesFile } from "../../generated/perimeters/probes-file.g.ts";
+import { Rulebook } from "../../generated/perimeters/rulebook.g.ts";
 import { yamlOf } from "./yaml.ts";
 
 interface RuleTexts {

@@ -13,16 +13,18 @@ import type { Probe } from "../../domain/probe.ts";
 import type { NotRecorded, ReviewStore } from "../../domain/review-store.ts";
 import type { Rule } from "../../domain/rule.ts";
 import {
-	type Answer,
 	definitionAnswer,
-	failureAnswer,
-	helpAnswer,
 	instructionsAnswer,
-	notReadyAnswer,
 	pageAnswer,
 	rulesAnswer,
 	standingAnswer,
 } from "../../perimeters/answer.ts";
+import {
+	type Answer,
+	failureAnswer,
+	helpAnswer,
+	notReadyAnswer,
+} from "../common/answer.ts";
 import {
 	ackCommandOf,
 	defineCommandOf,
@@ -31,7 +33,7 @@ import {
 	prevCommandOf,
 	reportCommandOf,
 	rulesCommandOf,
-} from "../../perimeters/command-line.ts";
+} from "../common/command-line.ts";
 import type { Commands } from "../common/runner.ts";
 
 type Answered = Effect.Effect<Answer, Answer>;

@@ -11,10 +11,12 @@ import type { Probe } from "../domain/probe.ts";
 import type { Recorded, Review } from "../domain/review.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import { Verdict } from "../domain/verdict.ts";
+import type { StoredPlace } from "../generated/perimeters/stored-place.g.ts";
 import { StoredRecording } from "../generated/perimeters/stored-recording.g.ts";
 import type { StoredReview } from "../generated/perimeters/stored-review.g.ts";
 import type { StoredStart } from "../generated/perimeters/stored-start.g.ts";
 import type { StoredVerdict } from "../generated/perimeters/stored-verdict.g.ts";
+import { heldBy } from "./probe-session.ts";
 import {
 	AcknowledgementCodec,
 	PageCodec,
@@ -117,4 +119,9 @@ const historyFrom = ({ start, recordings }: StoredReview): History =>
 		}),
 	);
 
-export { historyFrom, RecordingCodec, storedStart };
+const placeHeldBy = (probe: Probe): StoredPlace => heldBy(probe).place;
+
+const storedRecording = (probe: Probe, recorded: Recorded): StoredRecording =>
+	RecordingCodec.encode({ probe, recorded });
+
+export { historyFrom, placeHeldBy, storedRecording, storedStart };

@@ -1,15 +1,15 @@
 import { Effect } from "effect";
 import { z } from "zod";
-import type { Acknowledgement } from "../domain/acknowledgement.ts";
-import type { NotValid } from "../domain/not-valid.ts";
-import type { Probe } from "../domain/probe.ts";
-import type { Session } from "../domain/session.ts";
-import type { Term } from "../domain/term.ts";
-import { Verdict } from "../domain/verdict.ts";
+import type { Acknowledgement } from "../../domain/acknowledgement.ts";
+import type { NotValid } from "../../domain/not-valid.ts";
+import type { Probe } from "../../domain/probe.ts";
+import type { Session } from "../../domain/session.ts";
+import type { Term } from "../../domain/term.ts";
+import { Verdict } from "../../domain/verdict.ts";
 import {
 	PrepareBody,
 	StatusBody,
-} from "../generated/perimeters/review-tool.g.ts";
+} from "../../generated/perimeters/review-tool.g.ts";
 import {
 	AckBody,
 	DefineBody,
@@ -18,11 +18,19 @@ import {
 	PrevBody,
 	ReportBody,
 	RulesBody,
-} from "../generated/perimeters/review-tool-probe.g.ts";
+} from "../../generated/perimeters/review-tool-probe.g.ts";
+import {
+	type Preparing,
+	prepareDto,
+	statusDto,
+} from "../../perimeters/session.ts";
+import { TermCodec } from "../../perimeters/term.ts";
+import {
+	AcknowledgementCodec,
+	ProbeCodec,
+	RuleCodec,
+} from "../../perimeters/values.ts";
 import { decoded, made, namedBy, parsedBy } from "./parsing.ts";
-import { type Preparing, prepareDto, statusDto } from "./session.ts";
-import { TermCodec } from "./term.ts";
-import { AcknowledgementCodec, ProbeCodec, RuleCodec } from "./values.ts";
 
 interface CommandLine {
 	readonly name: string;

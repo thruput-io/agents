@@ -1,10 +1,7 @@
 import { Effect } from "effect";
 import { NotValid } from "../../domain/not-valid.ts";
-import { type Answer, failureAnswer } from "../../perimeters/answer.ts";
-import {
-	type CommandLine,
-	commandLineOf,
-} from "../../perimeters/command-line.ts";
+import { type Answer, answerLine, failureAnswer } from "./answer.ts";
+import { type CommandLine, commandLineOf } from "./command-line.ts";
 
 interface Printed {
 	readonly line: string;
@@ -21,7 +18,7 @@ const ANSWERED = 0;
 const REFUSED = 1;
 
 const printed = (answer: Answer, exitCode: number): Printed => ({
-	line: `${JSON.stringify(answer)}\n`,
+	line: answerLine(answer),
 	exitCode,
 });
 

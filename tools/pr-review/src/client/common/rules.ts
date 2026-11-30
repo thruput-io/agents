@@ -3,9 +3,9 @@ import document from "../../../schemas/review-tool-probe.openapi.json" with {
 	type: "json",
 };
 import type { Rules } from "../../domain/rules.ts";
-import { usageIn } from "../../perimeters/answer.ts";
-import { rulebookOf } from "../../perimeters/rule-files.ts";
 import { rulesOver } from "../../perimeters/rulebook.ts";
+import { usageIn } from "./answer.ts";
+import { rulebookOf } from "./rule-files.ts";
 
 const textOf = (file: string): Promise<string> =>
 	readFile(new URL(`../../${file}`, import.meta.url), "utf8");

@@ -1,10 +1,10 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
 import type { StoredPlace } from "../../generated/perimeters/stored-place.g.ts";
-import type { StoredRecording } from "../../generated/perimeters/stored-recording.g.ts";
+import { StoredRecording } from "../../generated/perimeters/stored-recording.g.ts";
 import type { StoredReview } from "../../generated/perimeters/stored-review.g.ts";
-import type { StoredStart } from "../../generated/perimeters/stored-start.g.ts";
-import { RecordingLine, ReviewText, StartLine } from "../../perimeters/disk.ts";
+import { StoredStart } from "../../generated/perimeters/stored-start.g.ts";
 
 interface ReviewFile {
 	readonly create: () => Promise<StoredPlace>;
@@ -17,6 +17,28 @@ type ReviewFiles = (place: StoredPlace) => ReviewFile;
 
 const FILE = "review.jsonl";
 
+const jsonOf = <Shape extends z.ZodType>(
+	shape: Shape,
+): z.ZodCodec<z.ZodString, Shape> =>
+	z.codec(z.string(), shape, {
+		decode: (text: string): z.input<Shape> => JSON.parse(text),
+		encode: (value: z.input<Shape>): string => JSON.stringify(value),
+	});
+
+const StartLine = jsonOf(StoredStart);
+const RecordingLine = jsonOf(StoredRecording);
+
+const reviewReadFrom = (text: string): StoredReview => {
+	const [first = "", ...rest] = text.trimEnd().split("\n");
+
+	return {
+		start: StartLine.decode(first),
+		recordings: rest.map(
+			(line: string): StoredRecording => RecordingLine.decode(line),
+		),
+	};
+};
+
 const reviewFileAt: ReviewFiles = (place: StoredPlace): ReviewFile => {
 	const file = join(place.directory, FILE);
 
@@ -27,7 +49,7 @@ const reviewFileAt: ReviewFiles = (place: StoredPlace): ReviewFile => {
 			return place;
 		},
 		read: async (): Promise<StoredReview> =>
-			ReviewText.decode(await readFile(file, "utf8")),
+			reviewReadFrom(await readFile(file, "utf8")),
 		write: (start: StoredStart): Promise<void> =>
 			writeFile(file, `${StartLine.encode(start)}\n`),
 		append: (recording: StoredRecording): Promise<void> =>

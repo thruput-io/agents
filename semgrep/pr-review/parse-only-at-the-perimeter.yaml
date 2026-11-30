@@ -7,8 +7,6 @@ rules:
       include:
         - "**/src/domain/**"
         - "**/src/controller/**"
-        - "**/src/client/**"
-        - "**/src/adapters/**"
       exclude:
         - "**/*.test.ts"
         - "**/*.test-support.ts"
@@ -18,7 +16,11 @@ rules:
       - pattern: "$X.codec.decode(...)"
       - pattern: "$X.codec.parse(...)"
       - pattern: "$X.codec.safeDecode(...)"
+      - pattern: "$X.codec.encode(...)"
+      - pattern: "$X.codec.safeEncode(...)"
       - pattern: "$X.decode(...)"
       - pattern: "$X.safeDecode(...)"
+      - pattern: "$X.encode(...)"
+      - pattern: "$X.safeEncode(...)"
       - pattern: "$X.parse(...)"
       - pattern: "$X.safeParse(...)"

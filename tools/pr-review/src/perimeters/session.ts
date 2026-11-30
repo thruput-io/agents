@@ -15,11 +15,19 @@ import {
 } from "../generated/perimeters/review-tool.g.ts";
 import { StoredFolder } from "../generated/perimeters/stored-folder.g.ts";
 import { StoredPlace } from "../generated/perimeters/stored-place.g.ts";
-import { jsonOf } from "./json.ts";
 import { TargetUrlCodec } from "./values.ts";
 
 const PrepareWorkdir = PrepareBody.pick({ workdir: true });
-const PlaceText = jsonOf(StoredPlace);
+
+const PlaceLines = z.codec(z.string(), StoredPlace, {
+	decode: (text: string): StoredPlace => {
+		const [session = "", directory = ""] = text.split("\n");
+
+		return StoredPlace.parse({ session, directory });
+	},
+	encode: ({ session, directory }: StoredPlace): string =>
+		`${session}\n${directory}`,
+});
 
 type Prepared = z.output<typeof PrepareBody>;
 type PreparedWorkdir = z.output<typeof PrepareWorkdir>;
@@ -68,11 +76,11 @@ const SessionOfCheckout = z.codec(GitCheckout, SessionShape, {
 const SessionOfAsked = z.codec(StatusBody, SessionShape, {
 	decode: ({ session }: Asked): SessionShape =>
 		SessionOfPlace.decode(
-			PlaceText.decode(Buffer.from(session, "base64url").toString()),
+			PlaceLines.decode(Buffer.from(session, "base64url").toString()),
 		),
 	encode: (shape: SessionShape): Asked => ({
 		session: Buffer.from(
-			PlaceText.encode(SessionOfPlace.encode(shape)),
+			PlaceLines.encode(SessionOfPlace.encode(shape)),
 		).toString("base64url"),
 	}),
 });

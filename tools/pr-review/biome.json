@@ -72,9 +72,9 @@
 		},
 		{
 			"includes": [
-				"scripts/**/*.ts",
 				"src/**/*.test.ts",
 				"src/**/*.narrow-test.ts",
+				"src/**/*.integration-test.ts",
 				"src/**/*.test-support.ts"
 			],
 			"linter": {

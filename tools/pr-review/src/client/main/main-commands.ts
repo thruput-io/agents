@@ -5,16 +5,9 @@ import document from "../../../schemas/review-tool.openapi.json" with {
 import type { MainController } from "../../controller/main/main-controller.ts";
 import type { Rules } from "../../domain/rules.ts";
 import type { Session } from "../../domain/session.ts";
-import {
-	type Answer,
-	failureAnswer,
-	helpAnswer,
-} from "../../perimeters/answer.ts";
-import {
-	prepareCommandOf,
-	statusCommandOf,
-} from "../../perimeters/command-line.ts";
 import { statusAnswer } from "../../perimeters/status-answer.ts";
+import { type Answer, failureAnswer, helpAnswer } from "../common/answer.ts";
+import { prepareCommandOf, statusCommandOf } from "../common/command-line.ts";
 import type { Commands } from "../common/runner.ts";
 
 const mainCommands = (controller: MainController, rules: Rules): Commands => ({

@@ -17,7 +17,7 @@ import {
 } from "../domain/sample.test-support.ts";
 import type { Session } from "../domain/session.ts";
 import { Verdict } from "../domain/verdict.ts";
-import { ReviewText, storedRecording } from "./disk.ts";
+import type { StoredReview } from "../generated/perimeters/stored-review.g.ts";
 import { probeIn } from "./probe-session.ts";
 import {
 	everyRuleAfterTheFirst,
@@ -25,7 +25,7 @@ import {
 } from "./rulebook.test-support.ts";
 import { rulesOver } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
-import { historyFrom, storedStart } from "./stored-review.ts";
+import { historyFrom, storedRecording, storedStart } from "./stored-review.ts";
 import { TermCodec } from "./term.ts";
 import { AcknowledgementCodec, PageCodec, RuleCodec } from "./values.ts";
 
@@ -36,7 +36,7 @@ const sentence =
 const started: Review = Change.of(urlSample(), [pageSample()]).review(
 	rulesOver(rulebookSample).probesIn(workdir),
 );
-const text = ReviewText.encode({
+const stored: StoredReview = {
 	start: storedStart(started),
 	recordings: [
 		storedRecording(probe, AcknowledgementCodec.decode(sentence)),
@@ -45,12 +45,10 @@ const text = ReviewText.encode({
 		storedRecording(probe, HostError.create()),
 		storedRecording(probe, Posted.create()),
 	],
-});
+};
 
 const readBack = (): Review =>
-	historyFrom(ReviewText.decode(text)).reviewOf(
-		rulesOver(rulebookSample).probesIn(workdir),
-	);
+	historyFrom(stored).reviewOf(rulesOver(rulebookSample).probesIn(workdir));
 
 it("a review read back has the same rules left", () => {
 	assert.deepEqual(
@@ -95,5 +93,8 @@ it("a review read back still defines its terms", () => {
 });
 
 it("text that does not hold what a review was started from is not read", () => {
-	assert.throws((): History => historyFrom(ReviewText.decode('{"url":""}\n')));
+	assert.throws(
+		(): History =>
+			historyFrom({ start: { url: "", pages: [] }, recordings: [] }),
+	);
 });

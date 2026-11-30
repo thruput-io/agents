@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import type { Answer } from "../../perimeters/answer.ts";
+import type { Answer } from "./answer.ts";
 import { type Commands, run } from "./runner.ts";
 
 const commands: Commands = {

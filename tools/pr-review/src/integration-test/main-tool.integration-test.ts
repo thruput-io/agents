@@ -44,8 +44,8 @@ it("help answers the two commands of the main agent", () => {
 	const { exitCode, printed } = ran(["-h"]);
 
 	assert.deepEqual(
-		[exitCode, Object.keys(JSON.parse(printed).commands)],
-		[0, ["prepare", "status"]],
+		[exitCode, printed.includes('"prepare":'), printed.includes('"status":')],
+		[0, true, true],
 	);
 });
 

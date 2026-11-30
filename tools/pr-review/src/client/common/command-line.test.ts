@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { NotValid } from "../domain/not-valid.ts";
-import { ruleSample } from "../domain/sample.test-support.ts";
+import { NotValid } from "../../domain/not-valid.ts";
+import { ruleSample } from "../../domain/sample.test-support.ts";
+import { sessionAt } from "../../perimeters/session.test-support.ts";
+import { askedOf, placeOf, placeUnder } from "../../perimeters/session.ts";
+import { TermCodec } from "../../perimeters/term.ts";
+import {
+	AcknowledgementCodec,
+	ProbeCodec,
+	TargetUrlCodec,
+} from "../../perimeters/values.ts";
 import {
 	ackCommandOf,
 	commandLineOf,
@@ -12,10 +20,6 @@ import {
 	rulesCommandOf,
 	statusCommandOf,
 } from "./command-line.ts";
-import { sessionAt } from "./session.test-support.ts";
-import { askedOf, placeOf, placeUnder } from "./session.ts";
-import { TermCodec } from "./term.ts";
-import { AcknowledgementCodec, ProbeCodec, TargetUrlCodec } from "./values.ts";
 
 const sentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
