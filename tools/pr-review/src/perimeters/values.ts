@@ -19,13 +19,16 @@ import { DefinitionText } from "../generated/domain/definition-text.g.ts";
 import { Page as PageShape } from "../generated/domain/page.g.ts";
 import { PageText } from "../generated/domain/page-text.g.ts";
 import { Probe as ProbeShape } from "../generated/domain/probe.g.ts";
+import { ProbeTask } from "../generated/domain/probe-task.g.ts";
 import { ProbeToken } from "../generated/domain/probe-token.g.ts";
 import { Rule as RuleShape } from "../generated/domain/rule.g.ts";
 import { RuleId } from "../generated/domain/rule-id.g.ts";
 import { TargetAddress } from "../generated/domain/target-address.g.ts";
 import { TargetUrl as TargetUrlShape } from "../generated/domain/target-url.g.ts";
 import { Usage as UsageShape } from "../generated/domain/usage.g.ts";
+import { UsageLine } from "../generated/domain/usage-line.g.ts";
 import { Workflow as WorkflowShape } from "../generated/domain/workflow.g.ts";
+import { WorkflowStep } from "../generated/domain/workflow-step.g.ts";
 
 const TargetUrlCodec = z.codec(
 	TargetAddress,
@@ -79,6 +82,9 @@ const DefinitionCodec = z.codec(
 	},
 );
 
+const UsageLines = z.array(UsageLine);
+const WorkflowSteps = z.array(WorkflowStep);
+
 const AcknowledgementCodec = z.codec(
 	AcknowledgementSentence,
 	z.custom<Acknowledgement>(
@@ -110,21 +116,36 @@ const AcknowledgementRequestCodec = z.codec(
 );
 
 const ContextCodec = z.codec(
-	ContextShape,
+	ProbeTask,
 	z.custom<Context>((value): boolean => value instanceof Context),
-	{ decode: Context.of, encode: Context.shapeOf },
+	{
+		decode: (task: z.output<typeof ProbeTask>): Context =>
+			Reflect.construct(Context, [ContextShape.parse({ task })]),
+		encode: (value: Context): z.output<typeof ProbeTask> =>
+			ContextShape.parse(value).task,
+	},
 );
 
 const UsageCodec = z.codec(
-	UsageShape,
+	UsageLines,
 	z.custom<Usage>((value): boolean => value instanceof Usage),
-	{ decode: Usage.of, encode: Usage.shapeOf },
+	{
+		decode: (commands: z.output<typeof UsageLines>): Usage =>
+			Reflect.construct(Usage, [UsageShape.parse({ commands })]),
+		encode: (value: Usage): z.output<typeof UsageLines> =>
+			UsageShape.parse(value).commands,
+	},
 );
 
 const WorkflowCodec = z.codec(
-	WorkflowShape,
+	WorkflowSteps,
 	z.custom<Workflow>((value): boolean => value instanceof Workflow),
-	{ decode: Workflow.of, encode: Workflow.shapeOf },
+	{
+		decode: (steps: z.output<typeof WorkflowSteps>): Workflow =>
+			Reflect.construct(Workflow, [WorkflowShape.parse({ steps })]),
+		encode: (value: Workflow): z.output<typeof WorkflowSteps> =>
+			WorkflowShape.parse(value).steps,
+	},
 );
 
 export {

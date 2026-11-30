@@ -18,9 +18,9 @@ import { Workdir } from "./workdir.ts";
 
 const instructionsSample = (): Instructions =>
 	Instructions.of({
-		workflow: Workflow.of({}),
-		context: Context.of({}),
-		usage: Usage.of({}),
+		workflow: Reflect.construct(Workflow, [{ steps: ["a step"] }]),
+		context: Reflect.construct(Context, [{ task: "a task" }]),
+		usage: Reflect.construct(Usage, [{ commands: ["a command"] }]),
 		request: Reflect.construct(AcknowledgementRequest, [{ text: "a request" }]),
 	});
 

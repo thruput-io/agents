@@ -337,13 +337,21 @@
 				"type": "object",
 				"properties": {
 					"workflow": {
-						"$ref": "domain.openapi.json#/components/schemas/Workflow"
+						"description": "The steps to follow, in order",
+						"type": "array",
+						"items": {
+							"$ref": "domain.openapi.json#/components/schemas/WorkflowStep"
+						}
 					},
 					"context": {
-						"$ref": "domain.openapi.json#/components/schemas/Context"
+						"$ref": "domain.openapi.json#/components/schemas/ProbeTask"
 					},
 					"usage": {
-						"$ref": "domain.openapi.json#/components/schemas/Usage"
+						"description": "How each command is called",
+						"type": "array",
+						"items": {
+							"$ref": "domain.openapi.json#/components/schemas/UsageLine"
+						}
 					},
 					"request": {
 						"$ref": "domain.openapi.json#/components/schemas/AcknowledgementRequestText"

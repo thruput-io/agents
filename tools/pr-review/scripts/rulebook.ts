@@ -22,13 +22,20 @@ type Definitions = z.infer<typeof DefinitionsShape>["definitions"];
 
 interface Assigned {
 	readonly acknowledgementRequest: string;
-	readonly probes: readonly { readonly name: string; readonly group: string }[];
+	readonly kinds: Readonly<Record<string, { readonly task: string }>>;
+	readonly probes: readonly {
+		readonly name: string;
+		readonly group: string;
+		readonly kind: string;
+	}[];
 }
 
 interface Rulebook {
 	readonly acknowledgementRequest: string;
+	readonly usage: readonly string[];
 	readonly probes: readonly {
 		readonly name: string;
+		readonly task: string;
 		readonly rules: readonly string[];
 	}[];
 	readonly glossary: readonly (readonly string[])[];
@@ -38,7 +45,8 @@ const moduleOf = (rulebook: Rulebook): string =>
 	[
 		"interface Rulebook {",
 		"\treadonly acknowledgementRequest: string;",
-		"\treadonly probes: readonly { readonly name: string; readonly rules: readonly string[] }[];",
+		"\treadonly usage: readonly string[];",
+		"\treadonly probes: readonly { readonly name: string; readonly task: string; readonly rules: readonly string[] }[];",
 		"\treadonly glossary: readonly (readonly [string, string])[];",
 		"}",
 		"",
@@ -65,13 +73,14 @@ const assignedIn = (probesFile: string, rules: Rules): Assigned =>
 	z
 		.strictObject({
 			acknowledgementRequest: text,
+			kinds: z.record(text, z.strictObject({ task: text })),
 			probes: z.array(
 				z.strictObject({
 					name: z.string().regex(PROBE_NAME),
 					group: text.refine((group: string): boolean =>
 						rules.some((rule): boolean => rule.group === group),
 					),
-					context: z.enum(["Checkout", "Full context"]),
+					kind: text,
 				}),
 			),
 		})
@@ -89,14 +98,32 @@ const glossaryOf = (
 	...rules.map(({ id, body }) => [id, body.trim()]),
 ];
 
-const rulebookModule = (rulesFolder: string, probesFile: string): string => {
+const ContractShape = z.object({
+	paths: z.record(text, z.object({ put: z.object({ description: text }) })),
+});
+
+const usageIn = (contractFile: string): readonly string[] =>
+	Object.values(
+		ContractShape.parse(parse(readFileSync(contractFile, "utf8"))).paths,
+	).map(({ put }): string => put.description);
+
+const rulebookModule = (
+	rulesFolder: string,
+	probesFile: string,
+	contractFile: string,
+): string => {
 	const rules = rulesIn(rulesFolder);
-	const { probes, acknowledgementRequest } = assignedIn(probesFile, rules);
+	const { probes, kinds, acknowledgementRequest } = assignedIn(
+		probesFile,
+		rules,
+	);
 
 	return moduleOf({
 		acknowledgementRequest,
-		probes: probes.map(({ name, group }) => ({
+		usage: usageIn(contractFile),
+		probes: probes.map(({ name, group, kind }) => ({
 			name,
+			task: z.object({ task: text }).parse(kinds[kind]).task,
 			rules: rules
 				.filter((rule): boolean => rule.group === group)
 				.map((rule): string => rule.id),

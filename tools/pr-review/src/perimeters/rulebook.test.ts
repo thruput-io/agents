@@ -11,8 +11,11 @@ import { TermCodec } from "./term.ts";
 import {
 	AcknowledgementCodec,
 	AcknowledgementRequestCodec,
+	ContextCodec,
 	DefinitionCodec,
 	RuleCodec,
+	UsageCodec,
+	WorkflowCodec,
 } from "./values.ts";
 
 const workdir: Session = sessionAt("/work");
@@ -91,4 +94,26 @@ it("the instructions of a probe end by asking for the sentence the acknowledgeme
 			[true],
 		],
 	);
+});
+
+it("the instructions of the reuse probe hold the generic steps, the task of its kind and how each command is called", () => {
+	const told = probesIn(workdir)
+		.filter((task: Task): boolean =>
+			task.probe.isSameAs(probeIn(workdir, "reuse")),
+		)
+		.map((task: Task) => [
+			WorkflowCodec.encode(task.instructions.workflow()).slice(-1),
+			ContextCodec.encode(task.instructions.context()),
+			UsageCodec.encode(task.instructions.usage()).slice(0, 1),
+		]);
+
+	assert.deepEqual(told, [
+		[
+			[
+				"Judge the change against each rule the rules command answers, in order, and report each rule with report",
+			],
+			"Probe the pull request in review against every rule the rules command answers and report each rule. These rules ask whether the code needed to be written at all: search the repository and the web. Research on the web is required",
+			["instructions <probe>: answers the instructions of the probe."],
+		],
+	]);
 });

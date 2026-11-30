@@ -1,39 +1,49 @@
 acknowledgementRequest: >-
   Acknowledge these instructions by sending exactly this sentence with the ack command: By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool
+kinds:
+  rules:
+    task: >-
+      Probe the pull request in review against every rule the rules command answers and report each rule. Work from the review tool alone
+  reuse:
+    task: >-
+      Probe the pull request in review against every rule the rules command answers and report each rule. These rules ask whether the code needed to be written at all: search the repository and the web. Research on the web is required
+  dead-code:
+    task: >-
+      Probe the pull request in review against every rule the rules command answers and report each rule. These rules ask what the change leaves behind, and finding what it left dead is your task: search the repository. Outside the surface, look only for code this pull request makes dead: a symbol whose last caller it removes, or a branch it makes unreachable
 probes:
   - name: contracts
     group: Contracts
-    context: Full context
+    kind: rules
   - name: conventions
     group: Conventions
-    context: Full context
+    kind: rules
   - name: dead-code
     group: Dead Code
-    context: Checkout
+    kind: dead-code
   - name: domain-model
     group: Domain Model
-    context: Full context
+    kind: rules
   - name: failure-handling
     group: Failure Handling
-    context: Full context
+    kind: rules
   - name: performance
     group: Performance
-    context: Full context
+    kind: rules
   - name: purpose
     group: Purpose
-    context: Full context
+    kind: rules
   - name: reuse
     group: Reuse
-    context: Checkout
+    kind: reuse
   - name: test-pyramid
     group: Test Pyramid
-    context: Full context
+    kind: rules
   - name: tests
     group: Tests
-    context: Full context
+    kind: rules
   - name: toolchain-environment
     group: Toolchain & Environment
-    context: Full context
+    kind: rules
   - name: types
     group: Types
-    context: Full context
+    kind: rules

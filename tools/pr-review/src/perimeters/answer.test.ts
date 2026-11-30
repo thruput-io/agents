@@ -29,9 +29,9 @@ import {
 import { DefinitionCodec, PageCodec } from "./values.ts";
 
 const fourEmptyParts = {
-	workflow: {},
-	context: {},
-	usage: {},
+	workflow: ["a step"],
+	context: "a task",
+	usage: ["a command"],
 	request: "a request",
 };
 

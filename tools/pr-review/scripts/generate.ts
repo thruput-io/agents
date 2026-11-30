@@ -23,6 +23,7 @@ writeFileSync(
 	rulebookModule(
 		resolve(projectRoot, "skills/pr-review/rules"),
 		resolve(root, "probes/probes.yaml"),
+		resolve(root, "schemas/review-tool-probe.openapi.json"),
 	),
 );
 
