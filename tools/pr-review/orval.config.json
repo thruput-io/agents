@@ -4,13 +4,7 @@
 			"target": "schemas/review-tool.openapi.json",
 			"parserOptions": {
 				"externalRefs": {
-					"allow": [
-						"domain.openapi.json",
-						"failures.schema.json",
-						"rules.g.schema.json",
-						"principles.g.schema.json",
-						"definitions.g.schema.json"
-					]
+					"allow": ["domain.openapi.json", "failures.schema.json"]
 				}
 			}
 		},
@@ -33,13 +27,7 @@
 			"target": "schemas/review-tool-probe.openapi.json",
 			"parserOptions": {
 				"externalRefs": {
-					"allow": [
-						"domain.openapi.json",
-						"failures.schema.json",
-						"rules.g.schema.json",
-						"principles.g.schema.json",
-						"definitions.g.schema.json"
-					]
+					"allow": ["domain.openapi.json", "failures.schema.json"]
 				}
 			}
 		},
@@ -62,11 +50,7 @@
 			"target": "schemas/domain.openapi.json",
 			"parserOptions": {
 				"externalRefs": {
-					"allow": [
-						"rules.g.schema.json",
-						"principles.g.schema.json",
-						"definitions.g.schema.json"
-					]
+					"allow": []
 				}
 			}
 		},
@@ -94,12 +78,7 @@
 			"target": "schemas/git-host.openapi.json",
 			"parserOptions": {
 				"externalRefs": {
-					"allow": [
-						"domain.openapi.json",
-						"rules.g.schema.json",
-						"principles.g.schema.json",
-						"definitions.g.schema.json"
-					]
+					"allow": ["domain.openapi.json"]
 				}
 			}
 		},
@@ -127,12 +106,7 @@
 			"target": "schemas/stored-review.openapi.json",
 			"parserOptions": {
 				"externalRefs": {
-					"allow": [
-						"domain.openapi.json",
-						"rules.g.schema.json",
-						"principles.g.schema.json",
-						"definitions.g.schema.json"
-					]
+					"allow": ["domain.openapi.json"]
 				}
 			}
 		},
@@ -160,13 +134,7 @@
 			"target": "schemas/review-tool.openapi.json",
 			"parserOptions": {
 				"externalRefs": {
-					"allow": [
-						"domain.openapi.json",
-						"failures.schema.json",
-						"rules.g.schema.json",
-						"principles.g.schema.json",
-						"definitions.g.schema.json"
-					]
+					"allow": ["domain.openapi.json", "failures.schema.json"]
 				}
 			}
 		},
@@ -211,7 +179,39 @@
 			"override": {
 				"zod": {
 					"version": 4,
-					"unsupported": "error",
+					"unsupported": "warn",
+					"generateXor": true
+				}
+			}
+		}
+	},
+	"governance": {
+		"input": {
+			"target": "schemas/governance.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": [
+						"rules.g.schema.json",
+						"principles.g.schema.json",
+						"definitions.g.schema.json"
+					]
+				}
+			}
+		},
+		"output": {
+			"client": "zod",
+			"mode": "single",
+			"schemas": {
+				"path": "src/generated/domain",
+				"type": "zod"
+			},
+			"schemaFileExtension": ".g.ts",
+			"indexFiles": false,
+			"namingConvention": "kebab-case",
+			"override": {
+				"zod": {
+					"version": 4,
+					"unsupported": "warn",
 					"generateXor": true
 				}
 			}

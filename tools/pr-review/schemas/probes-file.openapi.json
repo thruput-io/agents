@@ -73,7 +73,7 @@
 						"$ref": "#/components/schemas/ProbeEntryName"
 					},
 					"group": {
-						"$ref": "rules.g.schema.json#/properties/rules/items/properties/group"
+						"$ref": "rules.g.schema.json#/$defs/Group"
 					},
 					"kind": {
 						"$ref": "#/components/schemas/ProbeKind"

@@ -1,0 +1,22 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "governance",
+		"version": "0.0.0",
+		"description": "The rules, the principles and the definitions as their governance schemas describe them."
+	},
+	"paths": {},
+	"components": {
+		"schemas": {
+			"Rules": {
+				"$ref": "rules.g.schema.json"
+			},
+			"Principles": {
+				"$ref": "principles.g.schema.json"
+			},
+			"Definitions": {
+				"$ref": "definitions.g.schema.json"
+			}
+		}
+	}
+}

@@ -206,15 +206,6 @@
 				"description": "How one command of the review tool is called and what it answers",
 				"type": "string",
 				"minLength": 1
-			},
-			"Rules": {
-				"$ref": "rules.g.schema.json"
-			},
-			"Principles": {
-				"$ref": "principles.g.schema.json"
-			},
-			"Definitions": {
-				"$ref": "definitions.g.schema.json"
 			}
 		}
 	}
