@@ -254,6 +254,9 @@ definitions:
 - id: Great software
   specification: |
     Alias for [[Great Code]].
+- id: Good Code
+  specification: |
+    Alias for [[Great Code]].
 - id: Bad Code
   specification: |
     Code that drives a software system through [[System Decay]] toward a [[System Failed State]].

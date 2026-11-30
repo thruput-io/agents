@@ -172,7 +172,7 @@ rationales:
 - id: The practitioner decides the outcome
   parent: Competence Applied Is Leverage
   body: |
-    Automation takes over routine work and leaves the [[Practitioner]] with essential judgement (Lisanne Bainbridge, [Ironies of Automation](https://doi.org/10.1016/0005-1098(83)90046-8); Fred Brooks, [No Silver Bullet](https://worrydream.com/refs/Brooks_1986_-_No_Silver_Bullet.pdf)). AI tools disseminate codified practice to novices ([Generative AI at Work](https://www.nber.org/papers/w31161)), while experienced [[Developer]]s were 19% slower with AI tools and believed themselves 20% faster ([METR Early-2025 Study](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/)). We conclude that articulating explicit [[Coding standard]]s is what turns tool speed into [[Quality]].
+    Automation takes over routine work and leaves the [[Practitioner]] with essential judgement (Lisanne Bainbridge, [Ironies of Automation](https://doi.org/10.1016/0005-1098(83)90046-8); Fred Brooks, [No Silver Bullet](https://worrydream.com/refs/Brooks_1986_-_No_Silver_Bullet.pdf)). AI tools disseminate codified practice to novices ([Generative AI at Work](https://www.nber.org/papers/w31161)), while experienced [[Developer]]s were 19% slower with AI tools and believed themselves 20% faster ([METR Early-2025 Study](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/)). We conclude that articulating what is [[Good Code]] and what is [[Bad Code]] is what turns tool speed into [[Quality]].
   solutions:
   - marker: SHOULD
     body: |
