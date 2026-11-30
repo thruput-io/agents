@@ -1,24 +1,24 @@
 levels:
 - id: Value
   specification: |
-    Terminal human intent: a disposition we hold that answers why we chose our [[Axiom]]s and decides the weighings below.
+    A disposition we hold for its own sake about how we work; it is argued from nothing, and every [[Axiom]] answers to one.
 - id: Axiom
   parent: Value
   specification: |
-    An irreducible truth we hold beyond argument.
+    A truth about software development that we hold without proof in service of a [[Value]]; it holds for any technology, and it does not say what to do.
 - id: Rationale
   parent: Axiom
   specification: |
-    The reasoning that turns an [[Axiom]] into a [[Principle]], backed by a [[Document reference]]; it may weigh competing goods.
+    The argument that leads from an [[Axiom]] to a [[Principle]], resting on a [[Document reference]] outside our own documents; it is the only level that argues.
 - id: Principle
   parent: Rationale
   specification: |
-    A short, memorable name for how we design and write code, such as [[Don't Repeat Yourself]] or [[Contract First]], that is cited on its own; its body only clarifies the name, as a present-tense statement.
+    A short, memorable name for how we design and write code, such as [[Don't Repeat Yourself]] or [[Contract First]], that follows from a [[Rationale]] and is cited on its own; its body only clarifies the name, as a present-tense statement.
 - id: Rule
   parent: Principle
   specification: |
-    An explicit, technology-independent requirement or prohibition that enforces a [[Principle]].
+    A technology-independent requirement or prohibition that is either met or broken; it enforces one [[Principle]].
 - id: Standard
   parent: Rule
   specification: |
-    A [[Rule]] implemented for a specific technology so [[Static code analysis]] can enforce it deterministically; most live in dedicated linter repositories rather than in this document.
+    A [[Rule]] bound to one technology in a form [[Static code analysis]] decides without judgement; most live in dedicated linter repositories rather than in this document.
