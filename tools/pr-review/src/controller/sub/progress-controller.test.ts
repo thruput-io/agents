@@ -26,7 +26,7 @@ import {
 } from "../common/stand-in.test-support.ts";
 import { ProgressController } from "./progress-controller.ts";
 
-type Outcome = Parameters<Poster["report"]>[1];
+type Outcome = Parameters<Poster["postReport"]>[1];
 
 const workdir: Session = sessionSample();
 
@@ -105,7 +105,7 @@ it("the last report posts the review once and records it", () => {
 	const posted: Outcome[] = [];
 	const recording: Host = {
 		...host,
-		report: (
+		postReport: (
 			_to: TargetUrl,
 			outcome: Outcome,
 		): Effect.Effect<Outcome, HostError> =>
@@ -135,7 +135,7 @@ it("the last report posts the review once and records it", () => {
 it("a failed post is recorded and the sub agent is still answered", () => {
 	const refusing: Host = {
 		...host,
-		report: (): Effect.Effect<Outcome, HostError> =>
+		postReport: (): Effect.Effect<Outcome, HostError> =>
 			Effect.fail(HostError.create()),
 	};
 	const store: ReviewStore = storeWithReview();

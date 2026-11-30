@@ -23,7 +23,7 @@ import {
 } from "./sample.test-support.ts";
 import { Verdict } from "./verdict.ts";
 
-type Outcome = Parameters<Poster["report"]>[1];
+type Outcome = Parameters<Poster["postReport"]>[1];
 
 const url: TargetUrl = urlSample();
 const one: Probe = probeSample("probe-1");
@@ -43,7 +43,7 @@ const complete: Review = judgedByOne
 	.after(two, Verdict.on(unused));
 
 const accepting: Poster = {
-	report: (
+	postReport: (
 		_to: TargetUrl,
 		outcome: Outcome,
 	): Effect.Effect<Outcome, HostError> => Effect.succeed(outcome),
@@ -80,7 +80,7 @@ it("a review with rules still to judge posts nothing", () => {
 it("a complete review posts every verdict to its target URL", () => {
 	const received: [TargetUrl, number][] = [];
 	const recording: Poster = {
-		report: (
+		postReport: (
 			to: TargetUrl,
 			outcome: Outcome,
 		): Effect.Effect<Outcome, HostError> =>
@@ -114,7 +114,7 @@ it("a review that is already posted posts nothing more", () => {
 it("a failed post is answered as the error of the host", () => {
 	const hostError: HostError = HostError.create();
 	const refusing: Poster = {
-		report: (): Effect.Effect<Outcome, HostError> => Effect.fail(hostError),
+		postReport: (): Effect.Effect<Outcome, HostError> => Effect.fail(hostError),
 	};
 
 	assert.deepEqual(Effect.runSync(complete.posting(refusing)), [hostError]);

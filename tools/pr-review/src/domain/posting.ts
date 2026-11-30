@@ -8,7 +8,7 @@ interface Outcome {
 }
 
 interface Poster {
-	report: (
+	postReport: (
 		url: TargetUrl,
 		outcome: Outcome,
 	) => Effect.Effect<Outcome, HostError>;

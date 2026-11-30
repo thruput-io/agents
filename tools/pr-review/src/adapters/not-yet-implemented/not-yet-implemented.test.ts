@@ -20,10 +20,13 @@ it("the host stops on get change", () => {
 	);
 });
 
-it("the host stops on report", () => {
-	assert.throws((): never => Effect.runSync(notYetImplementedHost.report()), {
-		message: "not yet implemented: Host.report",
-	});
+it("the host stops on post report", () => {
+	assert.throws(
+		(): never => Effect.runSync(notYetImplementedHost.postReport()),
+		{
+			message: "not yet implemented: Host.postReport",
+		},
+	);
 });
 
 it("the agent stops on spawn", () => {

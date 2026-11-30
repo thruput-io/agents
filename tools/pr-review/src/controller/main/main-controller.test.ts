@@ -27,7 +27,7 @@ import type { Workdir } from "../../domain/workdir.ts";
 import { emptyStore } from "../common/stand-in.test-support.ts";
 import { MainController } from "./main-controller.ts";
 
-type Outcome = Parameters<Poster["report"]>[1];
+type Outcome = Parameters<Poster["postReport"]>[1];
 
 const url: TargetUrl = urlSample();
 const workdir: Workdir = workdirSample();
@@ -43,7 +43,7 @@ const host: Host = {
 		Effect.succeed(to),
 	getChange: (to: TargetUrl): Effect.Effect<Change, NotReviewable> =>
 		Effect.succeed(Change.of(to, [])),
-	report: (): Effect.Effect<Outcome, HostError> =>
+	postReport: (): Effect.Effect<Outcome, HostError> =>
 		Effect.fail(HostError.create()),
 };
 
