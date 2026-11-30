@@ -9,8 +9,10 @@ import {
 	notYetImplementedAgent,
 	notYetImplementedHost,
 } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
+import { reviewStoreOver } from "../../controller/common/reviews.ts";
 import type { Rulebook } from "../../generated/perimeters/rulebook.g.ts";
 import { usageIn } from "../../perimeters/answer.ts";
+import { taskSourceOver } from "../../perimeters/rulebook.ts";
 import { diskStoreOver } from "../../persistence/disk/disk-store.ts";
 import { reviewFileAt } from "../../persistence/disk/review-file.ts";
 import { rulebookIn } from "../../persistence/disk/rule-files.ts";
@@ -26,7 +28,10 @@ const printed: Printed = await Effect.runPromise(
 	run(
 		subTool(
 			notYetImplementedHost,
-			diskStoreOver(reviewFileAt, rulebook),
+			reviewStoreOver(
+				diskStoreOver(reviewFileAt),
+				taskSourceOver(Effect.succeed(rulebook)),
+			),
 			notYetImplementedAgent,
 		),
 		process.argv.slice(2),

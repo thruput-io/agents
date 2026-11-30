@@ -11,10 +11,11 @@ import {
 	notYetImplementedAgent,
 	notYetImplementedHost,
 } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
+import { reviewStoreOver } from "../../controller/common/reviews.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
 import type { Rulebook } from "../../generated/perimeters/rulebook.g.ts";
 import { usageIn } from "../../perimeters/answer.ts";
-import { probesIn } from "../../perimeters/rulebook.ts";
+import { probesIn, taskSourceOver } from "../../perimeters/rulebook.ts";
 import { diskStoreOver } from "../../persistence/disk/disk-store.ts";
 import { reviewFileAt } from "../../persistence/disk/review-file.ts";
 import { rulebookIn } from "../../persistence/disk/rule-files.ts";
@@ -31,7 +32,10 @@ const printed: Printed = await Effect.runPromise(
 		mainTool(
 			MainController.over(
 				{ ...notYetImplementedHost, ...gitHostOver(gitBinary) },
-				diskStoreOver(reviewFileAt, rulebook),
+				reviewStoreOver(
+					diskStoreOver(reviewFileAt),
+					taskSourceOver(Effect.succeed(rulebook)),
+				),
 				notYetImplementedAgent,
 			),
 			probesIn(rulebook),

@@ -2,8 +2,8 @@ import { Match } from "effect";
 import { z } from "zod";
 import { Acknowledgement } from "../domain/acknowledgement.ts";
 import { Back } from "../domain/back.ts";
-import { Change } from "../domain/change.ts";
 import { Forward } from "../domain/forward.ts";
+import { type Happened, History } from "../domain/history.ts";
 import { HostError } from "../domain/host-error.ts";
 import type { Page } from "../domain/page.ts";
 import { Posted } from "../domain/posted.ts";
@@ -11,13 +11,10 @@ import type { Probe } from "../domain/probe.ts";
 import type { Recorded, Review } from "../domain/review.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import { Verdict } from "../domain/verdict.ts";
-import type { Rulebook } from "../generated/perimeters/rulebook.g.ts";
-import type { StoredPlace } from "../generated/perimeters/stored-place.g.ts";
 import { StoredRecording } from "../generated/perimeters/stored-recording.g.ts";
+import type { StoredReview } from "../generated/perimeters/stored-review.g.ts";
 import type { StoredStart } from "../generated/perimeters/stored-start.g.ts";
 import type { StoredVerdict } from "../generated/perimeters/stored-verdict.g.ts";
-import { probesIn } from "./rulebook.ts";
-import { sessionOf } from "./session.ts";
 import {
 	AcknowledgementCodec,
 	PageCodec,
@@ -90,14 +87,6 @@ const storedRecorded = (recorded: Recorded): StoredRecorded =>
 		Match.exhaustive,
 	);
 
-const startedFrom =
-	(rulebook: Rulebook, place: StoredPlace) =>
-	({ url, pages }: StoredStart): Review =>
-		Change.of(
-			TargetUrlCodec.decode(url),
-			pages.map((text: string): Page => PageCodec.decode(text)),
-		).review(probesIn(rulebook)(sessionOf(place)));
-
 const storedStart = (review: Review): StoredStart =>
 	review.started(
 		(url: TargetUrl, pages: readonly Page[]): StoredStart => ({
@@ -117,5 +106,15 @@ const RecordingCodec = z.codec(StoredRecording, z.custom<Recording>(), {
 	}),
 });
 
-export type { Recording };
-export { RecordingCodec, startedFrom, storedStart };
+const historyFrom = ({ start, recordings }: StoredReview): History =>
+	History.of(
+		TargetUrlCodec.decode(start.url),
+		start.pages.map((text: string): Page => PageCodec.decode(text)),
+		recordings.map((stored: StoredRecording): Happened => {
+			const { probe, recorded } = RecordingCodec.decode(stored);
+
+			return [probe, recorded];
+		}),
+	);
+
+export { historyFrom, RecordingCodec, storedStart };

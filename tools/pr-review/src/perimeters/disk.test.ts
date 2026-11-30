@@ -13,7 +13,6 @@ import {
 	notWritable,
 	placeHeldBy,
 	ReviewText,
-	reviewFrom,
 	storedRecording,
 } from "./disk.ts";
 import { probeIn } from "./probe-session.ts";
@@ -25,7 +24,7 @@ import {
 import { probesIn } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
 import { placeOf } from "./session.ts";
-import { storedStart } from "./stored-review.ts";
+import { historyFrom, storedStart } from "./stored-review.ts";
 import { RuleCodec } from "./values.ts";
 
 const probe = probeIn(sessionAt("/work"), "purpose");
@@ -41,8 +40,9 @@ const judged: StoredReview = {
 };
 
 const remainingIn = (stored: StoredReview): readonly Rule[] =>
-	reviewFrom(rulebookSample, placeOf(sessionAt("/work")))(stored).status()
-		.remaining;
+	historyFrom(stored)
+		.reviewOf(probesIn(rulebookSample)(sessionAt("/work")))
+		.status().remaining;
 
 const rulesNamed = (names: readonly RuleText[]): readonly Rule[] =>
 	names.map((name: RuleText): Rule => RuleCodec.decode(name));
