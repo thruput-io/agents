@@ -15,6 +15,19 @@ const url: TargetUrl = TargetUrlCodec.decode(
 );
 const workdir: Session = sessionAt("/work");
 
+it("can handle accepts a git range URL and refuses a plain URL", () => {
+	const host = gitHostOver((): Promise<string> => Promise.resolve(""));
+	const plain = TargetUrlCodec.decode("https://host.test/change");
+
+	assert.deepEqual(
+		[
+			Effect.runSync(host.canHandle(url)),
+			Effect.runSync(Effect.flip(host.canHandle(plain))),
+		],
+		[url, UnknownFormat.create()],
+	);
+});
+
 it("get change clones the remote into the workdir and takes the diff of the range", async () => {
 	const asked: (readonly string[])[] = [];
 	const git: Git = (gitArguments: readonly string[]): Promise<string> => {

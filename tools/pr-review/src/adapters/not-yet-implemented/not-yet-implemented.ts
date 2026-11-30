@@ -10,8 +10,9 @@ const stopped = (operation: string): Effect.Effect<never> =>
 	Effect.die(new Error(`not yet implemented: ${operation}`));
 
 const notYetImplementedHost: Stopping<Host> = {
+	canHandle: (): Effect.Effect<never> => stopped("Host.canHandle"),
 	getChange: (): Effect.Effect<never> => stopped("Host.getChange"),
-	post: (): Effect.Effect<never> => stopped("Host.post"),
+	report: (): Effect.Effect<never> => stopped("Host.report"),
 };
 
 const notYetImplementedAgent: Stopping<Agent> = {

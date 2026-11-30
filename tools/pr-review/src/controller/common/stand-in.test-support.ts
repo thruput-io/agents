@@ -25,7 +25,7 @@ import {
 import type { Session } from "../../domain/session.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 
-type Outcome = Parameters<Poster["post"]>[1];
+type Outcome = Parameters<Poster["report"]>[1];
 
 const probe: Probe = probeSample("probe-1");
 const purpose: Rule = ruleSample("Stated purpose");
@@ -34,9 +34,12 @@ const sent: Acknowledgement = acknowledgementSample();
 const change: Change = Change.of(urlSample(), [pageSample()]);
 
 const host: Host = {
+	canHandle: (url: TargetUrl): Effect.Effect<TargetUrl> => Effect.succeed(url),
 	getChange: (): Effect.Effect<Change, NotReviewable> => Effect.succeed(change),
-	post: (_to: TargetUrl, outcome: Outcome): Effect.Effect<Outcome, HostError> =>
-		Effect.succeed(outcome),
+	report: (
+		_to: TargetUrl,
+		outcome: Outcome,
+	): Effect.Effect<Outcome, HostError> => Effect.succeed(outcome),
 };
 
 const agent: Agent = {

@@ -27,7 +27,7 @@ import type { Workdir } from "../../domain/workdir.ts";
 import { emptyStore } from "../common/stand-in.test-support.ts";
 import { MainController } from "./main-controller.ts";
 
-type Outcome = Parameters<Poster["post"]>[1];
+type Outcome = Parameters<Poster["report"]>[1];
 
 const url: TargetUrl = urlSample();
 const workdir: Workdir = workdirSample();
@@ -39,9 +39,11 @@ const rules: Rules = {
 };
 
 const host: Host = {
+	canHandle: (to: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> =>
+		Effect.succeed(to),
 	getChange: (to: TargetUrl): Effect.Effect<Change, NotReviewable> =>
 		Effect.succeed(Change.of(to, [])),
-	post: (): Effect.Effect<Outcome, HostError> =>
+	report: (): Effect.Effect<Outcome, HostError> =>
 		Effect.fail(HostError.create()),
 };
 

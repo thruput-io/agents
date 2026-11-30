@@ -6,6 +6,13 @@ import {
 	notYetImplementedHost,
 } from "./not-yet-implemented.ts";
 
+it("the host stops on can handle", () => {
+	assert.throws(
+		(): never => Effect.runSync(notYetImplementedHost.canHandle()),
+		{ message: "not yet implemented: Host.canHandle" },
+	);
+});
+
 it("the host stops on get change", () => {
 	assert.throws(
 		(): never => Effect.runSync(notYetImplementedHost.getChange()),
@@ -13,9 +20,9 @@ it("the host stops on get change", () => {
 	);
 });
 
-it("the host stops on post", () => {
-	assert.throws((): never => Effect.runSync(notYetImplementedHost.post()), {
-		message: "not yet implemented: Host.post",
+it("the host stops on report", () => {
+	assert.throws((): never => Effect.runSync(notYetImplementedHost.report()), {
+		message: "not yet implemented: Host.report",
 	});
 });
 

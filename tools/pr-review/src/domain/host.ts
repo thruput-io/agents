@@ -17,6 +17,7 @@ type NotReviewable =
 	| HostError;
 
 interface Host extends Poster {
+	canHandle: (url: TargetUrl) => Effect.Effect<TargetUrl, UnknownFormat>;
 	getChange: (
 		url: TargetUrl,
 		workdir: Session,

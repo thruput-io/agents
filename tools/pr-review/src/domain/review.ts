@@ -128,7 +128,7 @@ class Review {
 				onFailure: (): Effect.Effect<readonly Post[]> => Effect.succeed([]),
 				onSuccess: (): Effect.Effect<readonly Post[]> =>
 					poster
-						.post(this.start.url, {
+						.report(this.start.url, {
 							verdicts: this.assigned.flatMap(
 								([, assignment]: Assigned) => assignment.ledger().verdicts,
 							),

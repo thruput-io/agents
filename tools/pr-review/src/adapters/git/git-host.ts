@@ -4,6 +4,7 @@ import type { Host, NotReviewable } from "../../domain/host.ts";
 import { HostError } from "../../domain/host-error.ts";
 import type { Session } from "../../domain/session.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
+import type { UnknownFormat } from "../../domain/unknown-format.ts";
 import { changeOf } from "../../perimeters/change.ts";
 import { addressOf, repositoryOf } from "./git-address.ts";
 import { pagesOf } from "./git-diff.ts";
@@ -37,10 +38,12 @@ const diffOf = (workdir: Session, range: string): readonly string[] => [
 	range,
 ];
 
-const gitHostOver = (git: Git): Pick<Host, "getChange"> => {
+const gitHostOver = (git: Git): Pick<Host, "canHandle" | "getChange"> => {
 	const asked = askedOver(git);
 
 	return {
+		canHandle: (url: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> =>
+			addressOf(url).pipe(Effect.map((): TargetUrl => url)),
 		getChange: (
 			url: TargetUrl,
 			workdir: Session,

@@ -49,7 +49,11 @@ class MainController {
 		session: Session,
 		probes: Probes,
 	): Effect.Effect<Session, NotReviewable | NotStarted | WorkdirFailed> {
-		return this.host.getChange(url, session).pipe(
+		return this.host.canHandle(url).pipe(
+			Effect.flatMap(
+				(checked: TargetUrl): Effect.Effect<Change, NotReviewable> =>
+					this.host.getChange(checked, session),
+			),
 			Effect.flatMap(
 				(change: Change): Effect.Effect<Review, WorkdirFailed> =>
 					this.store.save(session, change.review(probes)),
