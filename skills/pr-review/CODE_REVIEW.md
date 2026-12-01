@@ -34,7 +34,7 @@ The script fails, and the review ends there, in three cases. Report its message 
 
 ### 2. Probe
 
-Dispatch one `probe` subagent per file in `<workdir>/instructions/`, concurrently, the one whose file name ends in `-context.yaml` on the most capable model, each with this message and nothing else, the path being that of its own file:
+Dispatch one `probe` subagent per file in `<workdir>/instructions/`, concurrently — on the fastest/cheapest model available (e.g. `flash` / `haiku`), except the one whose file name ends in `-context.yaml` on the most capable model (e.g. `pro` / `opus`) — each with this message and nothing else, the path being that of its own file:
 
     Read the file <path> and do what it says. It is addressed to you.
 
