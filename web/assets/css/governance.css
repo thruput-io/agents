@@ -2,6 +2,10 @@ main {
   max-width: 1100px;
 }
 
+[id] {
+  scroll-margin-top: 5rem;
+}
+
 .page-header .lead {
   color: var(--thruput-arctic);
   font-size: 1.1rem;
@@ -33,50 +37,8 @@ h1, h2, h3, h4, h5, h6, main h2 {
   color: var(--thruput-arctic);
 }
 
-.criteria {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  font-size: 0.9rem;
-}
-
-.criteria li {
-  border-left: 3px solid var(--thruput-ash);
-  padding-left: 0.75rem;
-  margin: 0.5rem 0;
-}
-
-.criteria li.include {
-  border-left-color: var(--thruput-fjord);
-}
-
-.criteria li.exclude {
-  border-left-style: dashed;
-  border-left-color: var(--thruput-arctic);
-}
-
-.criteria .kind {
-  display: inline-block;
-  margin-top: 0.5rem;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  border-radius: 999px;
-  padding: 0.05rem 0.6rem;
-}
-
-.criteria .include .kind {
-  color: var(--thruput-snow);
-  background: var(--thruput-fjord);
-}
-
-.criteria .exclude .kind {
-  color: var(--thruput-arctic);
-  border: 1px solid var(--thruput-arctic);
-}
-
-.criteria li p,
 .solutions li p,
+.smells li p,
 .entry .body > p:last-child {
   margin-bottom: 0.5rem;
 }
@@ -119,7 +81,8 @@ h1, h2, h3, h4, h5, h6, main h2 {
 .entry .marker,
 .entry .group,
 .entry .context,
-.solutions .marker {
+.solutions .marker,
+.smells .marker {
   font-family: var(--font-body);
   font-size: 0.7rem;
   letter-spacing: 0.08em;
@@ -143,7 +106,8 @@ h1, h2, h3, h4, h5, h6, main h2 {
 }
 
 .entry .group,
-.entry .context {
+.entry .context,
+.smells .marker {
   color: var(--thruput-arctic);
   border: 1px solid var(--thruput-ash);
 }
@@ -152,12 +116,14 @@ h1, h2, h3, h4, h5, h6, main h2 {
   padding-top: 0.5rem;
 }
 
-.solutions {
+.solutions,
+.smells {
   list-style: none;
   padding: 0;
 }
 
-.solutions li {
+.solutions li,
+.smells li {
   display: flex;
   gap: 0.75rem;
   align-items: baseline;
@@ -204,7 +170,7 @@ dl dd {
 .entry .group:empty,
 .entry .context:empty,
 .solutions:not(:has(li)),
-.criteria:not(:has(li)),
+.smells:not(:has(li)),
 .enumeration:not(:has(a)) {
   display: none;
 }
