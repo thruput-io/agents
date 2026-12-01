@@ -38,4 +38,4 @@ standards:
   context: JSON Schema
   parent: ADRs state direction only
   body: |
-    Every [[Architectural Direction]] record lives under `docs/adrs/` and validates against `adr.schema.json`.
+    Every [[Architectural Direction]] record lives under `docs/adrs/` and validates against [adr.schema.json](https://thruput.se/agents/schemas/repository/adr.schema.json).
