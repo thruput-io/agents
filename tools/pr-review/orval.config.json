@@ -86,7 +86,7 @@
 			"client": "zod",
 			"mode": "single",
 			"schemas": {
-				"path": "src/generated/adapters/git",
+				"path": "src/generated/git",
 				"type": "zod"
 			},
 			"schemaFileExtension": ".g.ts",

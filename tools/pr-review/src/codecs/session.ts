@@ -8,8 +8,8 @@ import { Session } from "../domain/session.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import { Workdir } from "../domain/workdir.ts";
 import type { WorkdirFailed } from "../domain/workdir-failed.ts";
-import { GitCheckout } from "../generated/adapters/git/git-checkout.g.ts";
 import { PrepareBody, StatusBody } from "../generated/client/review-tool.g.ts";
+import { GitCheckout } from "../generated/git/git-checkout.g.ts";
 import { PlaceText } from "../generated/persistence/place-text.g.ts";
 import { StoredPlace } from "../generated/persistence/stored-place.g.ts";
 import { instanceOf, TargetUrlCodec } from "./domain-codecs.ts";
@@ -129,8 +129,8 @@ const PrepareCodec = z.codec(
 	},
 );
 
-export type { GitCheckout } from "../generated/adapters/git/git-checkout.g.ts";
 export type { WorkdirPath } from "../generated/domain/workdir-path.g.ts";
+export type { GitCheckout } from "../generated/git/git-checkout.g.ts";
 export type { Preparing };
 export {
 	AskedSessionCodec,

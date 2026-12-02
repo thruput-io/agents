@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TargetUrl } from "../domain/target-url.ts";
-import { GitAddress } from "../generated/adapters/git/git-address.g.ts";
+import { GitAddress } from "../generated/git/git-address.g.ts";
 import { instanceOf, TargetUrlCodec } from "./domain-codecs.ts";
 
 const RANGE = /^(?<remote>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
@@ -35,6 +35,6 @@ const GitAddressCodec = z.codec(GitAddress, instanceOf(TargetUrl), {
 	},
 });
 
-export type { GitAddress } from "../generated/adapters/git/git-address.g.ts";
-export type { GitRemote } from "../generated/adapters/git/git-remote.g.ts";
+export type { GitAddress } from "../generated/git/git-address.g.ts";
+export type { GitRemote } from "../generated/git/git-remote.g.ts";
 export { GitAddressCodec };
