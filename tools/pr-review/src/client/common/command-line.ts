@@ -22,12 +22,12 @@ import type { Session } from "../../domain/session.ts";
 import type { Term } from "../../domain/term.ts";
 import type { Verdict } from "../../domain/verdict.ts";
 import type { WorkdirFailed } from "../../domain/workdir-failed.ts";
-import { CommandArgument } from "../../generated/codecs/command-argument.g.ts";
-import { CommandName } from "../../generated/codecs/command-name.g.ts";
+import { CommandArgument } from "../../generated/client/command-argument.g.ts";
+import { CommandName } from "../../generated/client/command-name.g.ts";
 import {
 	PrepareBody,
 	StatusBody,
-} from "../../generated/codecs/review-tool.g.ts";
+} from "../../generated/client/review-tool.g.ts";
 import {
 	AckBody,
 	DefineBody,
@@ -36,7 +36,7 @@ import {
 	PrevBody,
 	ReportBody,
 	RulesBody,
-} from "../../generated/codecs/review-tool-probe.g.ts";
+} from "../../generated/client/review-tool-probe.g.ts";
 import { type Arguments, decoded, namedBy, parsedBy } from "./parsing.ts";
 
 interface CommandLine {

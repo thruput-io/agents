@@ -9,11 +9,11 @@ import { Session } from "../domain/session.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import { Workdir } from "../domain/workdir.ts";
 import type { WorkdirFailed } from "../domain/workdir-failed.ts";
-import { PlaceText } from "../generated/codecs/place-text.g.ts";
-import { PrepareBody, StatusBody } from "../generated/codecs/review-tool.g.ts";
-import { StoredPlace } from "../generated/codecs/stored-place.g.ts";
+import { PrepareBody, StatusBody } from "../generated/client/review-tool.g.ts";
 import { SessionId } from "../generated/domain/session-id.g.ts";
 import { WorkdirPath } from "../generated/domain/workdir-path.g.ts";
+import { PlaceText } from "../generated/persistence/place-text.g.ts";
+import { StoredPlace } from "../generated/persistence/stored-place.g.ts";
 import { decodeTargetUrl } from "./domain-codecs.ts";
 
 const GitCheckout = z.object({

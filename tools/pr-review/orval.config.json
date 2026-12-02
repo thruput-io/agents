@@ -11,7 +11,7 @@
 		"output": {
 			"client": "zod",
 			"mode": "single",
-			"target": "src/generated/codecs/review-tool.g.ts",
+			"target": "src/generated/client/review-tool.g.ts",
 			"override": {
 				"zod": {
 					"version": 4,
@@ -34,7 +34,7 @@
 		"output": {
 			"client": "zod",
 			"mode": "single",
-			"target": "src/generated/codecs/review-tool-probe.g.ts",
+			"target": "src/generated/client/review-tool-probe.g.ts",
 			"override": {
 				"zod": {
 					"version": 4,
@@ -86,7 +86,7 @@
 			"client": "zod",
 			"mode": "single",
 			"schemas": {
-				"path": "src/generated/codecs",
+				"path": "src/generated/persistence",
 				"type": "zod"
 			},
 			"schemaFileExtension": ".g.ts",
@@ -142,7 +142,7 @@
 			"client": "zod",
 			"mode": "single",
 			"schemas": {
-				"path": "src/generated/codecs",
+				"path": "src/generated/client",
 				"type": "zod"
 			},
 			"schemaFileExtension": ".g.ts",

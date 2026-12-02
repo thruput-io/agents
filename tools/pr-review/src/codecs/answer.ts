@@ -11,7 +11,7 @@ import {
 	type Prev200Response,
 	type Report200Response,
 	Rules200Response,
-} from "../generated/codecs/review-tool-probe.g.ts";
+} from "../generated/client/review-tool-probe.g.ts";
 import type { RuleId } from "../generated/domain/rule-id.g.ts";
 import {
 	encodeAcknowledgementRequest,

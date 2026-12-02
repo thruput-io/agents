@@ -1,7 +1,7 @@
-import type { StoredPlace } from "../../generated/codecs/stored-place.g.ts";
-import type { StoredRecording } from "../../generated/codecs/stored-recording.g.ts";
-import { StoredReview } from "../../generated/codecs/stored-review.g.ts";
-import type { StoredStart } from "../../generated/codecs/stored-start.g.ts";
+import type { StoredPlace } from "../../generated/persistence/stored-place.g.ts";
+import type { StoredRecording } from "../../generated/persistence/stored-recording.g.ts";
+import { StoredReview } from "../../generated/persistence/stored-review.g.ts";
+import type { StoredStart } from "../../generated/persistence/stored-start.g.ts";
 import type { ReviewFile, ReviewFiles } from "./review-file.ts";
 
 type Kept = Map<StoredPlace["directory"], StoredReview>;

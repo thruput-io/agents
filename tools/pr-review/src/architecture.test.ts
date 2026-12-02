@@ -9,7 +9,7 @@ import {
 } from "./architecture.ts";
 
 const LAYOUT =
-	"{src/client/main/**,src/client/sub/**,src/client/common/**,src/controller/main/**,src/controller/sub/**,src/controller/common/**,src/domain/**,src/codecs/**,src/adapters/github/**,src/adapters/azure/**,src/adapters/git/**,src/persistence/memory/**,src/persistence/disk/**,src/adapters/not-yet-implemented/**,src/generated/domain/**,src/generated/client/**,src/generated/codecs/**,src/generated/adapters/**,src/generated/mock-server/**,src/generated/integration-test/**,src/integration-test/**,src/mock-server/**,src/architecture.ts,src/architecture.test.ts,src/architecture-separation.test.ts}";
+	"{src/client/main/**,src/client/sub/**,src/client/common/**,src/controller/main/**,src/controller/sub/**,src/controller/common/**,src/domain/**,src/codecs/**,src/adapters/github/**,src/adapters/azure/**,src/adapters/git/**,src/persistence/memory/**,src/persistence/disk/**,src/adapters/not-yet-implemented/**,src/generated/domain/**,src/generated/client/**,src/generated/adapters/**,src/generated/persistence/**,src/generated/mock-server/**,src/generated/integration-test/**,src/integration-test/**,src/mock-server/**,src/architecture.ts,src/architecture.test.ts,src/architecture-separation.test.ts}";
 
 const UNKNOWN_TYPE =
 	/(?:[:<,|&(=]|=>|\bas|\bextends|\bkeyof)\s*unknown\b(?!-)/u;
@@ -69,21 +69,27 @@ it("the controller depends only on the controller and the domain", async () => {
 	);
 });
 
-it("the codecs depend only on the codecs and the domain", async () => {
-	assert.deepEqual(await dependsOnlyOn("src/codecs/**", `{${CODECS}}`), []);
+it("the codecs depend only on the codecs, the domain and generated boundary contracts", async () => {
+	assert.deepEqual(
+		await dependsOnlyOn(
+			"src/codecs/**",
+			`{${CODECS},src/generated/client/**,src/generated/persistence/**}`,
+		),
+		[],
+	);
 });
 
 const CLIENT_ENTRY_POINTS =
 	"{src/client/main/review-tool.ts,src/client/sub/review-tool-probe.ts}";
 
-it("the client depends only on itself, the controller, the codecs and the domain", async () => {
+it("the client depends only on itself, its generated contracts, the controller, the codecs and the domain", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
 		.inPath("src/client/**", { except: { inPath: CLIENT_ENTRY_POINTS } })
 		.shouldNot()
 		.dependOnFiles()
 		.inPath("src/**", {
 			except: {
-				inPath: `{src/client/**,src/controller/**,${CODECS}}`,
+				inPath: `{src/client/**,src/generated/client/**,src/controller/**,${CODECS}}`,
 			},
 		})
 		.check({ allowEmptyTests: true });
@@ -133,11 +139,11 @@ it("the memory store depends only on itself and the codecs", async () => {
 	);
 });
 
-it("the disk store depends only on itself and the codecs", async () => {
+it("the disk store depends only on itself, its generated contracts and the codecs", async () => {
 	assert.deepEqual(
 		await dependsOnlyOn(
 			"src/persistence/disk/**",
-			`{src/persistence/disk/**,${CODECS}}`,
+			`{src/persistence/disk/**,src/generated/persistence/**,${CODECS}}`,
 		),
 		[],
 	);

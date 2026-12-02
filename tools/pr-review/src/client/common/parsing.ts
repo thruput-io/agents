@@ -2,8 +2,8 @@ import { Effect } from "effect";
 import type { z } from "zod";
 import { notValid as invalid } from "../../codecs/failure-answer.ts";
 import type { NotValid } from "../../domain/not-valid.ts";
-import type { CommandArgument } from "../../generated/codecs/command-argument.g.ts";
-import type { CommandName } from "../../generated/codecs/command-name.g.ts";
+import type { CommandArgument } from "../../generated/client/command-argument.g.ts";
+import type { CommandName } from "../../generated/client/command-name.g.ts";
 
 type Arguments = readonly CommandArgument[];
 
@@ -43,6 +43,6 @@ const namedBy = <Shape>(
 		),
 	);
 
-export type { CommandName } from "../../generated/codecs/command-name.g.ts";
+export type { CommandName } from "../../generated/client/command-name.g.ts";
 export type { Arguments };
 export { decoded, namedBy, parsedBy };

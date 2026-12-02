@@ -8,7 +8,7 @@ const TSCONFIG_PATH = resolve(
 );
 
 const DOMAIN = "src/domain/**,src/generated/domain/**";
-const CODECS = `src/codecs/**,src/generated/codecs/**,${DOMAIN}`;
+const CODECS = `src/codecs/**,${DOMAIN}`;
 
 const dependsOnlyOn = (
 	sourceGlob: string,

@@ -1,4 +1,4 @@
-import type { Rulebook } from "../generated/codecs/rulebook.g.ts";
+import type { Rulebook } from "../generated/client/rulebook.g.ts";
 
 const purposeRules: readonly string[] = [
 	"Stated purpose",

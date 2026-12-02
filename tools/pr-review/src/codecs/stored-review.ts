@@ -9,12 +9,12 @@ import { Posted } from "../domain/posted.ts";
 import type { Recorded, Review } from "../domain/review.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import { Verdict } from "../domain/verdict.ts";
-import type { StoredRecorded } from "../generated/codecs/stored-recorded.g.ts";
-import { StoredRecording } from "../generated/codecs/stored-recording.g.ts";
-import { StoredReview } from "../generated/codecs/stored-review.g.ts";
-import { StoredStart } from "../generated/codecs/stored-start.g.ts";
-import type { StoredVerdict } from "../generated/codecs/stored-verdict.g.ts";
 import type { PageText } from "../generated/domain/page-text.g.ts";
+import type { StoredRecorded } from "../generated/persistence/stored-recorded.g.ts";
+import { StoredRecording } from "../generated/persistence/stored-recording.g.ts";
+import { StoredReview } from "../generated/persistence/stored-review.g.ts";
+import { StoredStart } from "../generated/persistence/stored-start.g.ts";
+import type { StoredVerdict } from "../generated/persistence/stored-verdict.g.ts";
 import {
 	decodeAcknowledgement,
 	decodePage,
