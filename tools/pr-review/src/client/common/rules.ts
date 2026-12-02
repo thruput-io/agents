@@ -4,10 +4,10 @@ import document from "../../../schemas/review-tool-probe.openapi.json" with {
 };
 import { RulebookCodec } from "../../codecs/rulebook.ts";
 import type { Rules } from "../../domain/rules.ts";
+import type { YamlText } from "../../generated/client/yaml-text.g.ts";
 import type { WorkdirPath } from "../../generated/domain/workdir-path.g.ts";
 import { usageIn } from "./answer.ts";
 import { rulebookOf } from "./rule-files.ts";
-import type { YamlText } from "./yaml.ts";
 
 const textOf = (file: WorkdirPath): Promise<YamlText> =>
 	readFile(new URL(`../../${file}`, import.meta.url), "utf8");

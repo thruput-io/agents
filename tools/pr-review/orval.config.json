@@ -184,37 +184,5 @@
 				}
 			}
 		}
-	},
-	"governance": {
-		"input": {
-			"target": "schemas/governance.openapi.json",
-			"parserOptions": {
-				"externalRefs": {
-					"allow": [
-						"rules.g.schema.json",
-						"principles.g.schema.json",
-						"definitions.g.schema.json"
-					]
-				}
-			}
-		},
-		"output": {
-			"client": "zod",
-			"mode": "single",
-			"schemas": {
-				"path": "src/generated/domain",
-				"type": "zod"
-			},
-			"schemaFileExtension": ".g.ts",
-			"indexFiles": false,
-			"namingConvention": "kebab-case",
-			"override": {
-				"zod": {
-					"version": 4,
-					"unsupported": "warn",
-					"generateXor": true
-				}
-			}
-		}
 	}
 }
