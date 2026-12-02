@@ -21,7 +21,7 @@
       "$ref": "id.schema.json"
     },
     "Definition": {
-      "description": "A term, named by its id, with its specification and optionally the criteria deciding whether a concept is an instance of the term. A definition is refined over time by adding criteria. Schemas that extend it add properties",
+      "description": "A term, named by its id, with its specification. Schemas that extend it add properties",
       "type": "object",
       "properties": {
         "id": {
@@ -29,9 +29,6 @@
         },
         "specification": {
           "$ref": "#/$defs/Specification"
-        },
-        "criteria": {
-          "$ref": "#/$defs/Criteria"
         },
         "closedEnumerationOf": {
           "$ref": "#/$defs/ClosedEnumeration"
@@ -72,53 +69,6 @@
     },
     "Specification": {
       "description": "The precise meaning of the term",
-      "$ref": "#/$defs/Prose"
-    },
-    "Criteria": {
-      "description": "Classification criteria deciding whether a concept is an instance of the term",
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "$ref": "#/$defs/Criterion"
-      }
-    },
-    "Criterion": {
-      "description": "One classification criterion, either including a concept or excluding it",
-      "oneOf": [
-        {
-          "$ref": "#/$defs/IncludeCriterion"
-        },
-        {
-          "$ref": "#/$defs/ExcludeCriterion"
-        }
-      ]
-    },
-    "IncludeCriterion": {
-      "description": "A concept matching the statement is an instance of the term",
-      "type": "object",
-      "properties": {
-        "include": {
-          "$ref": "#/$defs/CriterionStatement"
-        }
-      },
-      "required": [
-        "include"
-      ]
-    },
-    "ExcludeCriterion": {
-      "description": "A concept matching the statement is not an instance of the term",
-      "type": "object",
-      "properties": {
-        "exclude": {
-          "$ref": "#/$defs/CriterionStatement"
-        }
-      },
-      "required": [
-        "exclude"
-      ]
-    },
-    "CriterionStatement": {
-      "description": "The heuristic a concept is matched against",
       "$ref": "#/$defs/Prose"
     },
     "Prose": {

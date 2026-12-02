@@ -10,7 +10,7 @@ axioms:
 - id: Shift Left
   parent: Speed Through Discipline
   body: |
-    Do every activity at the earliest point where it can be done.
+    Every activity is done at the earliest point where it can be done.
   analect:
     passage: Analects XV.IX
     text: The mechanic, who wishes to do his work well, must first sharpen his tools.

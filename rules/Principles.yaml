@@ -2,19 +2,19 @@ principles:
 - id: You aren't gonna need it
   parent: Validated user need over speculative scope
   body: |
-    Always implement things when you actually need them, never when you just foresee that you need them ([Ron Jeffries](https://ronjeffries.com/xprog/articles/practices/pracnotneed/)).
+    Things are implemented when they are actually needed, never when they are merely foreseen.
 - id: Do One Thing
   parent: Validated user need over speculative scope
   body: |
-    Make each [[Change]] a minimal, self-contained change that addresses its one stated [[Purpose]] and nothing outside it ([Google Engineering Practices, Small CLs](https://google.github.io/eng-practices/review/developer/small-cls.html)).
+    Each [[Change]] is a minimal, self-contained change that addresses its one stated [[Purpose]] and nothing outside it.
 - id: Principle of Least Astonishment
   parent: Validated user need over speculative scope
   body: |
-    A system behaves in the way [[Users]] expect it to behave, without hidden side effects or surprising outcomes ([Saltzer and Kaashoek](https://en.wikipedia.org/wiki/Principle_of_least_astonishment)).
-- id: Choose boring technology
+    A system behaves in the way [[Users]] expect it to behave, without hidden side effects or surprising outcomes.
+- id: The best code is no code
   parent: Code is a liability, not an asset
   body: |
-    Keep the [[Development Stack]] small and well known: "every company gets about three innovation tokens" ([Dan McKinley](https://mcfunley.com/choose-boring-technology)).
+    Every need is met at the highest rung of the [[Development Stack]] that serves; a lower rung is used only when the one above cannot.
 - id: Convention over Invention
   parent: Clarity over cleverness
   body: |
@@ -22,7 +22,7 @@ principles:
 - id: Push tests down the pyramid
   parent: The Practical Test Pyramid
   body: |
-    Catch a defect on the lowest level of the [[Test Pyramid]] that can catch it.
+    A defect is caught on the lowest level of the [[Test Pyramid]] that can catch it.
 - id: No Comments
   parent: Intent lives where it is checked
   body: |
@@ -30,27 +30,27 @@ principles:
 - id: Fail fast
   parent: Crash, don't guess
   body: |
-    A system fails loudly and at once on an unexpected state; it never continues on a guess. A safeguard that swallows a failure is added only where [[Evidence]] shows the need.
+    A system fails loudly and at once on an unexpected state; it never continues on a guess.
 - id: Fold at Perimeter
-  parent: Translate at the door
+  parent: Anti-Corruption Layer
   body: |
     The [[Foreign shape]] is folded into an [[Encapsulated type]] at the [[Perimeter]] and back only there. Inward of that point nothing sees it.
 - id: Make illegal states unrepresentable
   parent: Encapsulation
   body: |
-    Choose the [[Type system]] over a [[Runtime check]], and model every business rule, transition, and entity as a dedicated type rather than a data bag. A state that cannot be held needs no validator, no test, and no bug report.
+    The [[Type system]] is chosen over a [[Runtime check]], and every business rule, transition, and entity is a dedicated type rather than a data bag. A state that cannot be held needs no validator, no test, and no bug report.
 - id: Parse, don't validate
-  parent: Translate at the door
+  parent: Encapsulation
   body: |
-    Parse raw input once, at the [[Perimeter]], through the [[Validating path of creation]], and pass the type on; never check a primitive and pass the primitive on.
+    Raw input is parsed once at the [[Perimeter]] through a [[Validating path of creation]] into an [[Encapsulated type]], and the validated [[Type]] passes inward. A checked input is always encapsulated as proof of the check; where the language provides no [[Encapsulated type]], the value is at least tagged or renamed by a convention.
 - id: Immutable by default
   parent: Encapsulation
   body: |
     A [[Domain object]] is [[Immutable]]. A validly constructed object that cannot change cannot become invalid.
-- id: No Primitive Obsession
+- id: Primitive Obsession
   parent: Encapsulation
   body: |
-    Any primitive in a method signature is the [[Primitive Obsession]] smell: the value it carries deserves a type of its own. The only exception is a method at the [[Perimeter]].
+    A domain value is never represented by a [[Primitive]] instead of an [[Encapsulated type]]; only the [[Perimeter]] is exempt.
 - id: Avoid optionality
   parent: Optionality Drives Complexity
   body: |
@@ -58,7 +58,7 @@ principles:
 - id: Test-Driven Development
   parent: Tests prove behavior, not execution
   body: |
-    Write a test first.
+    The test is written before the code.
 - id: Never fix a bug without a test pinning it
   parent: Tests prove behavior, not execution
   body: |
@@ -70,7 +70,7 @@ principles:
 - id: Never trust a test you haven't seen fail
   parent: Tests prove behavior, not execution
   body: |
-    A test counts only once it has failed for the behaviour it checks; a test that cannot fail checks nothing.
+    A test counts only once it has failed for the behavior it checks; a test that cannot fail checks nothing.
 - id: F.I.R.S.T.
   parent: Tests prove behavior, not execution
   body: |
@@ -78,15 +78,19 @@ principles:
 - id: Verification ends the chain
   parent: Tests prove behavior, not execution
   body: |
-    All [[Production code]] is tested. [[Verification code]] is not [[Production code]] and is not tested.
+    All [[Production code]] is verified by [[Test]]s, whereas [[Verification code]] is not [[Production code]] and is not itself tested.
 - id: Separation of Concerns
   parent: One concern, one owner
   body: |
-    Each concern has one owner in one layer, and a change to a behaviour touches only its owner.
+    Each concern has one owner in one layer, and a change to a behavior touches only its owner.
 - id: The Toolchain Is the Guardrail
   parent: Make the wrong thing fail
   body: |
     The quality bar is defined once, in the build, and the build makes the wrong thing fail; it is never weakened to let a change through.
+- id: Quality axes over competing goods
+  parent: What wins when values collide
+  body: |
+    Every [[Software quality axis]] wins over any [[Competing good]].
 - id: Prepare reader for evolving producer
   parent: Robustness Principle
   body: |
@@ -94,7 +98,7 @@ principles:
 - id: Adoption is articulation
   parent: The practitioner decides the outcome
   body: |
-    Adopting a tool that applies our standard begins by writing the standard down: the rule an [[AI agent]] needs is the rule a new colleague needs, and the reason it was never written is that it lived as habit. An adoption that leaves our craft no more clearly stated than before has adopted nothing.
+    Adopting a tool that applies our [[Coding standard]] begins by writing the standard down: the [[Rule]] an [[AI agent]] needs is the [[Rule]] a new colleague needs, and the reason it was never written is that it lived as habit. An adoption that leaves our craft no more clearly stated than before has adopted nothing.
 - id: Production Parity
   parent: Environment parity
   body: |
@@ -106,15 +110,15 @@ principles:
 - id: Own the Runtime
   parent: Telemetry over guesswork
   body: |
-    A behavior ships with its [[Signal]]; if we cannot see it, it is not shipped.
+    A behavior ships with the [[Telemetry]] that lets us monitor it; if we cannot see it, it is not shipped.
 - id: Don't Repeat Yourself
   parent: Duplication drifts
   body: |
-    Every piece of knowledge must have a single, unambiguous, authoritative representation within a system ([The Pragmatic Programmer, Tip 15](https://pragprog.com/tips/)).
+    Every piece of knowledge has a single, unambiguous, authoritative representation within a system.
 - id: Replace conditional with polymorphism
   parent: Polymorphism over conditionals
   body: |
-    Resolve variant selection and optional assembly once at the [[Perimeter]] through a [[Factory]], [[Feature]], or [[Builder]], and execute domain and application logic through polymorphic [[Domain object]]s without conditional [[Branching logic]].
+    Variant selection and optional assembly are resolved once at the [[Perimeter]] through a [[Factory]], [[Feature]], or [[Builder]], and domain and application logic executes through polymorphic [[Domain object]]s without conditional [[Branching logic]].
 - id: Contract First
   parent: Agree at the boundary
   body: |
@@ -122,16 +126,12 @@ principles:
 - id: Less is more
   parent: Clarity over cleverness
   body: |
-    Perfection is achieved, not when there is nothing more to add, but when there is nothing left to take away ([Antoine de Saint-Exupéry](https://en.wikiquote.org/wiki/Antoine_de_Saint-Exup%C3%A9ry)). Keep only what serves the intent and remove everything else.
+    Perfection is achieved, not when there is nothing more to add, but when there is nothing left to take away. Only what serves the intent stays; everything else is removed.
 - id: Make it work, make it right, make it fast
   parent: Premature optimization and Jackson's rules
   body: |
-    Deliver working behaviour in small slices first, structure the code clearly for the reader second, and optimise only measured bottlenecks last ([Kent Beck](https://wiki.c2.com/?MakeItWorkMakeItRightMakeItFast)); speed is never bought with less readable code.
-  solutions:
-  - marker: SHOULD
-    body: |
-      Reduce scope, split the [[Pull request]] into several smaller ones, and ship a working slice.
-- id: Iterations over calls over the network is bad design
+    Working behavior is delivered in small slices first, code is structured for [[Readability]] second, and only bottlenecks proved by [[Evidence]] are optimized last.
+- id: Main rule of Optimization - don't do it
   parent: Amdahl's Law and the I/O-bound reality
   body: |
-    Iterations over [[Calls over the network]] is bad design.
+    [[In-memory operation]]s are not optimized; [[Calls over the network]] are batched, never iterated over.

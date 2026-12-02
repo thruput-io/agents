@@ -16,6 +16,11 @@
       <li><span class="marker">{{ solution.marker | escape }}</span>{% include prose.html text=solution.body %}</li>
     {%- endfor %}
     </ul>
+    <ul class="smells">
+    {%- for smell in entry.smells %}
+      <li><span class="marker">SMELL</span>{% include prose.html text=smell %}</li>
+    {%- endfor %}
+    </ul>
     {%- include entry.html depth=deeper parent=entry.id %}
   </div>
 </details>

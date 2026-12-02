@@ -274,6 +274,17 @@
               "observation": "Losing the check's exit status in a pipe into tail"
             }
           ]
+        },
+        {
+          "bookRule": {
+            "ruleset": "https://google.github.io/eng-practices/review/developer/small-cls.html",
+            "heading": "What is Small?"
+          },
+          "examined": [
+            "scripts/verify.sh"
+          ],
+          "verdict": "clean",
+          "evidence": "The change touches one script and stays well within a single self-contained slice."
         }
       ]
     }
