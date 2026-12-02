@@ -6,56 +6,53 @@ import type { Review } from "../domain/review.ts";
 import type { Rule } from "../domain/rule.ts";
 import { ruleSample, urlSample } from "../domain/sample.test-support.ts";
 import { Verdict } from "../domain/verdict.ts";
-import { RuleCodec } from "./domain-codecs.ts";
-import { ProbeSessionCodec } from "./probe-session.ts";
+import { decodeRule } from "./domain-codecs.ts";
+import { decodeProbeSession, encodeProbeSession } from "./probe-session.ts";
 import {
 	everyRule,
 	everyRuleAfterTheFirst,
 	rulebookSample,
 } from "./rulebook.test-support.ts";
-import { RulebookCodec } from "./rulebook.ts";
+import { decodeRulebook } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
-import { PlaceSessionCodec } from "./session.ts";
+import { encodePlaceSession } from "./session.ts";
 import {
-	StoredRecordingCodec,
-	StoredReviewCodec,
-	StoredStartCodec,
+	decodeStoredReview,
+	encodeStoredRecording,
+	encodeStoredStart,
 } from "./stored-review.ts";
 
-const probe = ProbeSessionCodec.decode({
+const probe = decodeProbeSession({
 	name: "purpose",
-	place: PlaceSessionCodec.encode(sessionAt("/work")),
+	place: encodePlaceSession(sessionAt("/work")),
 });
 const review: Review = Change.of(urlSample(), sessionAt("/work"), []).review(
-	RulebookCodec.decode(rulebookSample),
+	decodeRulebook(rulebookSample),
 );
-const started: History = StoredReviewCodec.decode({
-	start: StoredStartCodec.encode(review),
+const started: History = decodeStoredReview({
+	start: encodeStoredStart(review),
 	recordings: [],
 });
-const judged: History = StoredReviewCodec.decode({
-	start: StoredStartCodec.encode(review),
+const judged: History = decodeStoredReview({
+	start: encodeStoredStart(review),
 	recordings: [
-		StoredRecordingCodec.encode([
-			probe,
-			Verdict.on(ruleSample("Stated purpose")),
-		]),
+		encodeStoredRecording([probe, Verdict.on(ruleSample("Stated purpose"))]),
 	],
 });
 
 const remainingIn = (history: History): readonly Rule[] =>
 	history
-		.reviewOf(RulebookCodec.decode(rulebookSample).probesIn(sessionAt("/work")))
+		.reviewOf(decodeRulebook(rulebookSample).probesIn(sessionAt("/work")))
 		.status()
 		.remaining();
 
 const rulesNamed = (names: readonly string[]): readonly Rule[] =>
-	names.map((name: string): Rule => RuleCodec.decode(name));
+	names.map((name: string): Rule => decodeRule(name));
 
 it("a probe leads to the place of its review", () => {
 	assert.deepEqual(
-		ProbeSessionCodec.encode(probe).place,
-		PlaceSessionCodec.encode(sessionAt("/work")),
+		encodeProbeSession(probe).place,
+		encodePlaceSession(sessionAt("/work")),
 	);
 });
 

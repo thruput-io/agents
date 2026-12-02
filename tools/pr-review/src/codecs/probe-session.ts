@@ -1,18 +1,18 @@
 import { Buffer } from "node:buffer";
 import { z } from "zod";
-import { Probe } from "../domain/probe.ts";
+import type { Probe } from "../domain/probe.ts";
 import { StoredProbe } from "../generated/codecs/stored-probe.g.ts";
 import { ProbeToken } from "../generated/domain/probe-token.g.ts";
-import { instanceOf, ProbeCodec } from "./domain-codecs.ts";
+import { decodeProbe, encodeProbe } from "./domain-codecs.ts";
 
 const PROBE = /^(?<name>[^\n]+)\n(?<session>[^\n]+)\n(?<directory>.+)$/su;
 
-const ProbeLines = z.codec(ProbeToken, StoredProbe, {
-	decode: (text: ProbeToken, payload: z.core.ParsePayload): StoredProbe => {
+const DecodeProbeLines = ProbeToken.transform(
+	(text: ProbeToken, ctx: z.RefinementCtx): StoredProbe => {
 		const groups = PROBE.exec(text)?.groups;
 
 		if (groups === undefined) {
-			payload.issues.push({
+			ctx.issues.push({
 				code: "custom",
 				input: text,
 				message: "Invalid probe token",
@@ -27,7 +27,7 @@ const ProbeLines = z.codec(ProbeToken, StoredProbe, {
 			session === undefined ||
 			directory === undefined
 		) {
-			payload.issues.push({
+			ctx.issues.push({
 				code: "custom",
 				input: text,
 				message: "Invalid probe token",
@@ -37,19 +37,22 @@ const ProbeLines = z.codec(ProbeToken, StoredProbe, {
 
 		return { name, place: { session, directory } };
 	},
-	encode: ({ name, place: { session, directory } }: StoredProbe): ProbeToken =>
-		`${name}\n${session}\n${directory}`,
-});
+).pipe(StoredProbe);
 
-const ProbeTokenCodec = z.codec(StoredProbe, instanceOf(Probe), {
-	decode: (stored: StoredProbe): Probe =>
-		ProbeCodec.decode(
-			Buffer.from(ProbeLines.encode(stored)).toString("base64url"),
-		),
-	encode: (probe: Probe): StoredProbe =>
-		ProbeLines.decode(
-			Buffer.from(ProbeCodec.encode(probe), "base64url").toString(),
-		),
-});
+const decodeProbeSession = (raw: StoredProbe): Probe => {
+	const {
+		name,
+		place: { session, directory },
+	} = StoredProbe.decode(raw);
 
-export { ProbeTokenCodec as ProbeSessionCodec };
+	return decodeProbe(
+		Buffer.from(`${name}\n${session}\n${directory}`).toString("base64url"),
+	);
+};
+
+const encodeProbeSession = (probe: Probe): StoredProbe =>
+	DecodeProbeLines.decode(
+		Buffer.from(encodeProbe(probe), "base64url").toString(),
+	);
+
+export { decodeProbeSession, encodeProbeSession };

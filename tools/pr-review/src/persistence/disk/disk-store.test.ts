@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { RuleCodec } from "../../codecs/domain-codecs.ts";
-import { ProbeSessionCodec } from "../../codecs/probe-session.ts";
+import { decodeRule } from "../../codecs/domain-codecs.ts";
+import { decodeProbeSession } from "../../codecs/probe-session.ts";
 import {
 	everyRule,
 	everyRuleAfterTheFirst,
 	rulebookSample,
 } from "../../codecs/rulebook.test-support.ts";
-import { RulebookCodec } from "../../codecs/rulebook.ts";
+import { decodeRulebook } from "../../codecs/rulebook.ts";
 import { sessionAt } from "../../codecs/session.test-support.ts";
-import { PlaceSessionCodec } from "../../codecs/session.ts";
+import { encodePlaceSession } from "../../codecs/session.ts";
 import { Change } from "../../domain/change.ts";
 import type { History } from "../../domain/history.ts";
 import type { HistoryStore } from "../../domain/history-store.ts";
@@ -25,25 +25,25 @@ import { diskStoreOver } from "./disk-store.ts";
 import { filesOver, type Kept } from "./review-file.test-support.ts";
 
 const workdir: Session = sessionAt("/work");
-const probe: Probe = ProbeSessionCodec.decode({
+const probe: Probe = decodeProbeSession({
 	name: "purpose",
-	place: PlaceSessionCodec.encode(workdir),
+	place: encodePlaceSession(workdir),
 });
 const purpose: Rule = ruleSample("Stated purpose");
 const review: Review = Change.of(urlSample(), workdir, []).review(
-	RulebookCodec.decode(rulebookSample),
+	decodeRulebook(rulebookSample),
 );
 
 const storeOver = (kept: Kept): HistoryStore => diskStoreOver(filesOver(kept));
 
 const remainingOf = (found: History): readonly Rule[] =>
 	found
-		.reviewOf(RulebookCodec.decode(rulebookSample).probesIn(workdir))
+		.reviewOf(decodeRulebook(rulebookSample).probesIn(workdir))
 		.status()
 		.remaining();
 
 const rulesNamed = (names: readonly string[]): readonly Rule[] =>
-	names.map((name: string): Rule => RuleCodec.decode(name));
+	names.map((name: string): Rule => decodeRule(name));
 
 it("a saved review is found in its workdir by a store that starts later", async () => {
 	const kept: Kept = new Map();

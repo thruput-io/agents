@@ -1,16 +1,16 @@
 import { z } from "zod";
 import {
 	type Defined,
+	encodeNotReadyAnswer,
 	type NotReady,
-	NotReadyAnswerCodec,
 	type Paged,
 	type Rules,
 	type Standing,
 	type Told,
 } from "../../codecs/answer.ts";
 import {
+	encodeFailureAnswer,
 	type Failure,
-	FailureAnswerCodec,
 	type Refusal,
 } from "../../codecs/failure-answer.ts";
 import type { Status } from "../../codecs/status-answer.ts";
@@ -100,10 +100,10 @@ const helpAnswer = (document: ClientDocument): HelpAnswer => ({
 });
 
 const failureAnswer = (failure: Failure): Refusal =>
-	FailureAnswerCodec.encode(failure);
+	encodeFailureAnswer(failure);
 
 const notReadyAnswer = (refused: Instructions | Failure): NotReady =>
-	NotReadyAnswerCodec.encode(refused);
+	encodeNotReadyAnswer(refused);
 
 const answerLine = (answer: Answer): PrintedLine =>
 	`${AnswerJson.encode(answer)}\n`;

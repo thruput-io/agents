@@ -7,10 +7,6 @@ import type { CommandName } from "../../generated/codecs/command-name.g.ts";
 
 type Arguments = readonly CommandArgument[];
 
-interface Decoding<Input, Value> {
-	readonly decode: (input: Input) => Value;
-}
-
 const notValid = (): NotValid => invalid();
 
 const parsedBy = <Shape>(
@@ -20,10 +16,10 @@ const parsedBy = <Shape>(
 	Effect.try({ try: (): Shape => shape.parse(given), catch: notValid });
 
 const decoded = <Input, Value>(
-	codec: Decoding<Input, Value>,
+	decode: (input: Input) => Value,
 	input: Input,
 ): Effect.Effect<Value, NotValid> =>
-	Effect.try({ try: (): Value => codec.decode(input), catch: notValid });
+	Effect.try({ try: (): Value => decode(input), catch: notValid });
 
 const namedBy = <Shape>(
 	shape: z.ZodType<Shape> & {

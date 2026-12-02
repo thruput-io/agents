@@ -1,11 +1,11 @@
 import { Effect } from "effect";
 import { noReview } from "../../codecs/failure-answer.ts";
-import { ProbeSessionCodec } from "../../codecs/probe-session.ts";
-import { PlaceSessionCodec } from "../../codecs/session.ts";
+import { encodeProbeSession } from "../../codecs/probe-session.ts";
+import { encodePlaceSession } from "../../codecs/session.ts";
 import {
-	StoredRecordingCodec,
-	StoredReviewCodec,
-	StoredStartCodec,
+	decodeStoredReview,
+	encodeStoredRecording,
+	encodeStoredStart,
 } from "../../codecs/stored-review.ts";
 import type { History } from "../../domain/history.ts";
 import type { HistoryStore } from "../../domain/history-store.ts";
@@ -21,11 +21,11 @@ const historyIn = (file: ReviewFile): Effect.Effect<History, NoReview> =>
 	Effect.tryPromise({
 		try: file.read,
 		catch: nothingStored,
-	}).pipe(Effect.map((stored): History => StoredReviewCodec.decode(stored)));
+	}).pipe(Effect.map((stored): History => decodeStoredReview(stored)));
 
 const saved = (file: ReviewFile, review: Review): Effect.Effect<Review> =>
 	Effect.promise(
-		(): Promise<void> => file.write(StoredStartCodec.encode(review)),
+		(): Promise<void> => file.write(encodeStoredStart(review)),
 	).pipe(Effect.map((): Review => review));
 
 const added = (
@@ -34,24 +34,23 @@ const added = (
 	recorded: Recorded,
 ): Effect.Effect<History, NoReview> =>
 	Effect.promise(
-		(): Promise<void> =>
-			file.append(StoredRecordingCodec.encode([probe, recorded])),
+		(): Promise<void> => file.append(encodeStoredRecording([probe, recorded])),
 	).pipe(
 		Effect.flatMap((): Effect.Effect<History, NoReview> => historyIn(file)),
 	);
 
 const diskStoreOver = (files: ReviewFiles): HistoryStore => ({
 	save: (session: Session, review: Review): Effect.Effect<Review> =>
-		saved(files(PlaceSessionCodec.encode(session)), review),
+		saved(files(encodePlaceSession(session)), review),
 	inWorkdir: (session: Session): Effect.Effect<History, NoReview> =>
-		historyIn(files(PlaceSessionCodec.encode(session))),
+		historyIn(files(encodePlaceSession(session))),
 	ofProbe: (probe: Probe): Effect.Effect<History, NoReview> =>
-		historyIn(files(ProbeSessionCodec.encode(probe).place)),
+		historyIn(files(encodeProbeSession(probe).place)),
 	append: (
 		probe: Probe,
 		recorded: Recorded,
 	): Effect.Effect<History, NoReview> =>
-		added(files(ProbeSessionCodec.encode(probe).place), probe, recorded),
+		added(files(encodeProbeSession(probe).place), probe, recorded),
 });
 
 export { diskStoreOver };

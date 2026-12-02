@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { Instructions } from "../domain/instructions.ts";
 import type { Probe } from "../domain/probe.ts";
 import type { Rule } from "../domain/rule.ts";
@@ -13,16 +12,16 @@ import type { ProbeTask } from "../generated/domain/probe-task.g.ts";
 import type { TermSlug } from "../generated/domain/term-slug.g.ts";
 import type { WorkflowStep } from "../generated/domain/workflow-step.g.ts";
 import {
-	AcknowledgementRequestCodec,
-	ContextCodec,
-	DefinitionCodec,
-	RuleCodec,
-	UsageCodec,
-	WorkflowCodec,
+	decodeAcknowledgementRequest,
+	decodeContext,
+	decodeDefinition,
+	decodeRule,
+	decodeUsage,
+	decodeWorkflow,
 } from "./domain-codecs.ts";
-import { ProbeSessionCodec } from "./probe-session.ts";
-import { PlaceSessionCodec } from "./session.ts";
-import { TermCodec } from "./term.ts";
+import { decodeProbeSession, encodeProbeSession } from "./probe-session.ts";
+import { decodePlaceSession, encodePlaceSession } from "./session.ts";
+import { decodeTerm } from "./term.ts";
 
 const STEPS: readonly WorkflowStep[] = [
 	"You are one probe of a pull request review performing a read-only inspection. Nobody will answer questions",
@@ -33,18 +32,16 @@ const STEPS: readonly WorkflowStep[] = [
 ];
 
 const defined = (id: TermSlug, text: DefinitionText): Defined => [
-	TermCodec.decode(id),
-	DefinitionCodec.decode(text.trim()),
+	decodeTerm(id),
+	decodeDefinition(text.trim()),
 ];
 
 const instructionsOf = (rulebook: Rulebook, task: ProbeTask): Instructions =>
 	Instructions.of([
-		WorkflowCodec.decode([...STEPS]),
-		ContextCodec.decode(task),
-		UsageCodec.decode(rulebook.usage),
-		AcknowledgementRequestCodec.decode(
-			rulebook.assigned.acknowledgementRequest,
-		),
+		decodeWorkflow([...STEPS]),
+		decodeContext(task),
+		decodeUsage(rulebook.usage),
+		decodeAcknowledgementRequest(rulebook.assigned.acknowledgementRequest),
 	]);
 
 const glossaryOf = (rulebook: Rulebook): readonly Defined[] => [
@@ -61,7 +58,7 @@ const rulesOf = (
 ): readonly Rule[] =>
 	rulebook.rules
 		.filter((rule) => rule.group === group)
-		.map(({ id }): Rule => RuleCodec.decode(id));
+		.map(({ id }): Rule => decodeRule(id));
 
 const taskFor =
 	(rulebook: Rulebook, probe: Probe, group: ProbeEntry["group"]) =>
@@ -76,9 +73,7 @@ const tasksOf =
 	(rulebook: Rulebook) =>
 	(probe: Probe): Probes =>
 		rulebook.assigned.probes
-			.filter(
-				({ name }: ProbeEntry) => name === ProbeSessionCodec.encode(probe).name,
-			)
+			.filter(({ name }: ProbeEntry) => name === encodeProbeSession(probe).name)
 			.flatMap(
 				({ group, kind }: ProbeEntry): Probes =>
 					Object.entries(rulebook.assigned.kinds)
@@ -92,22 +87,21 @@ const probesIn =
 		rulebook.assigned.probes.flatMap(
 			({ name }: ProbeEntry): Probes =>
 				tasksOf(rulebook)(
-					ProbeSessionCodec.decode({
+					decodeProbeSession({
 						name,
-						place: PlaceSessionCodec.encode(session),
+						place: encodePlaceSession(session),
 					}),
 				),
 		);
 
-const RulebookCodec = z.codec(Rulebook, z.custom<Rules>(), {
-	decode: (rulebook: Rulebook): Rules => ({
+const decodeRulebook = (raw: Rulebook): Rules => {
+	const rulebook = Rulebook.decode(raw);
+
+	return {
 		probesIn: probesIn(rulebook),
 		probesBeside: (probe: Probe): Probes =>
-			probesIn(rulebook)(
-				PlaceSessionCodec.decode(ProbeSessionCodec.encode(probe).place),
-			),
-	}),
-	encode: (): never => z.NEVER,
-});
+			probesIn(rulebook)(decodePlaceSession(encodeProbeSession(probe).place)),
+	};
+};
 
-export { RulebookCodec };
+export { decodeRulebook };

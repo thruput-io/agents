@@ -5,18 +5,18 @@ import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import {
-	AcknowledgementCodec,
-	ProbeCodec,
-	TargetUrlCodec,
-	VerdictCodec,
+	decodeAcknowledgement,
+	decodeVerdict,
+	encodeProbe,
+	encodeTargetUrl,
 } from "../../codecs/domain-codecs.ts";
 import { sessionAt } from "../../codecs/session.test-support.ts";
 import {
-	AskedSessionCodec,
-	PlaceSessionCodec,
-	WorkdirSessionCodec,
+	decodeWorkdirSession,
+	encodeAskedSession,
+	encodePlaceSession,
 } from "../../codecs/session.ts";
-import { TermCodec } from "../../codecs/term.ts";
+import { decodeTerm } from "../../codecs/term.ts";
 import { NotValid } from "../../domain/not-valid.ts";
 import { WorkdirFailed } from "../../domain/workdir-failed.ts";
 import {
@@ -51,12 +51,12 @@ it("the arguments of prepare give the target URL and the workdir", () => {
 		prepareCommandOf(["https://host.test/change", chosen]),
 	);
 
-	const { session, directory } = PlaceSessionCodec.encode(
-		WorkdirSessionCodec.decode(command.workdir),
+	const { session, directory } = encodePlaceSession(
+		decodeWorkdirSession(command.workdir),
 	);
 
 	assert.deepEqual(
-		[TargetUrlCodec.encode(command.url), directory],
+		[encodeTargetUrl(command.url), directory],
 		["https://host.test/change", `${chosen}/${session}`],
 	);
 });
@@ -85,10 +85,10 @@ it("an empty target URL is not valid", () => {
 
 it("the session given to status leads to where its review is kept", () => {
 	const workdir = Effect.runSync(
-		statusCommandOf([AskedSessionCodec.encode(sessionAt("/work")).session]),
+		statusCommandOf([encodeAskedSession(sessionAt("/work")).session]),
 	);
 
-	assert.equal(PlaceSessionCodec.encode(workdir).directory, "/work");
+	assert.equal(encodePlaceSession(workdir).directory, "/work");
 });
 
 it("a session that cannot be read is not valid", () => {
@@ -100,7 +100,7 @@ it("a session that cannot be read is not valid", () => {
 it("the argument of a probe command gives the probe", () => {
 	const probe = Effect.runSync(rulesCommandOf(["probe-1"]));
 
-	assert.equal(ProbeCodec.encode(probe), "probe-1");
+	assert.equal(encodeProbe(probe), "probe-1");
 });
 
 it("a probe command without its probe is not valid", () => {
@@ -113,8 +113,8 @@ it("the arguments of define give the probe and the term", () => {
 	const command = Effect.runSync(defineCommandOf(["probe-1", "[[Ledger]]"]));
 
 	assert.deepEqual(
-		[ProbeCodec.encode(command.probe), TermCodec.encode(command.term)],
-		["probe-1", "ledger"],
+		[encodeProbe(command.probe), command.term],
+		["probe-1", decodeTerm("ledger")],
 	);
 });
 
@@ -122,7 +122,7 @@ it("the sentence of ack is an acknowledgement", () => {
 	const command = Effect.runSync(ackCommandOf(["probe-1", sentence]));
 	const sent = Effect.runSync(command.sent);
 
-	assert.equal(AcknowledgementCodec.encode(sent), sentence);
+	assert.deepEqual(sent, decodeAcknowledgement(sentence));
 });
 
 it("any other text of ack is no acknowledgement", () => {
@@ -138,7 +138,7 @@ it("the arguments of report give the probe and a verdict on the rule", () => {
 	);
 
 	assert.deepEqual(
-		[ProbeCodec.encode(command.probe), VerdictCodec.encode(command.verdict)],
-		["probe-1", "Stated purpose"],
+		[encodeProbe(command.probe), command.verdict],
+		["probe-1", decodeVerdict("Stated purpose")],
 	);
 });

@@ -2,7 +2,7 @@ import type { TaskOptions } from "simple-git";
 import { z } from "zod";
 import { TargetUrl } from "../domain/target-url.ts";
 import { TargetAddress } from "../generated/domain/target-address.g.ts";
-import { instanceOf, TargetUrlCodec } from "./domain-codecs.ts";
+import { encodeTargetUrl, instanceOf } from "./domain-codecs.ts";
 
 const GitAddress = z.object({
 	remote: TargetAddress,
@@ -14,14 +14,12 @@ type GitAddress = z.output<typeof GitAddress>;
 
 const RANGE = /^(?<remote>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
 
-const GitAddressCodec = z.codec(GitAddress, instanceOf(TargetUrl), {
-	decode: ({ remote, base, head }: GitAddress): TargetUrl =>
-		TargetUrlCodec.decode(`${remote}@${base}..${head}`),
-	encode: (url: TargetUrl, payload: z.core.ParsePayload): GitAddress => {
-		const groups = RANGE.exec(TargetUrlCodec.encode(url))?.groups;
+const EncodeGitAddress = instanceOf(TargetUrl)
+	.transform((url: TargetUrl, ctx: z.RefinementCtx): GitAddress => {
+		const groups = RANGE.exec(encodeTargetUrl(url))?.groups;
 
 		if (groups === undefined) {
-			payload.issues.push({
+			ctx.issues.push({
 				code: "custom",
 				input: url,
 				message: "Invalid git address",
@@ -32,7 +30,7 @@ const GitAddressCodec = z.codec(GitAddress, instanceOf(TargetUrl), {
 		const { remote, base, head } = groups;
 
 		if (remote === undefined || base === undefined || head === undefined) {
-			payload.issues.push({
+			ctx.issues.push({
 				code: "custom",
 				input: url,
 				message: "Invalid git address",
@@ -41,8 +39,11 @@ const GitAddressCodec = z.codec(GitAddress, instanceOf(TargetUrl), {
 		}
 
 		return { remote, base, head };
-	},
-});
+	})
+	.pipe(GitAddress);
+
+const encodeGitAddress = (url: TargetUrl): GitAddress =>
+	EncodeGitAddress.decode(url);
 
 const listRemoteArgsOf = ({ remote, base, head }: GitAddress): TaskOptions => [
 	remote,
@@ -60,4 +61,4 @@ const diffArgsOf = ({ base, head }: GitAddress): TaskOptions => [
 ];
 
 export type { GitAddress };
-export { cloneOptionsOf, diffArgsOf, GitAddressCodec, listRemoteArgsOf };
+export { cloneOptionsOf, diffArgsOf, encodeGitAddress, listRemoteArgsOf };

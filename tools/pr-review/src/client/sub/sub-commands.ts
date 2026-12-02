@@ -3,11 +3,11 @@ import document from "../../../schemas/review-tool-probe.openapi.json" with {
 	type: "json",
 };
 import {
-	InstructionsAnswerCodec,
-	RulesAnswerCodec,
-	StandingAnswerCodec,
+	encodeInstructionsAnswer,
+	encodeRulesAnswer,
+	encodeStandingAnswer,
 } from "../../codecs/answer.ts";
-import { DefinitionCodec, PageCodec } from "../../codecs/domain-codecs.ts";
+import { encodeDefinition, encodePage } from "../../codecs/domain-codecs.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
 import { ProgressController } from "../../controller/sub/progress-controller.ts";
@@ -47,22 +47,20 @@ const briefingCommands = (briefing: BriefingController): Commands => ({
 		instructionsCommandOf(commandArguments).pipe(
 			Effect.flatMap((probe: Probe) => briefing.instructions(probe)),
 			Effect.map((instructions: Instructions) =>
-				InstructionsAnswerCodec.encode(instructions),
+				encodeInstructionsAnswer(instructions),
 			),
 			Effect.mapError(failureAnswer),
 		),
 	rules: (commandArguments: Arguments): Answered =>
 		rulesCommandOf(commandArguments).pipe(
 			Effect.flatMap((probe: Probe) => briefing.rules(probe)),
-			Effect.map((rules: readonly Rule[]) => RulesAnswerCodec.encode(rules)),
+			Effect.map((rules: readonly Rule[]) => encodeRulesAnswer(rules)),
 			Effect.mapError(failureAnswer),
 		),
 	define: (commandArguments: Arguments): Answered =>
 		defineCommandOf(commandArguments).pipe(
 			Effect.flatMap(({ probe, term }) => briefing.define(probe, term)),
-			Effect.map((definition: Definition) =>
-				DefinitionCodec.encode(definition),
-			),
+			Effect.map((definition: Definition) => encodeDefinition(definition)),
 			Effect.mapError(failureAnswer),
 		),
 });
@@ -71,13 +69,13 @@ const pagingCommands = (paging: PagingController): Commands => ({
 	next: (commandArguments: Arguments): Answered =>
 		nextCommandOf(commandArguments).pipe(
 			Effect.flatMap(({ probe, turn }) => paging.next(probe, turn)),
-			Effect.map((page: Page) => PageCodec.encode(page)),
+			Effect.map((page: Page) => encodePage(page)),
 			Effect.mapError(failureAnswer),
 		),
 	prev: (commandArguments: Arguments): Answered =>
 		prevCommandOf(commandArguments).pipe(
 			Effect.flatMap(({ probe, turn }) => paging.prev(probe, turn)),
-			Effect.map((page: Page) => PageCodec.encode(page)),
+			Effect.map((page: Page) => encodePage(page)),
 			Effect.mapError(failureAnswer),
 		),
 });
@@ -96,7 +94,7 @@ const progressCommands = (progress: ProgressController): Commands => ({
 					),
 			),
 			Effect.map((remaining: readonly Rule[]) =>
-				StandingAnswerCodec.encode(remaining),
+				encodeStandingAnswer(remaining),
 			),
 			Effect.mapError(notReadyAnswer),
 		),
@@ -104,7 +102,7 @@ const progressCommands = (progress: ProgressController): Commands => ({
 		reportCommandOf(commandArguments).pipe(
 			Effect.flatMap(({ probe, verdict }) => progress.report(probe, verdict)),
 			Effect.map((remaining: readonly Rule[]) =>
-				StandingAnswerCodec.encode(remaining),
+				encodeStandingAnswer(remaining),
 			),
 			Effect.mapError(notReadyAnswer),
 		),

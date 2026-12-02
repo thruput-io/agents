@@ -17,53 +17,50 @@ import {
 import type { Session } from "../domain/session.ts";
 import { Verdict } from "../domain/verdict.ts";
 import {
-	AcknowledgementCodec,
-	DefinitionCodec,
-	PageCodec,
-	RuleCodec,
+	decodeAcknowledgement,
+	encodeDefinition,
+	encodePage,
+	encodeRule,
 } from "./domain-codecs.ts";
-import { ProbeSessionCodec } from "./probe-session.ts";
+import { decodeProbeSession } from "./probe-session.ts";
 import {
 	everyRuleAfterTheFirst,
 	rulebookSample,
 } from "./rulebook.test-support.ts";
-import { RulebookCodec } from "./rulebook.ts";
+import { decodeRulebook } from "./rulebook.ts";
 import { sessionAt } from "./session.test-support.ts";
-import { PlaceSessionCodec } from "./session.ts";
+import { encodePlaceSession } from "./session.ts";
 import {
-	StoredRecordingCodec,
-	StoredReviewCodec,
-	StoredStartCodec,
+	decodeStoredReview,
+	encodeStoredRecording,
+	encodeStoredStart,
 } from "./stored-review.ts";
-import { TermCodec } from "./term.ts";
+import { decodeTerm } from "./term.ts";
 
 const workdir: Session = sessionAt("/work");
-const probe: Probe = ProbeSessionCodec.decode({
+const probe: Probe = decodeProbeSession({
 	name: "purpose",
-	place: PlaceSessionCodec.encode(workdir),
+	place: encodePlaceSession(workdir),
 });
 const sentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 const started: Review = Change.of(urlSample(), workdir, [pageSample()]).review(
-	RulebookCodec.decode(rulebookSample),
+	decodeRulebook(rulebookSample),
 );
 const stored = {
-	start: StoredStartCodec.encode(started),
+	start: encodeStoredStart(started),
 	recordings: [
-		StoredRecordingCodec.encode([probe, AcknowledgementCodec.decode(sentence)]),
-		StoredRecordingCodec.encode([probe, Forward.create()]),
-		StoredRecordingCodec.encode([
-			probe,
-			Verdict.on(ruleSample("Stated purpose")),
-		]),
-		StoredRecordingCodec.encode([probe, HostError.create()]),
-		StoredRecordingCodec.encode([probe, Posted.create()]),
+		encodeStoredRecording([probe, decodeAcknowledgement(sentence)]),
+		encodeStoredRecording([probe, Forward.create()]),
+		encodeStoredRecording([probe, Verdict.on(ruleSample("Stated purpose"))]),
+		encodeStoredRecording([probe, HostError.create()]),
+		encodeStoredRecording([probe, Posted.create()]),
 	],
 };
 
 const readBack = (): Review =>
-	StoredReviewCodec.decode(stored).reviewOf(
-		RulebookCodec.decode(rulebookSample).probesIn(workdir),
+	decodeStoredReview(stored).reviewOf(
+		decodeRulebook(rulebookSample).probesIn(workdir),
 	);
 
 it("a review read back has the same rules left", () => {
@@ -71,7 +68,7 @@ it("a review read back has the same rules left", () => {
 		readBack()
 			.status()
 			.remaining()
-			.map((rule: Rule): string => RuleCodec.encode(rule)),
+			.map((rule: Rule): string => encodeRule(rule)),
 		everyRuleAfterTheFirst,
 	);
 });
@@ -88,7 +85,7 @@ it("a review read back is on the same page", () => {
 		.assignmentOf(probe)
 		.pipe(
 			Effect.flatMap((assignment) => assignment.briefing().page()),
-			Effect.map((found: Page): string => PageCodec.encode(found)),
+			Effect.map((found: Page): string => encodePage(found)),
 		);
 
 	assert.equal(Effect.runSync(page), "a page");
@@ -99,20 +96,19 @@ it("a review read back still defines its terms", () => {
 		.assignmentOf(probe)
 		.pipe(
 			Effect.flatMap((assignment) =>
-				assignment.briefing().definitionOf(TermCodec.decode("ledger")),
+				assignment.briefing().definitionOf(decodeTerm("ledger")),
 			),
-			Effect.map((definition): string => DefinitionCodec.encode(definition)),
+			Effect.map((definition): string => encodeDefinition(definition)),
 		);
 
 	assert.equal(Effect.runSync(defined), "What a review has recorded.");
 });
 
 it("text that does not hold what a review was started from is not read", () => {
-	assert.equal(
-		StoredReviewCodec.safeDecode({
+	assert.throws(() =>
+		decodeStoredReview({
 			start: { url: "", pages: [] },
 			recordings: [],
-		}).success,
-		false,
+		}),
 	);
 });

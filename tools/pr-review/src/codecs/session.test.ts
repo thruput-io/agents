@@ -6,20 +6,22 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { sessionAt } from "./session.test-support.ts";
 import {
-	AskedSessionCodec,
-	PlaceSessionCodec,
-	PrepareCodec,
-	WorkdirSessionCodec,
+	decodeAskedSession,
+	decodePlaceSession,
+	decodePrepare,
+	decodeWorkdirSession,
+	encodeAskedSession,
+	encodePlaceSession,
 } from "./session.ts";
 
 const id = "00000000-0000-4000-8000-000000000000";
 
 it("a review gets a directory of its own inside the workdir the agent chose", () => {
 	const chosen = mkdtempSync(join(tmpdir(), "session-"));
-	const { session, directory } = PlaceSessionCodec.encode(
-		WorkdirSessionCodec.decode(
+	const { session, directory } = encodePlaceSession(
+		decodeWorkdirSession(
 			Effect.runSync(
-				PrepareCodec.decode({
+				decodePrepare({
 					url: "https://host.test/change",
 					workdir: chosen,
 				}),
@@ -31,17 +33,14 @@ it("a review gets a directory of its own inside the workdir the agent chose", ()
 });
 
 it("what status is asked with leads back to the same session", () => {
-	const asked = AskedSessionCodec.encode(sessionAt("/work/review"));
+	const asked = encodeAskedSession(sessionAt("/work/review"));
 
-	assert.deepEqual(PlaceSessionCodec.encode(AskedSessionCodec.decode(asked)), {
+	assert.deepEqual(encodePlaceSession(decodeAskedSession(asked)), {
 		session: id,
 		directory: "/work/review",
 	});
 });
 
 it("a place that is no directory makes no session", () => {
-	assert.equal(
-		PlaceSessionCodec.safeDecode({ session: id, directory: "" }).success,
-		false,
-	);
+	assert.throws(() => decodePlaceSession({ session: id, directory: "" }));
 });

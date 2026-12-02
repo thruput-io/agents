@@ -1,5 +1,4 @@
 import { Match } from "effect";
-import { z } from "zod";
 import { Acknowledgement } from "../domain/acknowledgement.ts";
 import { Back } from "../domain/back.ts";
 import { Forward } from "../domain/forward.ts";
@@ -7,7 +6,7 @@ import { type Happened, History } from "../domain/history.ts";
 import { HostError } from "../domain/host-error.ts";
 import type { Page } from "../domain/page.ts";
 import { Posted } from "../domain/posted.ts";
-import { type Recorded, Review } from "../domain/review.ts";
+import type { Recorded, Review } from "../domain/review.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import { Verdict } from "../domain/verdict.ts";
 import type { StoredRecorded } from "../generated/codecs/stored-recorded.g.ts";
@@ -17,12 +16,15 @@ import { StoredStart } from "../generated/codecs/stored-start.g.ts";
 import type { StoredVerdict } from "../generated/codecs/stored-verdict.g.ts";
 import type { PageText } from "../generated/domain/page-text.g.ts";
 import {
-	AcknowledgementCodec,
-	instanceOf,
-	PageCodec,
-	ProbeCodec,
-	RuleCodec,
-	TargetUrlCodec,
+	decodeAcknowledgement,
+	decodePage,
+	decodeProbe,
+	decodeRule,
+	decodeTargetUrl,
+	encodePage,
+	encodeProbe,
+	encodeRule,
+	encodeTargetUrl,
 } from "./domain-codecs.ts";
 
 const isPosted = (given: Recorded): given is Posted => given instanceof Posted;
@@ -37,10 +39,10 @@ const isAcknowledgement = (given: Recorded): given is Acknowledgement =>
 	given instanceof Acknowledgement;
 
 const verdictFrom = ({ rule }: StoredVerdict): Verdict =>
-	Verdict.on(RuleCodec.decode(rule));
+	Verdict.on(decodeRule(rule));
 
 const storedVerdict = (verdict: Verdict): StoredVerdict => ({
-	rule: RuleCodec.encode(Verdict.ruleOf(verdict)),
+	rule: encodeRule(Verdict.ruleOf(verdict)),
 });
 
 const recordedFrom = (stored: StoredRecorded): Recorded =>
@@ -51,8 +53,7 @@ const recordedFrom = (stored: StoredRecorded): Recorded =>
 		Match.when("host-error", (): Recorded => HostError.create()),
 		Match.when(
 			{ acknowledgement: Match.defined },
-			({ acknowledgement }): Recorded =>
-				AcknowledgementCodec.decode(acknowledgement),
+			({ acknowledgement }): Recorded => decodeAcknowledgement(acknowledgement),
 		),
 		Match.when(
 			{ verdict: Match.defined },
@@ -82,60 +83,38 @@ const storedRecorded = (recorded: Recorded): StoredRecorded =>
 		Match.exhaustive,
 	);
 
-const StoredStartCodec = z.codec(StoredStart, instanceOf(Review), {
-	decode: ({ url, pages }: StoredStart): Review =>
-		Review.of(
-			TargetUrlCodec.decode(url),
-			pages.map((text: PageText): Page => PageCodec.decode(text)),
-			[],
-		),
-	encode: (review: Review): StoredStart =>
+const encodeStoredStart = (review: Review): StoredStart =>
+	StoredStart.encode(
 		review.started(
 			(url: TargetUrl, pages: readonly Page[]): StoredStart => ({
-				url: TargetUrlCodec.encode(url),
-				pages: pages.map((page: Page): PageText => PageCodec.encode(page)),
+				url: encodeTargetUrl(url),
+				pages: pages.map((page: Page): PageText => encodePage(page)),
 			}),
 		),
-});
+	);
 
-const StoredRecordingCodec = z.codec(StoredRecording, z.custom<Happened>(), {
-	decode: ({ probe, recorded }: StoredRecording): Happened => [
-		ProbeCodec.decode(probe),
-		recordedFrom(recorded),
-	],
-	encode: ([probe, recorded]: Happened): StoredRecording => ({
-		probe: ProbeCodec.encode(probe),
+const decodeStoredRecording = (raw: StoredRecording): Happened => {
+	const { probe, recorded } = StoredRecording.decode(raw);
+
+	return [decodeProbe(probe), recordedFrom(recorded)];
+};
+
+const encodeStoredRecording = ([probe, recorded]: Happened): StoredRecording =>
+	StoredRecording.encode({
+		probe: encodeProbe(probe),
 		recorded: storedRecorded(recorded),
-	}),
-});
+	});
 
-const StoredReviewCodec = z.codec(StoredReview, instanceOf(History), {
-	decode: ({ start, recordings }: StoredReview): History =>
-		History.of(
-			TargetUrlCodec.decode(start.url),
-			start.pages.map((text: PageText): Page => PageCodec.decode(text)),
-			recordings.map(
-				(stored: StoredRecording): Happened =>
-					StoredRecordingCodec.decode(stored),
-			),
-		),
-	encode: (history: History): StoredReview =>
-		history.recorded(
-			(
-				url: TargetUrl,
-				pages: readonly Page[],
-				happened: readonly Happened[],
-			): StoredReview => ({
-				start: {
-					url: TargetUrlCodec.encode(url),
-					pages: pages.map((page: Page): PageText => PageCodec.encode(page)),
-				},
-				recordings: happened.map(
-					(entry: Happened): StoredRecording =>
-						StoredRecordingCodec.encode(entry),
-				),
-			}),
-		),
-});
+const decodeStoredReview = (raw: StoredReview): History => {
+	const { start, recordings } = StoredReview.decode(raw);
 
-export { StoredRecordingCodec, StoredReviewCodec, StoredStartCodec };
+	return History.of(
+		decodeTargetUrl(start.url),
+		start.pages.map((text: PageText): Page => decodePage(text)),
+		recordings.map(
+			(stored: StoredRecording): Happened => decodeStoredRecording(stored),
+		),
+	);
+};
+
+export { decodeStoredReview, encodeStoredRecording, encodeStoredStart };

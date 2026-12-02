@@ -13,21 +13,10 @@ const ChangeParts = z.object({
 
 type ChangeParts = z.output<typeof ChangeParts>;
 
-const ChangeCodec = z.codec(ChangeParts, instanceOf(Change), {
-	decode: ({ url, session, pages }: ChangeParts): Change =>
-		Change.of(url, session, pages),
-	encode: (change: Change): ChangeParts =>
-		change.started(
-			(
-				url: TargetUrl,
-				session: Session,
-				pages: readonly Page[],
-			): ChangeParts => ({
-				url,
-				session,
-				pages,
-			}),
-		),
-});
+const decodeChange = (raw: ChangeParts): Change => {
+	const { url, session, pages } = ChangeParts.decode(raw);
 
-export { ChangeCodec };
+	return Change.of(url, session, pages);
+};
+
+export { decodeChange };

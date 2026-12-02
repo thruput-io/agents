@@ -37,99 +37,94 @@ const instanceOf = <Value extends object>(
 			typeof value === "object" && value !== null && value instanceof kind,
 	);
 
-const TargetUrlCodec = z.codec(TargetAddress, instanceOf(TargetUrl), {
-	decode: (address: TargetAddress): TargetUrl => TargetUrl.of({ address }),
-	encode: (value: TargetUrl): TargetAddress => TargetUrl.shapeOf(value).address,
-});
+const decodeTargetUrl = (address: TargetAddress): TargetUrl =>
+	TargetUrl.of({ address: TargetAddress.decode(address) });
+const encodeTargetUrl = (value: TargetUrl): TargetAddress =>
+	TargetAddress.encode(TargetUrl.shapeOf(value).address);
 
-const ProbeCodec = z.codec(ProbeToken, instanceOf(Probe), {
-	decode: (token: ProbeToken): Probe => Probe.of({ token }),
-	encode: (value: Probe): ProbeToken => Probe.shapeOf(value).token,
-});
+const decodeProbe = (token: ProbeToken): Probe =>
+	Probe.of({ token: ProbeToken.decode(token) });
+const encodeProbe = (value: Probe): ProbeToken =>
+	ProbeToken.encode(Probe.shapeOf(value).token);
 
-const RuleCodec = z.codec(RuleId, instanceOf(Rule), {
-	decode: (id: RuleId): Rule => Rule.of({ id }),
-	encode: (value: Rule): RuleId => Rule.shapeOf(value).id,
-});
+const decodeRule = (id: RuleId): Rule => Rule.of({ id: RuleId.decode(id) });
+const encodeRule = (value: Rule): RuleId =>
+	RuleId.encode(Rule.shapeOf(value).id);
 
-const VerdictCodec = z.codec(RuleId, instanceOf(Verdict), {
-	decode: (id: RuleId): Verdict => Verdict.on(Rule.of({ id })),
-	encode: (verdict: Verdict): RuleId =>
-		Rule.shapeOf(Verdict.ruleOf(verdict)).id,
-});
+const decodeVerdict = (id: RuleId): Verdict =>
+	Verdict.on(Rule.of({ id: RuleId.decode(id) }));
 
 const forward = (): Forward => Forward.create();
 const back = (): Back => Back.create();
 
-const PageCodec = z.codec(PageText, instanceOf(Page), {
-	decode: (text: PageText): Page => Page.of({ text }),
-	encode: (value: Page): PageText => Page.shapeOf(value).text,
-});
+const decodePage = (text: PageText): Page =>
+	Page.of({ text: PageText.decode(text) });
+const encodePage = (value: Page): PageText =>
+	PageText.encode(Page.shapeOf(value).text);
 
-const DefinitionCodec = z.codec(DefinitionText, instanceOf(Definition), {
-	decode: (text: DefinitionText): Definition => Definition.of({ text }),
-	encode: (value: Definition): DefinitionText => Definition.shapeOf(value).text,
-});
+const decodeDefinition = (text: DefinitionText): Definition =>
+	Definition.of({ text: DefinitionText.decode(text) });
+const encodeDefinition = (value: Definition): DefinitionText =>
+	DefinitionText.encode(Definition.shapeOf(value).text);
 
 const UsageLines = z.array(UsageLine);
 const WorkflowSteps = z.array(WorkflowStep);
-
-const AcknowledgementCodec = z.codec(
-	AckBody.shape.acknowledgement.pipe(AcknowledgementSentence),
-	instanceOf(Acknowledgement),
-	{
-		decode: (sentence: AcknowledgementSentence): Acknowledgement =>
-			Acknowledgement.of({ sentence }),
-		encode: (value: Acknowledgement): AcknowledgementSentence =>
-			Acknowledgement.shapeOf(value).sentence,
-	},
+const SentSentence = AckBody.shape.acknowledgement.pipe(
+	AcknowledgementSentence,
 );
 
-const AcknowledgementRequestCodec = z.codec(
-	AcknowledgementRequestText,
-	instanceOf(AcknowledgementRequest),
-	{
-		decode: (text: AcknowledgementRequestText): AcknowledgementRequest =>
-			AcknowledgementRequest.of({ text }),
-		encode: (value: AcknowledgementRequest): AcknowledgementRequestText =>
-			AcknowledgementRequest.shapeOf(value).text,
-	},
-);
+const decodeAcknowledgement = (
+	sentence: z.input<typeof SentSentence>,
+): Acknowledgement =>
+	Acknowledgement.of({ sentence: SentSentence.decode(sentence) });
 
-const ContextCodec = z.codec(ProbeTask, instanceOf(Context), {
-	decode: (task: z.output<typeof ProbeTask>): Context => Context.of({ task }),
-	encode: (value: Context): z.output<typeof ProbeTask> =>
-		Context.shapeOf(value).task,
-});
+const decodeAcknowledgementRequest = (
+	text: AcknowledgementRequestText,
+): AcknowledgementRequest =>
+	AcknowledgementRequest.of({ text: AcknowledgementRequestText.decode(text) });
+const encodeAcknowledgementRequest = (
+	value: AcknowledgementRequest,
+): AcknowledgementRequestText =>
+	AcknowledgementRequestText.encode(AcknowledgementRequest.shapeOf(value).text);
 
-const UsageCodec = z.codec(UsageLines, instanceOf(Usage), {
-	decode: (commands: z.output<typeof UsageLines>): Usage =>
-		Usage.of({ commands }),
-	encode: (value: Usage): z.output<typeof UsageLines> =>
-		Usage.shapeOf(value).commands,
-});
+const decodeContext = (task: ProbeTask): Context =>
+	Context.of({ task: ProbeTask.decode(task) });
+const encodeContext = (value: Context): ProbeTask =>
+	ProbeTask.encode(Context.shapeOf(value).task);
 
-const WorkflowCodec = z.codec(WorkflowSteps, instanceOf(Workflow), {
-	decode: (steps: z.output<typeof WorkflowSteps>): Workflow =>
-		Workflow.of({ steps }),
-	encode: (value: Workflow): z.output<typeof WorkflowSteps> =>
-		Workflow.shapeOf(value).steps,
-});
+const decodeUsage = (commands: z.output<typeof UsageLines>): Usage =>
+	Usage.of({ commands: UsageLines.decode(commands) });
+const encodeUsage = (value: Usage): z.output<typeof UsageLines> =>
+	UsageLines.encode(Usage.shapeOf(value).commands);
+
+const decodeWorkflow = (steps: z.output<typeof WorkflowSteps>): Workflow =>
+	Workflow.of({ steps: WorkflowSteps.decode(steps) });
+const encodeWorkflow = (value: Workflow): z.output<typeof WorkflowSteps> =>
+	WorkflowSteps.encode(Workflow.shapeOf(value).steps);
 
 export type { PageText } from "../generated/domain/page-text.g.ts";
 export {
-	AcknowledgementCodec,
-	AcknowledgementRequestCodec,
 	back,
-	ContextCodec,
-	DefinitionCodec,
+	decodeAcknowledgement,
+	decodeAcknowledgementRequest,
+	decodeContext,
+	decodeDefinition,
+	decodePage,
+	decodeProbe,
+	decodeRule,
+	decodeTargetUrl,
+	decodeUsage,
+	decodeVerdict,
+	decodeWorkflow,
+	encodeAcknowledgementRequest,
+	encodeContext,
+	encodeDefinition,
+	encodePage,
+	encodeProbe,
+	encodeRule,
+	encodeTargetUrl,
+	encodeUsage,
+	encodeWorkflow,
 	forward,
 	instanceOf,
-	PageCodec,
-	ProbeCodec,
-	RuleCodec,
-	TargetUrlCodec,
-	UsageCodec,
-	VerdictCodec,
-	WorkflowCodec,
 };

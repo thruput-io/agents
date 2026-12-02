@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import document from "../../../schemas/review-tool.openapi.json" with {
 	type: "json",
 };
-import { type Status, StatusAnswerCodec } from "../../codecs/status-answer.ts";
+import { encodeStatusAnswer, type Status } from "../../codecs/status-answer.ts";
 import type { MainController } from "../../controller/main/main-controller.ts";
 import type { ReviewStatus } from "../../domain/review-status.ts";
 import type { Rules } from "../../domain/rules.ts";
@@ -18,7 +18,7 @@ import type { Commands } from "../common/runner.ts";
 const statusOf =
 	(session: Session) =>
 	(status: ReviewStatus): Status =>
-		StatusAnswerCodec.encode({ session, status });
+		encodeStatusAnswer({ session, status });
 
 const mainCommands = (controller: MainController, rules: Rules): Commands => ({
 	prepare: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>

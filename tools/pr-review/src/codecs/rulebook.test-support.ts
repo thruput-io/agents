@@ -1,5 +1,4 @@
-import type { z } from "zod";
-import type { RulebookCodec } from "./rulebook.ts";
+import type { Rulebook } from "../generated/codecs/rulebook.g.ts";
 
 const purposeRules: readonly string[] = [
 	"Stated purpose",
@@ -16,7 +15,7 @@ const everyRule: readonly string[] = [...purposeRules, ...otherRules];
 
 const everyRuleAfterTheFirst: readonly string[] = everyRule.slice(1);
 
-const rulebookSample: z.input<typeof RulebookCodec> = {
+const rulebookSample: Rulebook = {
 	rules: [
 		...purposeRules.map((id: string) => ({
 			id,

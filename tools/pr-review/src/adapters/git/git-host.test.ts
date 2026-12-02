@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import type { SimpleGitOptions, TaskOptions } from "simple-git";
-import { TargetUrlCodec } from "../../codecs/domain-codecs.ts";
-import { CheckoutSessionCodec } from "../../codecs/session.ts";
+import { decodeTargetUrl } from "../../codecs/domain-codecs.ts";
+import { encodeCheckoutSession } from "../../codecs/session.ts";
 import { Change } from "../../domain/change.ts";
 import type { NotReviewable } from "../../domain/host.ts";
 import { HostError } from "../../domain/host-error.ts";
@@ -32,7 +32,7 @@ interface GitClient {
 type Git = (options: Options) => GitClient;
 
 const remote = "https://host.test/change.git";
-const url: TargetUrl = TargetUrlCodec.decode(`${remote}@main..feature`);
+const url: TargetUrl = decodeTargetUrl(`${remote}@main..feature`);
 const emptyWorkdir = (): Workdir =>
 	Workdir.of({ path: mkdtempSync(join(tmpdir(), "unit-git-")) });
 
@@ -69,7 +69,7 @@ it("get change checks the remote and unpacking clones into the repo directory an
 			Effect.flatMap((packaged) => packaged.unpackTo(emptyWorkdir())),
 		),
 	);
-	const { baseDir } = CheckoutSessionCodec.encode(change.inSession());
+	const { baseDir } = encodeCheckoutSession(change.inSession());
 
 	assert.deepEqual(asked, [
 		[[remote, "main", "feature"]],
@@ -104,7 +104,7 @@ it("can handle does not ask git about an address of an unknown format", async ()
 		Effect.flip(
 			getChange(
 				recordingGit(asked),
-				TargetUrlCodec.decode("https://host.test/change"),
+				decodeTargetUrl("https://host.test/change"),
 			),
 		),
 	);

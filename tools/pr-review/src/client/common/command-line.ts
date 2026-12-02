@@ -1,18 +1,18 @@
 import { Effect } from "effect";
 import { z } from "zod";
 import {
-	AcknowledgementCodec,
 	back,
+	decodeAcknowledgement,
+	decodeProbe,
+	decodeVerdict,
 	forward,
-	ProbeCodec,
-	VerdictCodec,
 } from "../../codecs/domain-codecs.ts";
 import {
-	AskedSessionCodec,
-	PrepareCodec,
+	decodeAskedSession,
+	decodePrepare,
 	type Preparing,
 } from "../../codecs/session.ts";
-import { TermCodec } from "../../codecs/term.ts";
+import { decodeTerm } from "../../codecs/term.ts";
 import type { Acknowledgement } from "../../domain/acknowledgement.ts";
 import type { Back } from "../../domain/back.ts";
 import type { Forward } from "../../domain/forward.ts";
@@ -86,7 +86,7 @@ const prepareCommandOf = (
 			(
 				params,
 			): Effect.Effect<Effect.Effect<Preparing, WorkdirFailed>, NotValid> =>
-				decoded(PrepareCodec, params),
+				decoded(decodePrepare, params),
 		),
 		Effect.flatten,
 	);
@@ -97,7 +97,7 @@ const statusCommandOf = (
 	namedBy(StatusBody, commandArguments).pipe(
 		Effect.flatMap(
 			(params): Effect.Effect<Session, NotValid> =>
-				decoded(AskedSessionCodec, params),
+				decoded(decodeAskedSession, params),
 		),
 	);
 
@@ -107,7 +107,7 @@ const probeCommandBy =
 		namedBy(shape, commandArguments).pipe(
 			Effect.flatMap(
 				({ probe }): Effect.Effect<Probe, NotValid> =>
-					decoded(ProbeCodec, probe),
+					decoded(decodeProbe, probe),
 			),
 		);
 
@@ -137,8 +137,8 @@ const defineCommandOf = (
 		Effect.flatMap(
 			({ probe, term }): Effect.Effect<DefineCommand, NotValid> =>
 				Effect.all({
-					probe: decoded(ProbeCodec, probe),
-					term: decoded(TermCodec, term),
+					probe: decoded(decodeProbe, probe),
+					term: decoded(decodeTerm, term),
 				}),
 		),
 	);
@@ -150,10 +150,10 @@ const ackCommandOf = (
 		Effect.flatMap(
 			({ probe, acknowledgement: sent }): Effect.Effect<AckCommand, NotValid> =>
 				Effect.map(
-					decoded(ProbeCodec, probe),
+					decoded(decodeProbe, probe),
 					(holder: Probe): AckCommand => ({
 						probe: holder,
-						sent: decoded(AcknowledgementCodec, sent),
+						sent: decoded(decodeAcknowledgement, sent),
 					}),
 				),
 		),
@@ -166,8 +166,8 @@ const reportCommandOf = (
 		Effect.flatMap(
 			({ probe, rule }): Effect.Effect<ReportCommand, NotValid> =>
 				Effect.all({
-					probe: decoded(ProbeCodec, probe),
-					verdict: decoded(VerdictCodec, rule),
+					probe: decoded(decodeProbe, probe),
+					verdict: decoded(decodeVerdict, rule),
 				}),
 		),
 	);

@@ -4,13 +4,13 @@ import { HostError } from "../domain/host-error.ts";
 import { Posted } from "../domain/posted.ts";
 import { ReviewStatus } from "../domain/review-status.ts";
 import { ruleSample, sessionSample } from "../domain/sample.test-support.ts";
-import { AskedSessionCodec } from "./session.ts";
-import { StatusAnswerCodec } from "./status-answer.ts";
+import { encodeAskedSession } from "./session.ts";
+import { encodeStatusAnswer } from "./status-answer.ts";
 
-const { session } = AskedSessionCodec.encode(sessionSample());
+const { session } = encodeAskedSession(sessionSample());
 
 it("a status says what is left, that nothing was posted, and the session", () => {
-	const answer = StatusAnswerCodec.encode({
+	const answer = encodeStatusAnswer({
 		session: sessionSample(),
 		status: ReviewStatus.of([ruleSample("A rule")], []),
 	});
@@ -24,7 +24,7 @@ it("a status says what is left, that nothing was posted, and the session", () =>
 });
 
 it("a status says that the review was posted", () => {
-	const answer = StatusAnswerCodec.encode({
+	const answer = encodeStatusAnswer({
 		session: sessionSample(),
 		status: ReviewStatus.of([], [Posted.create()]),
 	});
@@ -38,7 +38,7 @@ it("a status says that the review was posted", () => {
 });
 
 it("a status says that posting failed", () => {
-	const answer = StatusAnswerCodec.encode({
+	const answer = encodeStatusAnswer({
 		session: sessionSample(),
 		status: ReviewStatus.of([], [HostError.create()]),
 	});

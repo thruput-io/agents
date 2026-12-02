@@ -1,6 +1,6 @@
 import { Match } from "effect";
 import parseDiff from "parse-diff";
-import { PageCodec, type PageText } from "../../codecs/domain-codecs.ts";
+import { decodePage, type PageText } from "../../codecs/domain-codecs.ts";
 import type { Page } from "../../domain/page.ts";
 
 const lineOf =
@@ -42,6 +42,6 @@ const pagesOf = (diff: PageText): readonly Page[] =>
 		.filter(({ deleted }: parseDiff.File) => !deleted)
 		.flatMap(pageTextOf)
 		.filter((text: PageText) => text.length > 0)
-		.map((text: PageText): Page => PageCodec.decode(text));
+		.map((text: PageText): Page => decodePage(text));
 
 export { pagesOf };

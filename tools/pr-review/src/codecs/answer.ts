@@ -1,7 +1,7 @@
 import { Match } from "effect";
-import { z } from "zod";
+import type { z } from "zod";
 import { Instructions } from "../domain/instructions.ts";
-import { Rule } from "../domain/rule.ts";
+import type { Rule } from "../domain/rule.ts";
 import {
 	Ack200Response,
 	AckDefaultResponse,
@@ -14,16 +14,15 @@ import {
 } from "../generated/codecs/review-tool-probe.g.ts";
 import type { RuleId } from "../generated/domain/rule-id.g.ts";
 import {
-	AcknowledgementRequestCodec,
-	ContextCodec,
-	instanceOf,
-	RuleCodec,
-	UsageCodec,
-	WorkflowCodec,
+	encodeAcknowledgementRequest,
+	encodeContext,
+	encodeRule,
+	encodeUsage,
+	encodeWorkflow,
 } from "./domain-codecs.ts";
 import {
+	encodeFailureAnswer,
 	type Failure,
-	FailureAnswerCodec,
 	type Refusal,
 } from "./failure-answer.ts";
 
@@ -36,50 +35,21 @@ type Paged = z.infer<typeof Next200Response> & z.infer<typeof Prev200Response>;
 type NotReady = z.infer<typeof AckDefaultResponse>;
 
 const idsOf = (rules: readonly Rule[]): RuleId[] =>
-	rules.map((rule: Rule): RuleId => RuleCodec.encode(rule));
+	rules.map((rule: Rule): RuleId => encodeRule(rule));
 
-const rulesFrom = (ids: readonly RuleId[]): Rule[] =>
-	ids.map((id: RuleId): Rule => RuleCodec.decode(id));
+const encodeRulesAnswer = (rules: readonly Rule[]): Rules =>
+	Rules200Response.encode({ rules: idsOf(rules) });
 
-const RulesAnswerCodec = z.codec(
-	Rules200Response,
-	z.array(instanceOf(Rule)).readonly(),
-	{
-		decode: ({ rules }: Rules): readonly Rule[] => rulesFrom(rules),
-		encode: (rules: readonly Rule[]): Rules => ({ rules: idsOf(rules) }),
-	},
-);
+const encodeStandingAnswer = (remaining: readonly Rule[]): Standing =>
+	Ack200Response.encode({ remaining: idsOf(remaining) });
 
-const StandingAnswerCodec = z.codec(
-	Ack200Response,
-	z.array(instanceOf(Rule)).readonly(),
-	{
-		decode: ({ remaining }: Standing): readonly Rule[] => rulesFrom(remaining),
-		encode: (remaining: readonly Rule[]): Standing => ({
-			remaining: idsOf(remaining),
-		}),
-	},
-);
-
-const InstructionsAnswerCodec = z.codec(
-	Instructions200Response,
-	instanceOf(Instructions),
-	{
-		decode: ({ workflow, context, usage, request }: Told): Instructions =>
-			Instructions.of([
-				WorkflowCodec.decode(workflow),
-				ContextCodec.decode(context),
-				UsageCodec.decode(usage),
-				AcknowledgementRequestCodec.decode(request),
-			]),
-		encode: (instructions: Instructions): Told => ({
-			workflow: WorkflowCodec.encode(instructions.workflow()),
-			context: ContextCodec.encode(instructions.context()),
-			usage: UsageCodec.encode(instructions.usage()),
-			request: AcknowledgementRequestCodec.encode(instructions.request()),
-		}),
-	},
-);
+const encodeInstructionsAnswer = (instructions: Instructions): Told =>
+	Instructions200Response.encode({
+		workflow: encodeWorkflow(instructions.workflow()),
+		context: encodeContext(instructions.context()),
+		usage: encodeUsage(instructions.usage()),
+		request: encodeAcknowledgementRequest(instructions.request()),
+	});
 
 const isInstructions = (
 	refused: Instructions | Failure,
@@ -88,47 +58,26 @@ const isInstructions = (
 const isFailure = (refused: Instructions | Failure): refused is Failure =>
 	!isInstructions(refused);
 
-const isRefusal = (notReady: NotReady): notReady is Refusal =>
-	"failure" in notReady;
-
-const isTold = (notReady: NotReady): notReady is Told => !isRefusal(notReady);
-
-const NotReadyAnswerCodec = z.codec(
-	AckDefaultResponse,
-	z.custom<Instructions | Failure>(),
-	{
-		decode: (notReady: NotReady): Instructions | Failure =>
-			Match.value(notReady).pipe(
-				Match.when(
-					isRefusal,
-					(refusal: Refusal): Failure => FailureAnswerCodec.decode(refusal),
-				),
-				Match.when(
-					isTold,
-					(told: Told): Instructions => InstructionsAnswerCodec.decode(told),
-				),
-				Match.exhaustive,
+const encodeNotReadyAnswer = (refused: Instructions | Failure): NotReady =>
+	AckDefaultResponse.encode(
+		Match.value(refused).pipe(
+			Match.when(
+				isInstructions,
+				(instructions: Instructions): NotReady =>
+					encodeInstructionsAnswer(instructions),
 			),
-		encode: (refused: Instructions | Failure): NotReady =>
-			Match.value(refused).pipe(
-				Match.when(
-					isInstructions,
-					(instructions: Instructions): NotReady =>
-						InstructionsAnswerCodec.encode(instructions),
-				),
-				Match.when(
-					isFailure,
-					(failure: Failure): Refusal => FailureAnswerCodec.encode(failure),
-				),
-				Match.exhaustive,
+			Match.when(
+				isFailure,
+				(failure: Failure): Refusal => encodeFailureAnswer(failure),
 			),
-	},
-);
+			Match.exhaustive,
+		),
+	);
 
 export type { Defined, NotReady, Paged, Rules, Standing, Told };
 export {
-	InstructionsAnswerCodec,
-	NotReadyAnswerCodec,
-	RulesAnswerCodec,
-	StandingAnswerCodec,
+	encodeInstructionsAnswer,
+	encodeNotReadyAnswer,
+	encodeRulesAnswer,
+	encodeStandingAnswer,
 };

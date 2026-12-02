@@ -47,3 +47,16 @@ rules:
       - pattern: "$X.decode(false)"
       - pattern: "$X.encode(true)"
       - pattern: "$X.encode(false)"
+
+  - id: no-safe-codec-calls
+    languages: [typescript]
+    severity: ERROR
+    message: "Do not use safeDecode or safeEncode; use decode/encode directly."
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/src/generated/**"
+    pattern-either:
+      - pattern: "$X.safeDecode(...)"
+      - pattern: "$X.safeEncode(...)"

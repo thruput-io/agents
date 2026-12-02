@@ -1,21 +1,21 @@
 import { mkdir } from "node:fs/promises";
 import { Effect } from "effect";
 import { type SimpleGitOptions, simpleGit, type TaskOptions } from "simple-git";
-import { ChangeCodec } from "../../codecs/change.ts";
+import { decodeChange } from "../../codecs/change.ts";
 import type { PageText } from "../../codecs/domain-codecs.ts";
 import { hostError, unknownFormat } from "../../codecs/failure-answer.ts";
 import {
 	cloneOptionsOf,
 	diffArgsOf,
+	encodeGitAddress,
 	type GitAddress,
-	GitAddressCodec,
 	listRemoteArgsOf,
 } from "../../codecs/git-address.ts";
 import {
-	CheckoutSessionCodec,
 	checkoutGitOptionsOf,
+	decodeWorkdirSession,
+	encodeCheckoutSession,
 	type GitCheckout,
-	WorkdirSessionCodec,
 } from "../../codecs/session.ts";
 import type { Change } from "../../domain/change.ts";
 import type { HandledUrl, Host } from "../../domain/host.ts";
@@ -56,7 +56,7 @@ class GitHost implements Pick<Host, "canHandle"> {
 
 	canHandle(url: TargetUrl): Effect.Effect<HandledUrl, UnknownFormat> {
 		return Effect.try({
-			try: (): GitAddress => GitAddressCodec.encode(url),
+			try: (): GitAddress => encodeGitAddress(url),
 			catch: unknownFormat,
 		}).pipe(
 			Effect.map(
@@ -104,13 +104,13 @@ class GitHost implements Pick<Host, "canHandle"> {
 	private packaged(url: TargetUrl, address: GitAddress): PackagedChange {
 		return {
 			unpackTo: (workdir: Workdir): Effect.Effect<Change> => {
-				const session = WorkdirSessionCodec.decode(workdir);
+				const session = decodeWorkdirSession(workdir);
 
 				return Effect.promise(
 					(): Promise<Change> =>
-						this.diffIn(CheckoutSessionCodec.encode(session), address).then(
+						this.diffIn(encodeCheckoutSession(session), address).then(
 							(diff: PageText): Change =>
-								ChangeCodec.decode({
+								decodeChange({
 									url,
 									session,
 									pages: pagesOf(diff),

@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { rulebookSample } from "../../codecs/rulebook.test-support.ts";
-import { RulebookCodec } from "../../codecs/rulebook.ts";
+import { decodeRulebook } from "../../codecs/rulebook.ts";
 import { sessionAt } from "../../codecs/session.test-support.ts";
-import { AskedSessionCodec } from "../../codecs/session.ts";
+import { encodeAskedSession } from "../../codecs/session.ts";
 import {
 	agent,
 	emptyStore,
@@ -20,12 +20,12 @@ import { mainTool } from "./main-commands.ts";
 const tool = (): Commands =>
 	mainTool(
 		MainController.over(host, emptyStore(), agent),
-		RulebookCodec.decode(rulebookSample),
+		decodeRulebook(rulebookSample),
 	);
 
 const emptyWorkdir = (): string => mkdtempSync(join(tmpdir(), "main-cmd-"));
 
-const { session } = AskedSessionCodec.encode(sessionAt("/work"));
+const { session } = encodeAskedSession(sessionAt("/work"));
 
 const standingIn = ({
 	line,
@@ -59,10 +59,7 @@ it("prepare without a workdir is answered as not valid", () => {
 it("status of a session without a review is answered as no review", () => {
 	assert.deepEqual(
 		Effect.runSync(
-			run(tool(), [
-				"status",
-				AskedSessionCodec.encode(sessionAt("/work")).session,
-			]),
+			run(tool(), ["status", encodeAskedSession(sessionAt("/work")).session]),
 		),
 		{
 			line: '{"failure":"no-review"}\n',

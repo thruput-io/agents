@@ -43,4 +43,19 @@ const badCall = (id: RuleId): readonly [Rule, Rule] => [
 	GoodCodec.decode(id),
 ];
 
-export { BadLiteralCodec, BadStringCodec, badCall, badParam, GoodCodec, matchCall };
+const badSafe = (id: RuleId): readonly [unknown, unknown] => [
+	// ruleid: no-safe-codec-calls
+	GoodCodec.safeDecode(id),
+	// ruleid: no-safe-codec-calls
+	GoodCodec.safeEncode(Rule.of({ id })),
+];
+
+export {
+	BadLiteralCodec,
+	BadStringCodec,
+	badCall,
+	badParam,
+	badSafe,
+	GoodCodec,
+	matchCall,
+};

@@ -1,5 +1,5 @@
 import { Match } from "effect";
-import { z } from "zod";
+import type { z } from "zod";
 import { AlreadyReviewed } from "../domain/already-reviewed.ts";
 import { HostError } from "../domain/host-error.ts";
 import { NoPage } from "../domain/no-page.ts";
@@ -42,35 +42,6 @@ const a =
 	(value: object): value is Value =>
 		value instanceof kind;
 
-const failureFrom: (refusal: Refusal) => Failure = Match.type<Refusal>().pipe(
-	Match.when({ failure: "not-valid" }, (): Failure => NotValid.create()),
-	Match.when(
-		{ failure: "unknown-format" },
-		(): Failure => UnknownFormat.create(),
-	),
-	Match.when(
-		{ failure: "already-reviewed" },
-		(): Failure => AlreadyReviewed.create(),
-	),
-	Match.when({ failure: "too-large" }, (): Failure => TooLarge.create()),
-	Match.when({ failure: "refused" }, (): Failure => Refused.create()),
-	Match.when({ failure: "host-error" }, (): Failure => HostError.create()),
-	Match.when({ failure: "not-started" }, (): Failure => NotStarted.create()),
-	Match.when({ failure: "no-review" }, (): Failure => NoReview.create()),
-	Match.when({ failure: "not-defined" }, (): Failure => NotDefined.create()),
-	Match.when({ failure: "not-assigned" }, (): Failure => NotAssigned.create()),
-	Match.when({ failure: "no-page" }, (): Failure => NoPage.create()),
-	Match.when(
-		{ failure: "not-acknowledged" },
-		(): Failure => NotAcknowledged.create(),
-	),
-	Match.when(
-		{ failure: "workdir-failed" },
-		(): Failure => WorkdirFailed.create(),
-	),
-	Match.exhaustive,
-);
-
 const refusalOf: (failure: Failure) => Refusal = Match.type<Failure>().pipe(
 	Match.when(a(NotValid), (): Refusal => ({ failure: "not-valid" })),
 	Match.when(a(UnknownFormat), (): Refusal => ({ failure: "unknown-format" })),
@@ -94,14 +65,8 @@ const refusalOf: (failure: Failure) => Refusal = Match.type<Failure>().pipe(
 	Match.exhaustive,
 );
 
-const FailureAnswerCodec = z.codec(
-	PrepareDefaultResponse,
-	z.custom<Failure>(),
-	{
-		decode: failureFrom,
-		encode: refusalOf,
-	},
-);
+const encodeFailureAnswer = (failure: Failure): Refusal =>
+	PrepareDefaultResponse.encode(refusalOf(failure));
 
 const hostError = (): HostError => HostError.create();
 const unknownFormat = (): UnknownFormat => UnknownFormat.create();
@@ -109,4 +74,4 @@ const noReview = (): NoReview => NoReview.create();
 const notValid = (): NotValid => NotValid.create();
 
 export type { Failure, Refusal };
-export { FailureAnswerCodec, hostError, noReview, notValid, unknownFormat };
+export { encodeFailureAnswer, hostError, noReview, notValid, unknownFormat };

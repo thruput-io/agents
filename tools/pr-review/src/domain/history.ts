@@ -33,16 +33,6 @@ class History {
 	reviewOf(probes: Probes): Review {
 		return Review.of(this.url, this.pages, probes).after(this.happened);
 	}
-
-	recorded<Result>(
-		read: (
-			url: TargetUrl,
-			pages: readonly Page[],
-			happened: readonly Happened[],
-		) => Result,
-	): Result {
-		return read(this.url, this.pages, this.happened);
-	}
 }
 
 export type { Happened };

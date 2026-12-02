@@ -1,26 +1,26 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
-import { TermCodec } from "./term.ts";
+import { Term } from "../domain/term.ts";
+import { decodeTerm } from "./term.ts";
 
 it("a term is read as its lowercase hyphenated slug, with or without brackets", () => {
 	assert.deepEqual(
 		[
-			TermCodec.encode(TermCodec.decode("[[Pull request]]")),
-			TermCodec.encode(TermCodec.decode("Tell, don't ask")),
-			TermCodec.encode(TermCodec.decode("  Domain-only interfaces  ")),
+			decodeTerm("[[No optionality]]"),
+			decodeTerm("No optionality"),
+			decodeTerm("  [[Make illegal states unrepresentable]]  "),
 		],
-		["pull-request", "tell-don-t-ask", "domain-only-interfaces"],
+		[
+			Term.of({ slug: "no-optionality" }),
+			Term.of({ slug: "no-optionality" }),
+			Term.of({ slug: "make-illegal-states-unrepresentable" }),
+		],
 	);
 });
 
 it("a term with no letters or digits is not decoded", () => {
-	assert.deepEqual(
-		[
-			TermCodec.safeDecode("").success,
-			TermCodec.safeDecode("   ").success,
-			TermCodec.safeDecode("[[]]").success,
-			TermCodec.safeDecode("---").success,
-		],
-		[false, false, false, false],
-	);
+	assert.throws(() => decodeTerm(""));
+	assert.throws(() => decodeTerm("   "));
+	assert.throws(() => decodeTerm("[[]]"));
+	assert.throws(() => decodeTerm("---"));
 });

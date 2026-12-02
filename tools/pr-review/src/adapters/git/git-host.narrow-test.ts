@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import {
-	AcknowledgementCodec,
-	PageCodec,
-	TargetUrlCodec,
+	decodeAcknowledgement,
+	decodeTargetUrl,
+	encodePage,
 } from "../../codecs/domain-codecs.ts";
 import type { Change } from "../../domain/change.ts";
 import { Forward } from "../../domain/forward.ts";
@@ -45,17 +45,17 @@ const firstPageOf = (change: Change): string => {
 		review.assignmentOf(probe).pipe(
 			Effect.map((assignment) =>
 				assignment
-					.after(AcknowledgementCodec.decode(sentence))
+					.after(decodeAcknowledgement(sentence))
 					.after(Forward.create()),
 			),
 			Effect.flatMap((assignment) => assignment.briefing().page()),
-			Effect.map((page: Page): string => PageCodec.encode(page)),
+			Effect.map((page: Page): string => encodePage(page)),
 		),
 	);
 };
 
 it("get change reads the lines a branch adds from a repository the host serves", async () => {
-	const url: TargetUrl = TargetUrlCodec.decode(
+	const url: TargetUrl = decodeTargetUrl(
 		`${mockHost}/first-review.git@main..first-review`,
 	);
 	const change: Change = await Effect.runPromise(
@@ -71,7 +71,7 @@ it("get change reads the lines a branch adds from a repository the host serves",
 });
 
 it("get change fails with a host error for a repository the host does not serve", async () => {
-	const url: TargetUrl = TargetUrlCodec.decode(
+	const url: TargetUrl = decodeTargetUrl(
 		`${mockHost}/missing.git@main..first-review`,
 	);
 	const failed = await Effect.runPromise(

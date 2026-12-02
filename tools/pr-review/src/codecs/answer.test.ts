@@ -5,11 +5,16 @@ import {
 	ruleSample,
 } from "../domain/sample.test-support.ts";
 import {
-	InstructionsAnswerCodec,
-	RulesAnswerCodec,
-	StandingAnswerCodec,
+	encodeInstructionsAnswer,
+	encodeRulesAnswer,
+	encodeStandingAnswer,
 } from "./answer.ts";
-import { DefinitionCodec, PageCodec } from "./domain-codecs.ts";
+import {
+	decodeDefinition,
+	decodePage,
+	encodeDefinition,
+	encodePage,
+} from "./domain-codecs.ts";
 
 const fourEmptyParts = {
 	workflow: ["a step"],
@@ -19,31 +24,31 @@ const fourEmptyParts = {
 };
 
 it("rules are answered by their ids", () => {
-	assert.deepEqual(RulesAnswerCodec.encode([ruleSample("Stated purpose")]), {
+	assert.deepEqual(encodeRulesAnswer([ruleSample("Stated purpose")]), {
 		rules: ["Stated purpose"],
 	});
 });
 
 it("a standing is answered by the ids of the rules left", () => {
-	assert.deepEqual(StandingAnswerCodec.encode([ruleSample("Delete unused")]), {
+	assert.deepEqual(encodeStandingAnswer([ruleSample("Delete unused")]), {
 		remaining: ["Delete unused"],
 	});
 });
 
 it("a definition is answered as its text", () => {
 	assert.equal(
-		DefinitionCodec.encode(DefinitionCodec.decode("a definition")),
+		encodeDefinition(decodeDefinition("a definition")),
 		"a definition",
 	);
 });
 
 it("a page is answered as its text", () => {
-	assert.equal(PageCodec.encode(PageCodec.decode("a page")), "a page");
+	assert.equal(encodePage(decodePage("a page")), "a page");
 });
 
 it("instructions are answered by their four parts", () => {
 	assert.deepEqual(
-		InstructionsAnswerCodec.encode(instructionsSample()),
+		encodeInstructionsAnswer(instructionsSample()),
 		fourEmptyParts,
 	);
 });

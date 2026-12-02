@@ -14,17 +14,17 @@ import {
 } from "../domain/sample.test-support.ts";
 import type { Probes } from "../domain/task.ts";
 import { Verdict } from "../domain/verdict.ts";
-import { AcknowledgementCodec } from "./domain-codecs.ts";
+import { decodeAcknowledgement } from "./domain-codecs.ts";
 import {
-	StoredRecordingCodec,
-	StoredReviewCodec,
-	StoredStartCodec,
+	decodeStoredReview,
+	encodeStoredRecording,
+	encodeStoredStart,
 } from "./stored-review.ts";
 
 const probe = probeSample("probe-1");
 const sentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
-const start = StoredStartCodec.encode(
+const start = encodeStoredStart(
 	Change.of(urlSample(), sessionSample(), []).review({
 		probesIn: (): Probes => [],
 		probesBeside: (): Probes => [],
@@ -32,7 +32,7 @@ const start = StoredStartCodec.encode(
 );
 
 const recordings: readonly Recorded[] = [
-	AcknowledgementCodec.decode(sentence),
+	decodeAcknowledgement(sentence),
 	Verdict.on(ruleSample("Stated purpose")),
 	Forward.create(),
 	Back.create(),
@@ -42,7 +42,7 @@ const recordings: readonly Recorded[] = [
 
 it("each thing recorded is written out in a form of its own", () => {
 	const written = recordings.map((recorded: Recorded) =>
-		StoredRecordingCodec.encode([probe, recorded]),
+		encodeStoredRecording([probe, recorded]),
 	);
 
 	assert.deepEqual(written, [
@@ -56,11 +56,10 @@ it("each thing recorded is written out in a form of its own", () => {
 });
 
 it("a recording with an empty probe is not read", () => {
-	assert.equal(
-		StoredReviewCodec.safeDecode({
+	assert.throws(() =>
+		decodeStoredReview({
 			start,
 			recordings: [{ probe: "", recorded: "forward" }],
-		}).success,
-		false,
+		}),
 	);
 });
