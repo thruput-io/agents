@@ -1,23 +1,22 @@
 import { Effect } from "effect";
-import { NotValid } from "../../domain/not-valid.ts";
+import { notValid } from "../../codecs/failure-answer.ts";
+import type { PrintedLine } from "../../generated/client/printed-line.g.ts";
 import { type Answer, answerLine, failureAnswer } from "./answer.ts";
 import { type CommandLine, commandLineOf } from "./command-line.ts";
+import type { Arguments, CommandName } from "./parsing.ts";
+
+type ExitCode = 0 | 1;
 
 interface Printed {
-	readonly line: string;
-	readonly exitCode: number;
+	readonly line: PrintedLine;
+	readonly exitCode: ExitCode;
 }
 
-type Command = (
-	commandArguments: readonly string[],
-) => Effect.Effect<Answer, Answer>;
+type Command = (commandArguments: Arguments) => Effect.Effect<Answer, Answer>;
 
-type Commands = Readonly<Record<string, Command>>;
+type Commands = Readonly<Record<CommandName, Command>>;
 
-const ANSWERED = 0;
-const REFUSED = 1;
-
-const printed = (answer: Answer, exitCode: number): Printed => ({
+const printed = (answer: Answer, exitCode: ExitCode): Printed => ({
 	line: answerLine(answer),
 	exitCode,
 });
@@ -27,17 +26,14 @@ const answered = (
 	{ name, commandArguments }: CommandLine,
 ): Effect.Effect<Answer, Answer> =>
 	Effect.fromNullishOr(commands[name]).pipe(
-		Effect.mapError((): Answer => failureAnswer(NotValid.create())),
+		Effect.mapError((): Answer => failureAnswer(notValid())),
 		Effect.flatMap(
 			(command: Command): Effect.Effect<Answer, Answer> =>
 				command(commandArguments),
 		),
 	);
 
-const run = (
-	commands: Commands,
-	given: readonly string[],
-): Effect.Effect<Printed> =>
+const run = (commands: Commands, given: Arguments): Effect.Effect<Printed> =>
 	commandLineOf(given).pipe(
 		Effect.mapError(failureAnswer),
 		Effect.flatMap(
@@ -45,8 +41,8 @@ const run = (
 				answered(commands, commandLine),
 		),
 		Effect.match({
-			onSuccess: (answer: Answer): Printed => printed(answer, ANSWERED),
-			onFailure: (failure: Answer): Printed => printed(failure, REFUSED),
+			onSuccess: (answer: Answer): Printed => printed(answer, 0),
+			onFailure: (failure: Answer): Printed => printed(failure, 1),
 		}),
 	);
 

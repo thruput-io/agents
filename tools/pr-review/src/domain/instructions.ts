@@ -1,41 +1,51 @@
-import type { AcknowledgementRequest } from "../domain/acknowledgement-request.ts";
-import type { Context } from "../domain/context.ts";
-import type { Usage } from "../domain/usage.ts";
-import type { Workflow } from "../domain/workflow.ts";
-
-interface InstructionsParts {
-	readonly workflow: Workflow;
-	readonly context: Context;
-	readonly usage: Usage;
-	readonly request: AcknowledgementRequest;
-}
+import type { AcknowledgementRequest } from "./acknowledgement-request.ts";
+import type { Context } from "./context.ts";
+import type { Usage } from "./usage.ts";
+import type { Workflow } from "./workflow.ts";
 
 class Instructions {
-	private readonly parts: InstructionsParts;
+	private readonly heldWorkflow: Workflow;
+	private readonly heldContext: Context;
+	private readonly heldUsage: Usage;
+	private readonly heldRequest!: AcknowledgementRequest;
 
-	private constructor(parts: InstructionsParts) {
-		this.parts = parts;
-		Object.freeze(this);
+	private constructor(workflow: Workflow, context: Context, usage: Usage) {
+		this.heldWorkflow = workflow;
+		this.heldContext = context;
+		this.heldUsage = usage;
 	}
 
-	static of(parts: InstructionsParts): Instructions {
-		return new Instructions(parts);
+	static of(workflow: Workflow, context: Context, usage: Usage): Instructions {
+		const created = new Instructions(workflow, context, usage);
+		Object.freeze(created);
+		return created;
+	}
+
+	asking(request: AcknowledgementRequest): Instructions {
+		const copy = new Instructions(
+			this.heldWorkflow,
+			this.heldContext,
+			this.heldUsage,
+		);
+		Object.defineProperty(copy, "heldRequest", { value: request });
+		Object.freeze(copy);
+		return copy;
 	}
 
 	workflow(): Workflow {
-		return this.parts.workflow;
+		return this.heldWorkflow;
 	}
 
 	context(): Context {
-		return this.parts.context;
+		return this.heldContext;
 	}
 
 	usage(): Usage {
-		return this.parts.usage;
+		return this.heldUsage;
 	}
 
 	request(): AcknowledgementRequest {
-		return this.parts.request;
+		return this.heldRequest;
 	}
 }
 

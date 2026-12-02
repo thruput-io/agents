@@ -8,7 +8,8 @@ import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
 import { HostError } from "../../domain/host-error.ts";
 import { NoReview } from "../../domain/no-review.ts";
 import { NotStarted } from "../../domain/not-started.ts";
-import type { Poster } from "../../domain/posting.ts";
+import type { PackagedChange } from "../../domain/packaged-change.ts";
+import type { Outcome } from "../../domain/posting.ts";
 import type { Rule } from "../../domain/rule.ts";
 import type { Rules } from "../../domain/rules.ts";
 import {
@@ -27,10 +28,9 @@ import type { Workdir } from "../../domain/workdir.ts";
 import { emptyStore } from "../common/stand-in.test-support.ts";
 import { MainController } from "./main-controller.ts";
 
-type Outcome = Parameters<Poster["postReport"]>[1];
-
 const url: TargetUrl = urlSample();
 const workdir: Workdir = workdirSample();
+const session: Session = sessionSample();
 const purpose: Rule = ruleSample("Stated purpose");
 const probes: Probes = [taskSample(probeSample("probe-1"), [purpose])];
 const rules: Rules = {
@@ -41,8 +41,11 @@ const rules: Rules = {
 const host: Host = {
 	canHandle: (to: TargetUrl): Effect.Effect<HandledUrl, UnknownFormat> =>
 		Effect.succeed({
-			getChange: (): Effect.Effect<Change, NotReviewable> =>
-				Effect.succeed(Change.of(to, [])),
+			getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
+				Effect.succeed({
+					unpackTo: (): Effect.Effect<Change> =>
+						Effect.succeed(Change.of(to, session, [])),
+				}),
 		}),
 	postReport: (): Effect.Effect<Outcome, HostError> =>
 		Effect.fail(HostError.create()),
@@ -63,9 +66,9 @@ it("prepare answers the rules the review has to judge", () => {
 	);
 	const prepared = controller
 		.prepare(url, workdir, rules)
-		.pipe(Effect.flatMap((session: Session) => controller.status(session)));
+		.pipe(Effect.flatMap((started: Session) => controller.status(started)));
 
-	assert.deepEqual(Effect.runSync(prepared).remaining, [purpose]);
+	assert.deepEqual(Effect.runSync(prepared).remaining(), [purpose]);
 });
 
 it("prepare spawns a sub agent for each probe", () => {
@@ -130,9 +133,9 @@ it("status answers how the prepared review stands", () => {
 	);
 	const answered = controller
 		.prepare(url, workdir, rules)
-		.pipe(Effect.flatMap((session: Session) => controller.status(session)));
+		.pipe(Effect.flatMap((started: Session) => controller.status(started)));
 
-	assert.deepEqual(Effect.runSync(answered).remaining, [purpose]);
+	assert.deepEqual(Effect.runSync(answered).remaining(), [purpose]);
 });
 
 it("status fails when the workdir holds no review", () => {

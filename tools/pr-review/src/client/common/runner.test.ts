@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import type { Answer } from "./answer.ts";
+import type { Arguments } from "./command-line.ts";
 import { type Commands, run } from "./runner.ts";
 
 const commands: Commands = {
@@ -9,9 +10,7 @@ const commands: Commands = {
 		Effect.succeed({ rules: ["yes"] }),
 	refusing: (): Effect.Effect<Answer, Answer> =>
 		Effect.fail({ failure: "refused" }),
-	echoing: (
-		commandArguments: readonly string[],
-	): Effect.Effect<Answer, Answer> =>
+	echoing: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>
 		Effect.succeed({ rules: [commandArguments.join(" ")] }),
 };
 

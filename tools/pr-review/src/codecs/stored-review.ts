@@ -7,30 +7,23 @@ import { type Happened, History } from "../domain/history.ts";
 import { HostError } from "../domain/host-error.ts";
 import type { Page } from "../domain/page.ts";
 import { Posted } from "../domain/posted.ts";
-import type { Probe } from "../domain/probe.ts";
-import type { Recorded, Review } from "../domain/review.ts";
+import { type Recorded, Review } from "../domain/review.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import { Verdict } from "../domain/verdict.ts";
-import type { StoredPlace } from "../generated/perimeters/stored-place.g.ts";
-import { StoredRecording } from "../generated/perimeters/stored-recording.g.ts";
-import type { StoredReview } from "../generated/perimeters/stored-review.g.ts";
-import type { StoredStart } from "../generated/perimeters/stored-start.g.ts";
-import type { StoredVerdict } from "../generated/perimeters/stored-verdict.g.ts";
-import { heldBy } from "./probe-session.ts";
+import type { PageText } from "../generated/domain/page-text.g.ts";
+import type { StoredRecorded } from "../generated/persistence/stored-recorded.g.ts";
+import { StoredRecording } from "../generated/persistence/stored-recording.g.ts";
+import { StoredReview } from "../generated/persistence/stored-review.g.ts";
+import { StoredStart } from "../generated/persistence/stored-start.g.ts";
+import type { StoredVerdict } from "../generated/persistence/stored-verdict.g.ts";
 import {
 	AcknowledgementCodec,
+	instanceOf,
 	PageCodec,
 	ProbeCodec,
 	RuleCodec,
 	TargetUrlCodec,
-} from "./values.ts";
-
-type StoredRecorded = StoredRecording["recorded"];
-
-interface Recording {
-	readonly probe: Probe;
-	readonly recorded: Recorded;
-}
+} from "./domain-codecs.ts";
 
 const isPosted = (given: Recorded): given is Posted => given instanceof Posted;
 const isHostError = (given: Recorded): given is HostError =>
@@ -57,7 +50,7 @@ const recordedFrom = (stored: StoredRecorded): Recorded =>
 		Match.when("posted", (): Recorded => Posted.create()),
 		Match.when("host-error", (): Recorded => HostError.create()),
 		Match.when(
-			{ acknowledgement: Match.string },
+			{ acknowledgement: Match.defined },
 			({ acknowledgement }): Recorded =>
 				AcknowledgementCodec.decode(acknowledgement),
 		),
@@ -77,7 +70,7 @@ const storedRecorded = (recorded: Recorded): StoredRecorded =>
 		Match.when(
 			isAcknowledgement,
 			(sent: Acknowledgement): StoredRecorded => ({
-				acknowledgement: AcknowledgementCodec.encode(sent),
+				acknowledgement: Acknowledgement.shapeOf(sent).sentence,
 			}),
 		),
 		Match.when(
@@ -89,39 +82,60 @@ const storedRecorded = (recorded: Recorded): StoredRecorded =>
 		Match.exhaustive,
 	);
 
-const storedStart = (review: Review): StoredStart =>
-	review.started(
-		(url: TargetUrl, pages: readonly Page[]): StoredStart => ({
-			url: TargetUrlCodec.encode(url),
-			pages: pages.map((page: Page): string => PageCodec.encode(page)),
-		}),
-	);
+const StoredStartCodec = z.codec(StoredStart, instanceOf(Review), {
+	decode: ({ url, pages }: StoredStart): Review =>
+		Review.of(
+			TargetUrlCodec.decode(url),
+			pages.map((text: PageText): Page => PageCodec.decode(text)),
+			[],
+		),
+	encode: (review: Review): StoredStart =>
+		review.started(
+			(url: TargetUrl, pages: readonly Page[]): StoredStart => ({
+				url: TargetUrlCodec.encode(url),
+				pages: pages.map((page: Page): PageText => PageCodec.encode(page)),
+			}),
+		),
+});
 
-const RecordingCodec = z.codec(StoredRecording, z.custom<Recording>(), {
-	decode: ({ probe, recorded }: StoredRecording): Recording => ({
-		probe: ProbeCodec.decode(probe),
-		recorded: recordedFrom(recorded),
-	}),
-	encode: ({ probe, recorded }: Recording): StoredRecording => ({
+const StoredRecordingCodec = z.codec(StoredRecording, z.custom<Happened>(), {
+	decode: ({ probe, recorded }: StoredRecording): Happened => [
+		ProbeCodec.decode(probe),
+		recordedFrom(recorded),
+	],
+	encode: ([probe, recorded]: Happened): StoredRecording => ({
 		probe: ProbeCodec.encode(probe),
 		recorded: storedRecorded(recorded),
 	}),
 });
 
-const historyFrom = ({ start, recordings }: StoredReview): History =>
-	History.of(
-		TargetUrlCodec.decode(start.url),
-		start.pages.map((text: string): Page => PageCodec.decode(text)),
-		recordings.map((stored: StoredRecording): Happened => {
-			const { probe, recorded } = RecordingCodec.decode(stored);
+const StoredReviewCodec = z.codec(StoredReview, instanceOf(History), {
+	decode: ({ start, recordings }: StoredReview): History =>
+		History.of(
+			TargetUrlCodec.decode(start.url),
+			start.pages.map((text: PageText): Page => PageCodec.decode(text)),
+			recordings.map(
+				(stored: StoredRecording): Happened =>
+					StoredRecordingCodec.decode(stored),
+			),
+		),
+	encode: (history: History): StoredReview =>
+		history.recorded(
+			(
+				url: TargetUrl,
+				pages: readonly Page[],
+				happened: readonly Happened[],
+			): StoredReview => ({
+				start: {
+					url: TargetUrlCodec.encode(url),
+					pages: pages.map((page: Page): PageText => PageCodec.encode(page)),
+				},
+				recordings: happened.map(
+					(entry: Happened): StoredRecording =>
+						StoredRecordingCodec.encode(entry),
+				),
+			}),
+		),
+});
 
-			return [probe, recorded];
-		}),
-	);
-
-const placeHeldBy = (probe: Probe): StoredPlace => heldBy(probe).place;
-
-const storedRecording = (probe: Probe, recorded: Recorded): StoredRecording =>
-	RecordingCodec.encode({ probe, recorded });
-
-export { historyFrom, placeHeldBy, storedRecording, storedStart };
+export { StoredRecordingCodec, StoredReviewCodec, StoredStartCodec };

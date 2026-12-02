@@ -5,7 +5,7 @@ import type { HistoryStore } from "../../domain/history-store.ts";
 import type { NoReview } from "../../domain/no-review.ts";
 import type { Probe } from "../../domain/probe.ts";
 import type { Recorded, Review } from "../../domain/review.ts";
-import type { NotRecorded, ReviewStore } from "../../domain/review-store.ts";
+import type { ReviewStore } from "../../domain/review-store.ts";
 import type { Rules } from "../../domain/rules.ts";
 import type { Session } from "../../domain/session.ts";
 
@@ -31,7 +31,6 @@ const reviewStoreOver = (
 	histories: HistoryStore,
 	rules: Rules,
 ): ReviewStore => ({
-	created: histories.created,
 	save: histories.save,
 	inWorkdir: (session: Session): Effect.Effect<Review, NoReview> =>
 		histories
@@ -44,13 +43,10 @@ const reviewStoreOver = (
 			),
 	ofProbe: (probe: Probe): Effect.Effect<Assignment, NoReview> =>
 		assigned(histories, rules, probe),
-	append: (
-		probe: Probe,
-		recorded: Recorded,
-	): Effect.Effect<Review, NotRecorded> =>
+	append: (probe: Probe, recorded: Recorded): Effect.Effect<Review, NoReview> =>
 		assigned(histories, rules, probe).pipe(
 			Effect.flatMap(
-				(): Effect.Effect<History, NotRecorded> =>
+				(): Effect.Effect<History, NoReview> =>
 					histories.append(probe, recorded),
 			),
 			Effect.map(besideProbe(rules, probe)),

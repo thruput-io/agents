@@ -1,41 +1,25 @@
-import { Effect } from "effect";
-import { NotValid } from "./not-valid.ts";
-
-const WRAPPING = /["'`‘’“”[\]]/gu;
-const SEPARATORS = /[\s_-]+/gu;
-const EDGES = /^-+|-+$/gu;
-
-const slugOf = (text: string): string =>
-	text
-		.toLowerCase()
-		.replace(WRAPPING, "")
-		.replace(SEPARATORS, "-")
-		.replace(EDGES, "");
+import type { Term as TermShape } from "../generated/domain/term.g.ts";
 
 class Term {
-	private readonly slug: string;
+	private readonly slug: TermShape["slug"];
 
-	private constructor(slug: string) {
-		this.slug = slug;
+	private constructor(shape: TermShape) {
+		this.slug = shape.slug;
 		Object.freeze(this);
 	}
 
-	static of(text: string): Effect.Effect<Term, NotValid> {
-		return Effect.succeed(slugOf(text)).pipe(
-			Effect.filterOrFail(
-				(slug: string): boolean => slug.length > 0,
-				(): NotValid => NotValid.create(),
-			),
-			Effect.map((slug: string): Term => new Term(slug)),
-		);
+	static of(shape: TermShape): Term {
+		return new Term(shape);
 	}
 
-	static slugOf(term: Term): string {
-		return term.slug;
+	static shapeOf(term: Term): TermShape {
+		return { slug: term.slug };
 	}
 
-	isSameAs(other: Term): boolean {
-		return this.slug === other.slug;
+	selectFrom<Item>(pairs: readonly (readonly [Term, Item])[]): readonly Item[] {
+		return pairs
+			.filter(([defined]) => defined.slug === this.slug)
+			.map(([, item]) => item);
 	}
 }
 

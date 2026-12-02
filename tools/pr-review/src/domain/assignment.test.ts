@@ -15,9 +15,9 @@ import {
 	probeSample,
 	ruleSample,
 	taskSample,
+	termSample,
 } from "./sample.test-support.ts";
 import type { Task } from "./task.ts";
-import { Term } from "./term.ts";
 import { Verdict } from "./verdict.ts";
 
 const first: Rule = ruleSample("Stated purpose");
@@ -28,7 +28,7 @@ const briefed: Assignment = Assignment.of(task, pages);
 const working: Assignment = briefed.after(acknowledgementSample());
 
 it("the instructions are answered before they are acknowledged", () => {
-	assert.equal(briefed.briefing().instructions(), task.instructions);
+	assert.equal(briefed.briefing().instructions(), task.instructions());
 });
 
 it("the rules are not answered before the instructions are acknowledged", () => {
@@ -37,8 +37,11 @@ it("the rules are not answered before the instructions are acknowledged", () => 
 	assert.equal(refused instanceof NotAcknowledged, true);
 });
 
-it("the standing before an acknowledgement is the detailed instructions", () => {
-	assert.equal(Effect.runSync(Effect.flip(briefed.standing())), task.detailed);
+it("the standing before an acknowledgement is the instructions", () => {
+	assert.equal(
+		Effect.runSync(Effect.flip(briefed.standing())),
+		task.instructions(),
+	);
 });
 
 it("an acknowledged assignment answers its rules", () => {
@@ -60,7 +63,7 @@ it("a later verdict on the same rule replaces the earlier one", () => {
 	const later: Verdict = Verdict.on(first);
 	const judged: Assignment = working.after(earlier).after(later);
 
-	assert.deepEqual(judged.ledger().verdicts, [later]);
+	assert.deepEqual(judged.ledger().verdicts(), [later]);
 });
 
 it("an assignment with every rule judged has nothing left", () => {
@@ -68,7 +71,7 @@ it("an assignment with every rule judged has nothing left", () => {
 		.after(Verdict.on(first))
 		.after(Verdict.on(second));
 
-	assert.deepEqual(judged.ledger().remaining, []);
+	assert.deepEqual(judged.ledger().remaining(), []);
 });
 
 it("no page is answered before the instructions are acknowledged", () => {
@@ -116,19 +119,15 @@ it("turning back answers the page before", () => {
 	assert.equal(Effect.runSync(back.briefing().page()), pages[0]);
 });
 
-it("a term the glossary holds is defined, however it is written", () => {
-	const definition = briefed
-		.briefing()
-		.definitionOf(Effect.runSync(Term.of("[[LEDGER]]")));
+it("a term the glossary holds is defined", () => {
+	const definition = briefed.briefing().definitionOf(termSample("ledger"));
 
-	assert.equal(Effect.runSync(definition), task.glossary[0]?.[1]);
+	assert.equal(Effect.runSync(definition), task.glossary()[0]?.[1]);
 });
 
 it("a term the glossary does not hold is not defined", () => {
 	const refused = Effect.runSync(
-		Effect.flip(
-			briefed.briefing().definitionOf(Effect.runSync(Term.of("Nothing"))),
-		),
+		Effect.flip(briefed.briefing().definitionOf(termSample("nothing"))),
 	);
 
 	assert.equal(refused instanceof NotDefined, true);

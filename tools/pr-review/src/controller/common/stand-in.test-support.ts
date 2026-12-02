@@ -2,19 +2,23 @@ import { Effect } from "effect";
 import type { Acknowledgement } from "../../domain/acknowledgement.ts";
 import type { Agent } from "../../domain/agent.ts";
 import type { Assignment } from "../../domain/assignment.ts";
+import { Back } from "../../domain/back.ts";
 import { Change } from "../../domain/change.ts";
-import type { CreatedDir } from "../../domain/created-dir.ts";
+import { Forward } from "../../domain/forward.ts";
+import { type Happened, History } from "../../domain/history.ts";
 import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
 import type { HostError } from "../../domain/host-error.ts";
 import { NoReview } from "../../domain/no-review.ts";
-import type { Poster } from "../../domain/posting.ts";
+import type { PackagedChange } from "../../domain/packaged-change.ts";
+import type { Page } from "../../domain/page.ts";
+import type { Outcome } from "../../domain/posting.ts";
 import type { Probe } from "../../domain/probe.ts";
 import type { Recorded, Review } from "../../domain/review.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
 import type { Rule } from "../../domain/rule.ts";
+import type { Rules } from "../../domain/rules.ts";
 import {
 	acknowledgementSample,
-	createdSample,
 	pageSample,
 	probeSample,
 	ruleSample,
@@ -24,20 +28,28 @@ import {
 } from "../../domain/sample.test-support.ts";
 import type { Session } from "../../domain/session.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
-
-type Outcome = Parameters<Poster["postReport"]>[1];
+import type { Probes } from "../../domain/task.ts";
 
 const probe: Probe = probeSample("probe-1");
 const purpose: Rule = ruleSample("Stated purpose");
 const unused: Rule = ruleSample("Delete unused");
 const sent: Acknowledgement = acknowledgementSample();
-const change: Change = Change.of(urlSample(), [pageSample()]);
+const forward: Forward = Forward.create();
+const back: Back = Back.create();
+const session: Session = sessionSample();
+const change: Change = Change.of(urlSample(), session, [pageSample()]);
+const rules: Rules = {
+	probesIn: (): Probes => [taskSample(probe, [purpose, unused])],
+	probesBeside: (): Probes => [taskSample(probe, [purpose, unused])],
+};
 
 const host: Host = {
 	canHandle: (): Effect.Effect<HandledUrl> =>
 		Effect.succeed({
-			getChange: (): Effect.Effect<Change, NotReviewable> =>
-				Effect.succeed(change),
+			getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
+				Effect.succeed({
+					unpackTo: (): Effect.Effect<Change> => Effect.succeed(change),
+				}),
 		}),
 	postReport: (
 		_to: TargetUrl,
@@ -52,67 +64,74 @@ const agent: Agent = {
 		Effect.succeed(assignment),
 };
 
-const latestOf =
-	(kept: readonly Review[]) => (): Effect.Effect<Review, NoReview> =>
-		Effect.fromNullishOr(kept.at(-1)).pipe(
-			Effect.mapError((): NoReview => NoReview.create()),
-		);
+interface SavedStart {
+	readonly url: TargetUrl;
+	readonly pages: readonly Page[];
+	readonly probes: Probes;
+}
 
-const keepingIn =
-	(kept: Review[]) =>
-	(review: Review): Effect.Effect<Review> =>
-		Effect.sync((): Review => {
-			kept.push(review);
+const startOf = (review: Review): SavedStart =>
+	review.started(
+		(url: TargetUrl, pages: readonly Page[], probes: Probes): SavedStart => ({
+			url,
+			pages,
+			probes,
+		}),
+	);
 
-			return review;
-		});
+const currentReview = (
+	starts: readonly SavedStart[],
+	happened: readonly Happened[],
+): Effect.Effect<Review, NoReview> =>
+	Effect.fromNullishOr(starts.at(-1)).pipe(
+		Effect.map(
+			({ url, pages, probes }: SavedStart): Review =>
+				History.of(url, pages, happened).reviewOf(probes),
+		),
+		Effect.mapError((): NoReview => NoReview.create()),
+	);
 
 const emptyStore = (): ReviewStore => {
-	const kept: Review[] = [];
-	const latest = latestOf(kept);
-	const keeping = keepingIn(kept);
+	const starts: SavedStart[] = [];
+	const happened: Happened[] = [];
+	const current = (): Effect.Effect<Review, NoReview> =>
+		currentReview(starts, happened);
 
 	return {
-		created: (): Effect.Effect<CreatedDir> => Effect.succeed(createdSample()),
 		save: (_workdir: Session, review: Review): Effect.Effect<Review> =>
-			keeping(review),
-		inWorkdir: latest,
+			Effect.sync((): Review => {
+				starts.push(startOf(review));
+
+				return review;
+			}),
+		inWorkdir: current,
 		ofProbe: (holder: Probe): Effect.Effect<Assignment, NoReview> =>
-			latest().pipe(
-				Effect.flatMap(
-					(review: Review): Effect.Effect<Assignment, NoReview> =>
-						review.assignmentOf(holder),
-				),
+			current().pipe(
+				Effect.flatMap((review: Review) => review.assignmentOf(holder)),
 			),
 		append: (
 			holder: Probe,
 			recorded: Recorded,
 		): Effect.Effect<Review, NoReview> =>
-			latest().pipe(
-				Effect.flatMap(
-					(review: Review): Effect.Effect<Review> =>
-						keeping(review.after(holder, recorded)),
-				),
-			),
+			Effect.sync((): void => {
+				happened.push([holder, recorded]);
+			}).pipe(Effect.flatMap(current)),
 	};
 };
 
 const storeWithReview = (): ReviewStore => {
 	const store: ReviewStore = emptyStore();
 
-	Effect.runSync(
-		store.save(
-			sessionSample(),
-			change.review([taskSample(probe, [purpose, unused])]),
-		),
-	);
+	Effect.runSync(store.save(session, change.review(rules)));
 
 	return store;
 };
 
 export {
 	agent,
+	back,
 	emptyStore,
+	forward,
 	host,
 	probe,
 	purpose,

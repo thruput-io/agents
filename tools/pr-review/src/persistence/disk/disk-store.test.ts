@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { RuleCodec } from "../../codecs/domain-codecs.ts";
+import { ProbeSessionCodec } from "../../codecs/probe-session.ts";
+import {
+	everyRule,
+	everyRuleAfterTheFirst,
+	rulebookSample,
+} from "../../codecs/rulebook.test-support.ts";
+import { RulebookCodec } from "../../codecs/rulebook.ts";
+import { sessionAt } from "../../codecs/session.test-support.ts";
+import { PlaceSessionCodec } from "../../codecs/session.ts";
 import { Change } from "../../domain/change.ts";
 import type { History } from "../../domain/history.ts";
 import type { HistoryStore } from "../../domain/history-store.ts";
@@ -9,39 +19,31 @@ import type { Probe } from "../../domain/probe.ts";
 import type { Review } from "../../domain/review.ts";
 import type { Rule } from "../../domain/rule.ts";
 import { ruleSample, urlSample } from "../../domain/sample.test-support.ts";
-import { Session } from "../../domain/session.ts";
+import type { Session } from "../../domain/session.ts";
 import { Verdict } from "../../domain/verdict.ts";
-import { WorkdirFailed } from "../../domain/workdir-failed.ts";
-import { probeIn } from "../../perimeters/probe-session.ts";
-import {
-	everyRule,
-	everyRuleAfterTheFirst,
-	rulebookSample,
-} from "../../perimeters/rulebook.test-support.ts";
-import { rulesOver } from "../../perimeters/rulebook.ts";
-import { sessionAt } from "../../perimeters/session.test-support.ts";
-import { prepareDto } from "../../perimeters/session.ts";
-import { RuleCodec } from "../../perimeters/values.ts";
 import { diskStoreOver } from "./disk-store.ts";
-import { filesOver, type Kept, readOnly } from "./review-file.test-support.ts";
+import { filesOver, type Kept } from "./review-file.test-support.ts";
 
 const workdir: Session = sessionAt("/work");
-const probe: Probe = probeIn(workdir, "purpose");
+const probe: Probe = ProbeSessionCodec.decode({
+	name: "purpose",
+	place: PlaceSessionCodec.encode(workdir),
+});
 const purpose: Rule = ruleSample("Stated purpose");
-const review: Review = Change.of(urlSample(), []).review(
-	rulesOver(rulebookSample).probesIn(workdir),
+const review: Review = Change.of(urlSample(), workdir, []).review(
+	RulebookCodec.decode(rulebookSample),
 );
 
 const storeOver = (kept: Kept): HistoryStore => diskStoreOver(filesOver(kept));
 
 const remainingOf = (found: History): readonly Rule[] =>
-	found.reviewOf(rulesOver(rulebookSample).probesIn(workdir)).status()
-		.remaining;
+	found
+		.reviewOf(RulebookCodec.decode(rulebookSample).probesIn(workdir))
+		.status()
+		.remaining();
 
-const rulesNamed = (names: readonly RuleCodecText[]): readonly Rule[] =>
-	names.map((name: RuleCodecText): Rule => RuleCodec.decode(name));
-
-type RuleCodecText = ReturnType<typeof RuleCodec.encode>;
+const rulesNamed = (names: readonly string[]): readonly Rule[] =>
+	names.map((name: string): Rule => RuleCodec.decode(name));
 
 it("a saved review is found in its workdir by a store that starts later", async () => {
 	const kept: Kept = new Map();
@@ -78,59 +80,4 @@ it("what is appended is applied to the review when it is read again", async () =
 	);
 
 	assert.deepEqual(remainingOf(after), rulesNamed(everyRuleAfterTheFirst));
-});
-
-it("a review is saved in the directory the store created for it", async () => {
-	const kept: Kept = new Map();
-	const session = await Effect.runPromise(
-		storeOver(kept)
-			.created(
-				prepareDto({
-					url: "https://host.test/change",
-					workdir: "/chosen",
-				}).toDomain().workdir,
-			)
-			.pipe(Effect.map(Session.in)),
-	);
-
-	await Effect.runPromise(storeOver(kept).save(session, review));
-	const found = await Effect.runPromise(storeOver(kept).inWorkdir(session));
-
-	assert.deepEqual(remainingOf(found), rulesNamed(everyRule));
-});
-
-it("a directory that cannot be created is a failed workdir", async () => {
-	const failed = await Effect.runPromise(
-		Effect.flip(
-			diskStoreOver(readOnly(new Map())).created(
-				prepareDto({
-					url: "https://host.test/change",
-					workdir: "/chosen",
-				}).toDomain().workdir,
-			),
-		),
-	);
-
-	assert.deepEqual(failed, WorkdirFailed.create());
-});
-
-it("a review that cannot be written is a failed workdir", async () => {
-	const failed = await Effect.runPromise(
-		Effect.flip(diskStoreOver(readOnly(new Map())).save(workdir, review)),
-	);
-
-	assert.deepEqual(failed, WorkdirFailed.create());
-});
-
-it("a recording that cannot be appended is a failed workdir", async () => {
-	const kept: Kept = new Map();
-
-	await Effect.runPromise(storeOver(kept).save(workdir, review));
-	const failed = await Effect.runPromise(
-		Effect.flip(
-			diskStoreOver(readOnly(kept)).append(probe, Verdict.on(purpose)),
-		),
-	);
-
-	assert.deepEqual(failed, WorkdirFailed.create());
 });

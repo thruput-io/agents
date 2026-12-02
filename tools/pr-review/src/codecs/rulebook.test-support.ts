@@ -1,4 +1,5 @@
-import type { Rulebook } from "../generated/perimeters/rulebook.g.ts";
+import type { z } from "zod";
+import type { RulebookCodec } from "./rulebook.ts";
 
 const purposeRules: readonly string[] = [
 	"Stated purpose",
@@ -9,18 +10,13 @@ const purposeRules: readonly string[] = [
 	"Make it work first",
 ];
 
-const purposeRulesAfterTheFirst: readonly string[] = purposeRules.slice(1);
-
 const otherRules: readonly string[] = ["Wrap primitives", "Available"];
 
 const everyRule: readonly string[] = [...purposeRules, ...otherRules];
 
-const everyRuleAfterTheFirst: readonly string[] = [
-	...otherRules,
-	...purposeRulesAfterTheFirst,
-];
+const everyRuleAfterTheFirst: readonly string[] = everyRule.slice(1);
 
-const rulebookSample: Rulebook = {
+const rulebookSample: z.input<typeof RulebookCodec> = {
 	rules: [
 		...purposeRules.map((id: string) => ({
 			id,
@@ -31,14 +27,14 @@ const rulebookSample: Rulebook = {
 		})),
 		{
 			id: "Wrap primitives",
-			marker: "MUST",
+			marker: "MUST" as const,
 			group: "Types",
 			parent: "Do One Thing",
 			body: "Wrap a [[Primitive]].\n",
 		},
 		{
 			id: "Available",
-			marker: "MUST NOT",
+			marker: "MUST NOT" as const,
 			group: "Reuse",
 			parent: "Do One Thing",
 			body: "Adopt existing code.\n",
@@ -63,9 +59,9 @@ const rulebookSample: Rulebook = {
 			reuse: { task: "Probe the change and search the web" },
 		},
 		probes: [
-			{ name: "purpose", group: "Purpose", kind: "rules" },
-			{ name: "types", group: "Types", kind: "rules" },
-			{ name: "reuse", group: "Reuse", kind: "reuse" },
+			{ name: "purpose", group: "Purpose", kind: "rules" as const },
+			{ name: "types", group: "Types", kind: "rules" as const },
+			{ name: "reuse", group: "Reuse", kind: "reuse" as const },
 		],
 	},
 	usage: ["instructions <probe>: answers the instructions of the probe."],

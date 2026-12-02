@@ -1,58 +1,47 @@
-interface Walked {
-	readonly next: number;
-	readonly lines: readonly string[];
-}
+import { Match } from "effect";
+import parseDiff from "parse-diff";
+import { PageCodec, type PageText } from "../../codecs/domain-codecs.ts";
+import type { Page } from "../../domain/page.ts";
 
-const FILE_START = /^(?=diff --git )/mu;
-const NEW_PATH = /^\+\+\+ b\/(?<path>.+)$/mu;
-const HUNK = /^@@ -\d+(?:,\d+)? \+(?<start>\d+)(?:,\d+)? @@/u;
-const FIRST_HUNK = /^@@ /mu;
+const lineOf =
+	(path: PageText) =>
+	(change: parseDiff.Change): readonly PageText[] =>
+		Match.value(change).pipe(
+			Match.when(
+				{ type: "add" },
+				({ ln, content }: parseDiff.AddChange): readonly PageText[] => [
+					`${path}:${ln}\t${content.slice(1)}`,
+				],
+			),
+			Match.when(
+				{ type: "normal" },
+				({ content }: parseDiff.NormalChange): readonly PageText[] => [
+					`\t${content.slice(1)}`,
+				],
+			),
+			Match.when({ type: "del" }, (): readonly PageText[] => []),
+			Match.exhaustive,
+		);
 
-const walked = (
-	path: string,
-	{ next, lines }: Walked,
-	line: string,
-): Walked => {
-	const { start } = { ...HUNK.exec(line)?.groups };
-
-	if (start !== undefined) {
-		return { next: Number(start), lines };
-	}
-
-	if (line.startsWith("+")) {
-		return {
-			next: next + 1,
-			lines: [...lines, `${path}:${next}\t${line.slice(1)}`],
-		};
-	}
-
-	if (line.startsWith(" ")) {
-		return { next: next + 1, lines: [...lines, `\t${line.slice(1)}`] };
-	}
-
-	return { next, lines };
-};
-
-const pageTextOf = (section: string): readonly string[] => {
-	const { path } = { ...NEW_PATH.exec(section)?.groups };
-
-	if (path === undefined) {
+const pageTextOf = ({ to, chunks }: parseDiff.File): readonly PageText[] => {
+	if (to === undefined) {
 		return [];
 	}
 
-	const body = section.slice(section.search(FIRST_HUNK)).split("\n");
-	const { lines } = body.reduce(
-		(state: Walked, line: string): Walked => walked(path, state, line),
-		{ next: 0, lines: [] },
-	);
-
-	return [lines.join("\n")];
+	return [
+		chunks
+			.flatMap((chunk: parseDiff.Chunk): readonly PageText[] =>
+				chunk.changes.flatMap(lineOf(to)),
+			)
+			.join("\n"),
+	];
 };
 
-const pagesOf = (diff: string): readonly string[] =>
-	diff
-		.split(FILE_START)
+const pagesOf = (diff: PageText): readonly Page[] =>
+	parseDiff(diff)
+		.filter(({ deleted }: parseDiff.File) => !deleted)
 		.flatMap(pageTextOf)
-		.filter((text: string): boolean => text.length > 0);
+		.filter((text: PageText) => text.length > 0)
+		.map((text: PageText): Page => PageCodec.decode(text));
 
 export { pagesOf };

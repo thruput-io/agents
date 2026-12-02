@@ -4,6 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import {
+	AcknowledgementCodec,
+	PageCodec,
+	TargetUrlCodec,
+} from "../../codecs/domain-codecs.ts";
 import type { Change } from "../../domain/change.ts";
 import { Forward } from "../../domain/forward.ts";
 import { HostError } from "../../domain/host-error.ts";
@@ -14,33 +19,35 @@ import {
 	ruleSample,
 	taskSample,
 } from "../../domain/sample.test-support.ts";
-import type { Session } from "../../domain/session.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
-import { sessionAt } from "../../perimeters/session.test-support.ts";
-import {
-	AcknowledgementCodec,
-	PageCodec,
-	TargetUrlCodec,
-} from "../../perimeters/values.ts";
-import { gitBinary } from "./git-binary.ts";
-import { gitHostOver } from "./git-host.ts";
+import type { Probes } from "../../domain/task.ts";
+import { Workdir } from "../../domain/workdir.ts";
+import { GitHost } from "./git-host.ts";
 
 const mockHost = "http://localhost:8617";
 const sentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 
-const emptyWorkdir = (): Session =>
-	sessionAt(mkdtempSync(join(tmpdir(), "narrow-git-")));
+const emptyWorkdir = (): Workdir =>
+	Effect.runSync(
+		Workdir.create({ path: mkdtempSync(join(tmpdir(), "narrow-git-")) }),
+	);
 
 const firstPageOf = (change: Change): string => {
 	const probe: Probe = probeSample("probe-1");
-	const review = change
-		.review([taskSample(probe, [ruleSample("A rule")])])
-		.after(probe, AcknowledgementCodec.decode(sentence))
-		.after(probe, Forward.create());
+	const probes: Probes = [taskSample(probe, [ruleSample("A rule")])];
+	const review = change.review({
+		probesIn: (): Probes => probes,
+		probesBeside: (): Probes => probes,
+	});
 
 	return Effect.runSync(
 		review.assignmentOf(probe).pipe(
+			Effect.map((assignment) =>
+				assignment
+					.after(AcknowledgementCodec.decode(sentence))
+					.after(Forward.create()),
+			),
 			Effect.flatMap((assignment) => assignment.briefing().page()),
 			Effect.map((page: Page): string => PageCodec.encode(page)),
 		),
@@ -52,9 +59,12 @@ it("get change reads the lines a branch adds from a repository the host serves",
 		`${mockHost}/first-review.git@main..first-review`,
 	);
 	const change: Change = await Effect.runPromise(
-		gitHostOver(gitBinary)
+		GitHost.create()
 			.canHandle(url)
-			.pipe(Effect.flatMap((handled) => handled.getChange(emptyWorkdir()))),
+			.pipe(
+				Effect.flatMap((handled) => handled.getChange()),
+				Effect.flatMap((packaged) => packaged.unpackTo(emptyWorkdir())),
+			),
 	);
 
 	assert.equal(firstPageOf(change), "\tone\nfile.txt:2\ttwo");
@@ -66,9 +76,9 @@ it("get change fails with a host error for a repository the host does not serve"
 	);
 	const failed = await Effect.runPromise(
 		Effect.flip(
-			gitHostOver(gitBinary)
+			GitHost.create()
 				.canHandle(url)
-				.pipe(Effect.flatMap((handled) => handled.getChange(emptyWorkdir()))),
+				.pipe(Effect.flatMap((handled) => handled.getChange())),
 		),
 	);
 

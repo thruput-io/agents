@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
+import { PageCodec } from "../../codecs/domain-codecs.ts";
 import { pagesOf } from "./git-diff.ts";
 
 const diff = [
@@ -28,7 +29,7 @@ const diff = [
 
 it("a diff gives a page per changed file, with the place of each added line", () => {
 	assert.deepEqual(pagesOf(diff), [
-		"\tfirst\nsrc/one.ts:2\tnew\nsrc/one.ts:3\tadded",
-		"two.ts:11\televen",
+		PageCodec.decode("\tfirst\nsrc/one.ts:2\tnew\nsrc/one.ts:3\tadded"),
+		PageCodec.decode("two.ts:11\televen"),
 	]);
 });

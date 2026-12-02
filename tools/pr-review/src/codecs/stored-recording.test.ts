@@ -3,24 +3,33 @@ import { test as it } from "node:test";
 import { Back } from "../domain/back.ts";
 import { Change } from "../domain/change.ts";
 import { Forward } from "../domain/forward.ts";
-import type { History } from "../domain/history.ts";
 import { HostError } from "../domain/host-error.ts";
 import { Posted } from "../domain/posted.ts";
 import type { Recorded } from "../domain/review.ts";
 import {
 	probeSample,
 	ruleSample,
+	sessionSample,
 	urlSample,
 } from "../domain/sample.test-support.ts";
+import type { Probes } from "../domain/task.ts";
 import { Verdict } from "../domain/verdict.ts";
-import type { StoredRecording } from "../generated/perimeters/stored-recording.g.ts";
-import { historyFrom, storedRecording, storedStart } from "./stored-review.ts";
-import { AcknowledgementCodec } from "./values.ts";
+import { AcknowledgementCodec } from "./domain-codecs.ts";
+import {
+	StoredRecordingCodec,
+	StoredReviewCodec,
+	StoredStartCodec,
+} from "./stored-review.ts";
 
 const probe = probeSample("probe-1");
 const sentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
-const start = storedStart(Change.of(urlSample(), []).review([]));
+const start = StoredStartCodec.encode(
+	Change.of(urlSample(), sessionSample(), []).review({
+		probesIn: (): Probes => [],
+		probesBeside: (): Probes => [],
+	}),
+);
 
 const recordings: readonly Recorded[] = [
 	AcknowledgementCodec.decode(sentence),
@@ -32,8 +41,8 @@ const recordings: readonly Recorded[] = [
 ];
 
 it("each thing recorded is written out in a form of its own", () => {
-	const written = recordings.map(
-		(recorded: Recorded): StoredRecording => storedRecording(probe, recorded),
+	const written = recordings.map((recorded: Recorded) =>
+		StoredRecordingCodec.encode([probe, recorded]),
 	);
 
 	assert.deepEqual(written, [
@@ -47,11 +56,11 @@ it("each thing recorded is written out in a form of its own", () => {
 });
 
 it("a recording with an empty probe is not read", () => {
-	assert.throws(
-		(): History =>
-			historyFrom({
-				start,
-				recordings: [{ probe: "", recorded: "forward" }],
-			}),
+	assert.equal(
+		StoredReviewCodec.safeDecode({
+			start,
+			recordings: [{ probe: "", recorded: "forward" }],
+		}).success,
+		false,
 	);
 });

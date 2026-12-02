@@ -1,15 +1,33 @@
 import { Effect } from "effect";
 import { z } from "zod";
+import {
+	AcknowledgementCodec,
+	back,
+	forward,
+	ProbeCodec,
+	VerdictCodec,
+} from "../../codecs/domain-codecs.ts";
+import {
+	AskedSessionCodec,
+	PrepareCodec,
+	type Preparing,
+} from "../../codecs/session.ts";
+import { TermCodec } from "../../codecs/term.ts";
 import type { Acknowledgement } from "../../domain/acknowledgement.ts";
+import type { Back } from "../../domain/back.ts";
+import type { Forward } from "../../domain/forward.ts";
 import type { NotValid } from "../../domain/not-valid.ts";
 import type { Probe } from "../../domain/probe.ts";
 import type { Session } from "../../domain/session.ts";
 import type { Term } from "../../domain/term.ts";
-import { Verdict } from "../../domain/verdict.ts";
+import type { Verdict } from "../../domain/verdict.ts";
+import type { WorkdirFailed } from "../../domain/workdir-failed.ts";
+import { CommandArgument } from "../../generated/client/command-argument.g.ts";
+import { CommandName } from "../../generated/client/command-name.g.ts";
 import {
 	PrepareBody,
 	StatusBody,
-} from "../../generated/perimeters/review-tool.g.ts";
+} from "../../generated/client/review-tool.g.ts";
 import {
 	AckBody,
 	DefineBody,
@@ -18,28 +36,22 @@ import {
 	PrevBody,
 	ReportBody,
 	RulesBody,
-} from "../../generated/perimeters/review-tool-probe.g.ts";
-import {
-	type Preparing,
-	prepareDto,
-	statusDto,
-} from "../../perimeters/session.ts";
-import { TermCodec } from "../../perimeters/term.ts";
-import {
-	AcknowledgementCodec,
-	ProbeCodec,
-	RuleCodec,
-} from "../../perimeters/values.ts";
-import { decoded, made, namedBy, parsedBy } from "./parsing.ts";
+} from "../../generated/client/review-tool-probe.g.ts";
+import { type Arguments, decoded, namedBy, parsedBy } from "./parsing.ts";
 
 interface CommandLine {
-	readonly name: string;
-	readonly commandArguments: readonly string[];
+	readonly name: CommandName;
+	readonly commandArguments: Arguments;
 }
 
 interface DefineCommand {
 	readonly probe: Probe;
 	readonly term: Term;
+}
+
+interface TurnCommand<Turn extends Forward | Back> {
+	readonly probe: Probe;
+	readonly turn: Turn;
 }
 
 interface AckCommand {
@@ -52,14 +64,14 @@ interface ReportCommand {
 	readonly verdict: Verdict;
 }
 
-const CommandLineShape = z.tuple([z.string()]).rest(z.string());
+const CommandLineShape = z.tuple([CommandName]).rest(CommandArgument);
 
 const commandLineOf = (
-	given: readonly string[],
+	given: Arguments,
 ): Effect.Effect<CommandLine, NotValid> =>
 	parsedBy(CommandLineShape, given).pipe(
 		Effect.map(
-			([name, ...commandArguments]: [string, ...string[]]): CommandLine => ({
+			([name, ...commandArguments]): CommandLine => ({
 				name,
 				commandArguments,
 			}),
@@ -67,28 +79,31 @@ const commandLineOf = (
 	);
 
 const prepareCommandOf = (
-	commandArguments: readonly string[],
-): Effect.Effect<Preparing, NotValid> =>
+	commandArguments: Arguments,
+): Effect.Effect<Preparing, NotValid | WorkdirFailed> =>
 	namedBy(PrepareBody, commandArguments).pipe(
 		Effect.flatMap(
-			(params): Effect.Effect<Preparing, NotValid> =>
-				made((): Preparing => prepareDto(params).toDomain()),
+			(
+				params,
+			): Effect.Effect<Effect.Effect<Preparing, WorkdirFailed>, NotValid> =>
+				decoded(PrepareCodec, params),
 		),
+		Effect.flatten,
 	);
 
 const statusCommandOf = (
-	commandArguments: readonly string[],
+	commandArguments: Arguments,
 ): Effect.Effect<Session, NotValid> =>
 	namedBy(StatusBody, commandArguments).pipe(
 		Effect.flatMap(
 			(params): Effect.Effect<Session, NotValid> =>
-				made((): Session => statusDto(params).toDomain()),
+				decoded(AskedSessionCodec, params),
 		),
 	);
 
 const probeCommandBy =
 	(shape: typeof RulesBody) =>
-	(commandArguments: readonly string[]): Effect.Effect<Probe, NotValid> =>
+	(commandArguments: Arguments): Effect.Effect<Probe, NotValid> =>
 		namedBy(shape, commandArguments).pipe(
 			Effect.flatMap(
 				({ probe }): Effect.Effect<Probe, NotValid> =>
@@ -98,11 +113,25 @@ const probeCommandBy =
 
 const instructionsCommandOf = probeCommandBy(InstructionsBody);
 const rulesCommandOf = probeCommandBy(RulesBody);
-const nextCommandOf = probeCommandBy(NextBody);
-const prevCommandOf = probeCommandBy(PrevBody);
+
+const nextCommandOf = (
+	commandArguments: Arguments,
+): Effect.Effect<TurnCommand<Forward>, NotValid> =>
+	Effect.all({
+		probe: probeCommandBy(NextBody)(commandArguments),
+		turn: Effect.succeed(forward()),
+	});
+
+const prevCommandOf = (
+	commandArguments: Arguments,
+): Effect.Effect<TurnCommand<Back>, NotValid> =>
+	Effect.all({
+		probe: probeCommandBy(PrevBody)(commandArguments),
+		turn: Effect.succeed(back()),
+	});
 
 const defineCommandOf = (
-	commandArguments: readonly string[],
+	commandArguments: Arguments,
 ): Effect.Effect<DefineCommand, NotValid> =>
 	namedBy(DefineBody, commandArguments).pipe(
 		Effect.flatMap(
@@ -115,7 +144,7 @@ const defineCommandOf = (
 	);
 
 const ackCommandOf = (
-	commandArguments: readonly string[],
+	commandArguments: Arguments,
 ): Effect.Effect<AckCommand, NotValid> =>
 	namedBy(AckBody, commandArguments).pipe(
 		Effect.flatMap(
@@ -131,18 +160,19 @@ const ackCommandOf = (
 	);
 
 const reportCommandOf = (
-	commandArguments: readonly string[],
+	commandArguments: Arguments,
 ): Effect.Effect<ReportCommand, NotValid> =>
 	namedBy(ReportBody, commandArguments).pipe(
 		Effect.flatMap(
 			({ probe, rule }): Effect.Effect<ReportCommand, NotValid> =>
 				Effect.all({
 					probe: decoded(ProbeCodec, probe),
-					verdict: Effect.map(decoded(RuleCodec, rule), Verdict.on),
+					verdict: decoded(VerdictCodec, rule),
 				}),
 		),
 	);
 
+export type { Arguments } from "./parsing.ts";
 export type { CommandLine };
 export {
 	ackCommandOf,

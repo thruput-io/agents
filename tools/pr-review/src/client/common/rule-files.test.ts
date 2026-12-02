@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { rulebookOf } from "./rule-files.ts";
 
-const texts: Parameters<typeof rulebookOf>[0] = {
+const texts = {
 	rules:
 		"rules:\n- id: Stated purpose\n  marker: MUST\n  group: Purpose\n  parent: Do One Thing\n  body: State the [[Purpose]].\n",
 	principles:

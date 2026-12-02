@@ -2,15 +2,17 @@ import { readFile } from "node:fs/promises";
 import document from "../../../schemas/review-tool-probe.openapi.json" with {
 	type: "json",
 };
+import { RulebookCodec } from "../../codecs/rulebook.ts";
 import type { Rules } from "../../domain/rules.ts";
-import { rulesOver } from "../../perimeters/rulebook.ts";
+import type { WorkdirPath } from "../../generated/domain/workdir-path.g.ts";
 import { usageIn } from "./answer.ts";
 import { rulebookOf } from "./rule-files.ts";
+import type { YamlText } from "./yaml.ts";
 
-const textOf = (file: string): Promise<string> =>
+const textOf = (file: WorkdirPath): Promise<YamlText> =>
 	readFile(new URL(`../../${file}`, import.meta.url), "utf8");
 
-const rules: Rules = rulesOver(
+const rules: Rules = RulebookCodec.decode(
 	rulebookOf(
 		{
 			rules: await textOf("rules/Rules.yaml"),

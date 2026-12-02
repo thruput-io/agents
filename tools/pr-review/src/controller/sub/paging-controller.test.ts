@@ -6,6 +6,8 @@ import { NotAcknowledged } from "../../domain/not-acknowledged.ts";
 import { Page } from "../../domain/page.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
 import {
+	back,
+	forward,
 	probe,
 	sent,
 	storeWithReview,
@@ -20,17 +22,22 @@ const acknowledgedStore = (): ReviewStore => {
 	return store;
 };
 
-it("next fails before the instructions are acknowledged", () => {
-	const answered = PagingController.over(storeWithReview()).next(probe);
+it("next fails before the instructions are acknowledged without advancing the page", () => {
+	const store: ReviewStore = storeWithReview();
+	const paging: PagingController = PagingController.over(store);
+	const refused = Effect.runSync(Effect.flip(paging.next(probe, forward)));
+	Effect.runSync(store.append(probe, sent));
+	const firstPage = Effect.runSync(paging.next(probe, forward));
 
-	assert.equal(
-		Effect.runSync(Effect.flip(answered)) instanceof NotAcknowledged,
-		true,
-	);
+	assert.equal(refused instanceof NotAcknowledged, true);
+	assert.equal(firstPage instanceof Page, true);
 });
 
 it("next answers the first page", () => {
-	const answered = PagingController.over(acknowledgedStore()).next(probe);
+	const answered = PagingController.over(acknowledgedStore()).next(
+		probe,
+		forward,
+	);
 
 	assert.equal(Effect.runSync(answered) instanceof Page, true);
 });
@@ -38,17 +45,17 @@ it("next answers the first page", () => {
 it("next past the last page answers no page", () => {
 	const paging: PagingController = PagingController.over(acknowledgedStore());
 	const answered = paging
-		.next(probe)
-		.pipe(Effect.flatMap(() => paging.next(probe)));
+		.next(probe, forward)
+		.pipe(Effect.flatMap(() => paging.next(probe, forward)));
 
 	assert.equal(Effect.runSync(Effect.flip(answered)) instanceof NoPage, true);
 });
 
 it("prev after next past the last page answers the last page again", () => {
 	const paging: PagingController = PagingController.over(acknowledgedStore());
-	const answered = paging.next(probe).pipe(
-		Effect.flatMap(() => Effect.flip(paging.next(probe))),
-		Effect.flatMap(() => paging.prev(probe)),
+	const answered = paging.next(probe, forward).pipe(
+		Effect.flatMap(() => Effect.flip(paging.next(probe, forward))),
+		Effect.flatMap(() => paging.prev(probe, back)),
 	);
 
 	assert.equal(Effect.runSync(answered) instanceof Page, true);

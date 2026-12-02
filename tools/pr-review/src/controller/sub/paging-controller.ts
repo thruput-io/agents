@@ -1,16 +1,17 @@
 import { Effect } from "effect";
 import type { Assignment, Entry } from "../../domain/assignment.ts";
-import { Back } from "../../domain/back.ts";
-import { Forward } from "../../domain/forward.ts";
+import type { Back } from "../../domain/back.ts";
+import type { Forward } from "../../domain/forward.ts";
 import type { NoPage } from "../../domain/no-page.ts";
 import type { NoReview } from "../../domain/no-review.ts";
 import type { NotAcknowledged } from "../../domain/not-acknowledged.ts";
 import type { Page } from "../../domain/page.ts";
 import type { Probe } from "../../domain/probe.ts";
 import type { Review } from "../../domain/review.ts";
-import type { NotRecorded, ReviewStore } from "../../domain/review-store.ts";
+import type { ReviewStore } from "../../domain/review-store.ts";
+import type { Rule } from "../../domain/rule.ts";
 
-type Turned = Effect.Effect<Page, NotRecorded | NoPage | NotAcknowledged>;
+type Turned = Effect.Effect<Page, NoReview | NoPage | NotAcknowledged>;
 
 class PagingController {
 	private readonly store: ReviewStore;
@@ -23,16 +24,25 @@ class PagingController {
 		return new PagingController(store);
 	}
 
-	next(probe: Probe): Turned {
-		return this.turned(probe, Forward.create());
+	next(probe: Probe, turn: Forward): Turned {
+		return this.turned(probe, turn);
 	}
 
-	prev(probe: Probe): Turned {
-		return this.turned(probe, Back.create());
+	prev(probe: Probe, turn: Back): Turned {
+		return this.turned(probe, turn);
 	}
 
 	private turned(probe: Probe, turn: Entry): Turned {
-		return this.store.append(probe, turn).pipe(
+		return this.store.ofProbe(probe).pipe(
+			Effect.flatMap(
+				(
+					assignment: Assignment,
+				): Effect.Effect<readonly Rule[], NotAcknowledged> =>
+					assignment.briefing().rules(),
+			),
+			Effect.flatMap(
+				(): Effect.Effect<Review, NoReview> => this.store.append(probe, turn),
+			),
 			Effect.flatMap(
 				(review: Review): Effect.Effect<Assignment, NoReview> =>
 					review.assignmentOf(probe),

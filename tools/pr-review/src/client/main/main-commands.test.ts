@@ -1,26 +1,31 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { rulebookSample } from "../../codecs/rulebook.test-support.ts";
+import { RulebookCodec } from "../../codecs/rulebook.ts";
+import { sessionAt } from "../../codecs/session.test-support.ts";
+import { AskedSessionCodec } from "../../codecs/session.ts";
 import {
 	agent,
 	emptyStore,
 	host,
 } from "../../controller/common/stand-in.test-support.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
-import { rulebookSample } from "../../perimeters/rulebook.test-support.ts";
-import { rulesOver } from "../../perimeters/rulebook.ts";
-import { sessionAt } from "../../perimeters/session.test-support.ts";
-import { askedOf } from "../../perimeters/session.ts";
 import { type Commands, type Printed, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
 
 const tool = (): Commands =>
 	mainTool(
 		MainController.over(host, emptyStore(), agent),
-		rulesOver(rulebookSample),
+		RulebookCodec.decode(rulebookSample),
 	);
 
-const { session } = askedOf(sessionAt("/work"));
+const emptyWorkdir = (): string => mkdtempSync(join(tmpdir(), "main-cmd-"));
+
+const { session } = AskedSessionCodec.encode(sessionAt("/work"));
 
 const standingIn = ({
 	line,
@@ -34,7 +39,7 @@ const standingIn = ({
 
 it("prepare answers how the new review stands", () => {
 	const printed = Effect.runSync(
-		run(tool(), ["prepare", "https://host.test/change", "/work"]),
+		run(tool(), ["prepare", "https://host.test/change", emptyWorkdir()]),
 	);
 
 	assert.deepEqual(standingIn(printed), [true, false, false, 0]);
@@ -54,7 +59,10 @@ it("prepare without a workdir is answered as not valid", () => {
 it("status of a session without a review is answered as no review", () => {
 	assert.deepEqual(
 		Effect.runSync(
-			run(tool(), ["status", askedOf(sessionAt("/work")).session]),
+			run(tool(), [
+				"status",
+				AskedSessionCodec.encode(sessionAt("/work")).session,
+			]),
 		),
 		{
 			line: '{"failure":"no-review"}\n',
@@ -67,7 +75,7 @@ it("status after prepare answers how the review stands", () => {
 	const commands: Commands = tool();
 
 	Effect.runSync(
-		run(commands, ["prepare", "https://host.test/change", "/work"]),
+		run(commands, ["prepare", "https://host.test/change", emptyWorkdir()]),
 	);
 
 	assert.deepEqual(

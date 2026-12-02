@@ -149,6 +149,47 @@
 					}
 				},
 				"required": ["start", "recordings"]
+			},
+			"JsonText": {
+				"description": "One JSON line stored in a review file",
+				"type": "string",
+				"minLength": 1
+			},
+			"PlaceText": {
+				"description": "Two-line encoded session place",
+				"type": "string",
+				"minLength": 1
+			},
+			"StoredRecorded": {
+				"description": "What happened in a review",
+				"oneOf": [
+					{
+						"description": "The sub agent acknowledged its instructions",
+						"type": "object",
+						"properties": {
+							"acknowledgement": {
+								"$ref": "domain.openapi.json#/components/schemas/AcknowledgementSentence"
+							}
+						},
+						"required": ["acknowledgement"]
+					},
+					{
+						"description": "The sub agent judged a rule",
+						"type": "object",
+						"properties": {
+							"verdict": {
+								"$ref": "#/components/schemas/StoredVerdict"
+							}
+						},
+						"required": ["verdict"]
+					},
+					{
+						"$ref": "#/components/schemas/StoredTurn"
+					},
+					{
+						"$ref": "#/components/schemas/StoredPost"
+					}
+				]
 			}
 		}
 	}

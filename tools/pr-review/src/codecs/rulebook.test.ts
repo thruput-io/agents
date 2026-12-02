@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import type { Probe } from "../domain/probe.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Session } from "../domain/session.ts";
 import type { Task } from "../domain/task.ts";
-import { probeIn } from "./probe-session.ts";
-import { rulebookSample } from "./rulebook.test-support.ts";
-import { rulesOver } from "./rulebook.ts";
-import { sessionAt } from "./session.test-support.ts";
-import { TermCodec } from "./term.ts";
 import {
 	AcknowledgementCodec,
 	AcknowledgementRequestCodec,
@@ -17,27 +13,38 @@ import {
 	RuleCodec,
 	UsageCodec,
 	WorkflowCodec,
-} from "./values.ts";
+} from "./domain-codecs.ts";
+import { ProbeSessionCodec } from "./probe-session.ts";
+import { rulebookSample } from "./rulebook.test-support.ts";
+import { RulebookCodec } from "./rulebook.ts";
+import { sessionAt } from "./session.test-support.ts";
+import { PlaceSessionCodec } from "./session.ts";
+import { TermCodec } from "./term.ts";
 
 const workdir: Session = sessionAt("/work");
-const purpose = probeIn(workdir, "purpose");
+const purpose: Probe = ProbeSessionCodec.decode({
+	name: "purpose",
+	place: PlaceSessionCodec.encode(workdir),
+});
 
-const taskOfPurpose = (): readonly Task[] =>
-	rulesOver(rulebookSample)
-		.probesIn(workdir)
-		.filter((task: Task): boolean => task.probe.isSameAs(purpose));
+const tasksMatching = (probe: Probe): readonly Task[] =>
+	probe.selectFrom(
+		RulebookCodec.decode(rulebookSample)
+			.probesIn(workdir)
+			.map((task: Task): readonly [Probe, Task] => [task.probe(), task]),
+	);
+
+const taskOfPurpose = (): readonly Task[] => tasksMatching(purpose);
 
 const rulesOf = (task: Task): readonly string[] =>
-	task.rules.map((rule: Rule): string => RuleCodec.encode(rule));
+	task.rules().map((rule: Rule): string => RuleCodec.encode(rule));
 
 const startOf = (task: Task, asked: string): string =>
 	Effect.runSync(
 		Effect.fromNullishOr(
-			task.glossary.find(([term]): boolean =>
-				term.isSameAs(TermCodec.decode(asked)),
-			),
+			TermCodec.decode(asked).selectFrom(task.glossary())[0],
 		).pipe(
-			Effect.map(([, definition]): string =>
+			Effect.map((definition): string =>
 				DefinitionCodec.encode(definition).slice(0, "State the".length),
 			),
 		),
@@ -64,13 +71,15 @@ it("the probe of a group holds a place in the workdir and is handed the rules of
 });
 
 it("no rule is handed to two probes", () => {
-	const handed = rulesOver(rulebookSample).probesIn(workdir).flatMap(rulesOf);
+	const handed = RulebookCodec.decode(rulebookSample)
+		.probesIn(workdir)
+		.flatMap(rulesOf);
 
 	assert.equal(new Set(handed).size, handed.length);
 });
 
 it("the probes beside a probe are handed the rules the probes of its session are handed", () => {
-	const rules = rulesOver(rulebookSample);
+	const rules = RulebookCodec.decode(rulebookSample);
 
 	assert.deepEqual(
 		rules.probesBeside(purpose).map(rulesOf),
@@ -87,11 +96,11 @@ it("the glossary of a probe defines a rule, a principle and a definition", () =>
 
 it("the instructions of a probe end by asking for the sentence the acknowledgement accepts", () => {
 	const asked = taskOfPurpose().map((task: Task): string =>
-		AcknowledgementRequestCodec.encode(task.instructions.request()),
+		AcknowledgementRequestCodec.encode(task.instructions().request()),
 	);
 	const sentences = asked.map(
 		(text: string): boolean =>
-			AcknowledgementCodec.safeParse(text.slice(text.indexOf("By sending")))
+			AcknowledgementCodec.safeDecode(text.slice(text.indexOf("By sending")))
 				.success,
 	);
 
@@ -107,16 +116,15 @@ it("the instructions of a probe end by asking for the sentence the acknowledgeme
 });
 
 it("the instructions of the reuse probe hold the generic steps, the task of its kind and how each command is called", () => {
-	const told = rulesOver(rulebookSample)
-		.probesIn(workdir)
-		.filter((task: Task): boolean =>
-			task.probe.isSameAs(probeIn(workdir, "reuse")),
-		)
-		.map((task: Task) => [
-			WorkflowCodec.encode(task.instructions.workflow()).slice(-1),
-			ContextCodec.encode(task.instructions.context()),
-			UsageCodec.encode(task.instructions.usage()).slice(0, 1),
-		]);
+	const reuse: Probe = ProbeSessionCodec.decode({
+		name: "reuse",
+		place: PlaceSessionCodec.encode(workdir),
+	});
+	const told = tasksMatching(reuse).map((task: Task) => [
+		WorkflowCodec.encode(task.instructions().workflow()).slice(-1),
+		ContextCodec.encode(task.instructions().context()),
+		UsageCodec.encode(task.instructions().usage()).slice(0, 1),
+	]);
 
 	assert.deepEqual(told, [
 		[

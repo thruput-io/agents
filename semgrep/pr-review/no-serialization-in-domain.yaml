@@ -7,7 +7,7 @@ rules:
       include:
         - "**/src/domain/**"
         - "**/src/controller/**"
-        - "**/src/perimeters/**"
+        - "**/src/codecs/**"
     pattern-either:
       - pattern: "class $C { ... toJSON(...) { ... } ... }"
       - pattern: "JSON.stringify(...)"

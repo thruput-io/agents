@@ -1,52 +1,66 @@
 import { Effect } from "effect";
-import type { Definition } from "../domain/definition.ts";
-import type { Page } from "../domain/page.ts";
-import type { Rule } from "../domain/rule.ts";
+import type { Definition } from "./definition.ts";
 import type { Instructions } from "./instructions.ts";
 import type { NoPage } from "./no-page.ts";
 import type { NotAcknowledged } from "./not-acknowledged.ts";
 import { NotDefined } from "./not-defined.ts";
+import type { Page } from "./page.ts";
+import type { Rule } from "./rule.ts";
 import type { Defined } from "./task.ts";
 import type { Term } from "./term.ts";
 
-interface BriefingParts {
-	readonly instructions: Instructions;
-	readonly rules: Effect.Effect<readonly Rule[], NotAcknowledged>;
-	readonly page: Effect.Effect<Page, NoPage | NotAcknowledged>;
-	readonly glossary: readonly Defined[];
-}
-
 class Briefing {
-	private readonly parts: BriefingParts;
+	private readonly heldInstructions: Instructions;
+	private readonly heldRules: Effect.Effect<readonly Rule[], NotAcknowledged>;
+	private readonly heldPage: Effect.Effect<Page, NotAcknowledged | NoPage>;
+	private readonly glossary: readonly Defined[];
 
-	private constructor(parts: BriefingParts) {
-		this.parts = parts;
-		Object.freeze(this);
+	private constructor(
+		instructions: Instructions,
+		rules: Effect.Effect<readonly Rule[], NotAcknowledged>,
+		page: Effect.Effect<Page, NotAcknowledged | NoPage>,
+	) {
+		this.heldInstructions = instructions;
+		this.heldRules = rules;
+		this.heldPage = page;
+		this.glossary = [];
 	}
 
-	static of(parts: BriefingParts): Briefing {
-		return new Briefing(parts);
+	static of(
+		instructions: Instructions,
+		rules: Effect.Effect<readonly Rule[], NotAcknowledged>,
+		page: Effect.Effect<Page, NotAcknowledged | NoPage>,
+	): Briefing {
+		const created = new Briefing(instructions, rules, page);
+		Object.freeze(created);
+		return created;
+	}
+
+	withGlossary(glossary: readonly Defined[]): Briefing {
+		const copy = new Briefing(
+			this.heldInstructions,
+			this.heldRules,
+			this.heldPage,
+		);
+		Object.defineProperty(copy, "glossary", { value: glossary });
+		Object.freeze(copy);
+		return copy;
 	}
 
 	instructions(): Instructions {
-		return this.parts.instructions;
+		return this.heldInstructions;
 	}
 
 	rules(): Effect.Effect<readonly Rule[], NotAcknowledged> {
-		return this.parts.rules;
+		return this.heldRules;
 	}
 
-	page(): Effect.Effect<Page, NoPage | NotAcknowledged> {
-		return this.parts.page;
+	page(): Effect.Effect<Page, NotAcknowledged | NoPage> {
+		return this.heldPage;
 	}
 
 	definitionOf(term: Term): Effect.Effect<Definition, NotDefined> {
-		return Effect.fromNullishOr(
-			this.parts.glossary.find(([defined]: Defined): boolean =>
-				defined.isSameAs(term),
-			),
-		).pipe(
-			Effect.map(([, definition]: Defined): Definition => definition),
+		return Effect.fromNullishOr(term.selectFrom(this.glossary)[0]).pipe(
 			Effect.mapError((): NotDefined => NotDefined.create()),
 		);
 	}

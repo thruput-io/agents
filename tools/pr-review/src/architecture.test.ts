@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { projectFiles } from "archunit";
 import {
+	CODECS,
 	DOMAIN,
 	dependsOnlyOn,
-	PERIMETERS,
 	TSCONFIG_PATH,
 } from "./architecture.ts";
 
 const LAYOUT =
-	"{src/client/main/**,src/client/sub/**,src/client/common/**,src/controller/main/**,src/controller/sub/**,src/controller/common/**,src/domain/**,src/perimeters/**,src/adapters/github/**,src/adapters/azure/**,src/adapters/git/**,src/persistence/memory/**,src/persistence/disk/**,src/adapters/not-yet-implemented/**,src/generated/domain/**,src/generated/client/**,src/generated/perimeters/**,src/generated/adapters/**,src/generated/mock-server/**,src/generated/integration-test/**,src/integration-test/**,src/mock-server/**,src/architecture.ts,src/architecture.test.ts,src/architecture-separation.test.ts}";
+	"{src/client/main/**,src/client/sub/**,src/client/common/**,src/controller/main/**,src/controller/sub/**,src/controller/common/**,src/domain/**,src/codecs/**,src/adapters/github/**,src/adapters/azure/**,src/adapters/git/**,src/persistence/memory/**,src/persistence/disk/**,src/adapters/not-yet-implemented/**,src/generated/domain/**,src/generated/client/**,src/generated/adapters/**,src/generated/persistence/**,src/generated/mock-server/**,src/generated/integration-test/**,src/integration-test/**,src/mock-server/**,src/architecture.ts,src/architecture.test.ts,src/architecture-separation.test.ts}";
 
 const UNKNOWN_TYPE =
 	/(?:[:<,|&(=]|=>|\bas|\bextends|\bkeyof)\s*unknown\b(?!-)/u;
@@ -69,58 +69,75 @@ it("the controller depends only on the controller and the domain", async () => {
 	);
 });
 
-it("the perimeters depend only on the perimeters and the domain", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn("src/perimeters/**", `{${PERIMETERS}}`),
-		[],
-	);
+it("the codecs depend only on the codecs and the domain", async () => {
+	assert.deepEqual(await dependsOnlyOn("src/codecs/**", `{${CODECS}}`), []);
 });
 
-it("the github adapter depends only on itself, its generated client and the perimeters", async () => {
+const CLIENT_ENTRY_POINTS =
+	"{src/client/main/review-tool.ts,src/client/sub/review-tool-probe.ts}";
+
+it("the client depends only on itself, the controller, the codecs and the domain", async () => {
+	const violations = await projectFiles(TSCONFIG_PATH)
+		.inPath("src/client/**", { except: { inPath: CLIENT_ENTRY_POINTS } })
+		.shouldNot()
+		.dependOnFiles()
+		.inPath("src/**", {
+			except: {
+				inPath: `{src/client/**,src/controller/**,${CODECS}}`,
+			},
+		})
+		.check({ allowEmptyTests: true });
+
+	assert.deepEqual(violations, []);
+});
+
+const ADAPTER_CODECS = "src/codecs/**,src/domain/**";
+
+it("the github adapter depends only on itself, its generated client and the codecs", async () => {
 	assert.deepEqual(
 		await dependsOnlyOn(
 			"src/adapters/github/**",
-			`{src/adapters/github/**,src/generated/adapters/github/**,${PERIMETERS}}`,
+			`{src/adapters/github/**,src/generated/adapters/github/**,${ADAPTER_CODECS}}`,
 		),
 		[],
 	);
 });
 
-it("the azure adapter depends only on itself, its generated client and the perimeters", async () => {
+it("the azure adapter depends only on itself, its generated client and the codecs", async () => {
 	assert.deepEqual(
 		await dependsOnlyOn(
 			"src/adapters/azure/**",
-			`{src/adapters/azure/**,src/generated/adapters/azure/**,${PERIMETERS}}`,
+			`{src/adapters/azure/**,src/generated/adapters/azure/**,${ADAPTER_CODECS}}`,
 		),
 		[],
 	);
 });
 
-it("the git adapter depends only on itself and the perimeters", async () => {
+it("the git adapter depends only on itself and the codecs", async () => {
 	assert.deepEqual(
 		await dependsOnlyOn(
 			"src/adapters/git/**",
-			`{src/adapters/git/**,${PERIMETERS}}`,
+			`{src/adapters/git/**,${ADAPTER_CODECS}}`,
 		),
 		[],
 	);
 });
 
-it("the memory store depends only on itself and the perimeters", async () => {
+it("the memory store depends only on itself and the codecs", async () => {
 	assert.deepEqual(
 		await dependsOnlyOn(
 			"src/persistence/memory/**",
-			`{src/persistence/memory/**,${PERIMETERS}}`,
+			`{src/persistence/memory/**,${CODECS}}`,
 		),
 		[],
 	);
 });
 
-it("the disk store depends only on itself and the perimeters", async () => {
+it("the disk store depends only on itself and the codecs", async () => {
 	assert.deepEqual(
 		await dependsOnlyOn(
 			"src/persistence/disk/**",
-			`{src/persistence/disk/**,${PERIMETERS}}`,
+			`{src/persistence/disk/**,${CODECS}}`,
 		),
 		[],
 	);

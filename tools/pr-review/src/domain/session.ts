@@ -1,7 +1,7 @@
 import type { CreatedDir } from "./created-dir.ts";
 
 class Session {
-	declare private readonly directory: CreatedDir;
+	private readonly directory: CreatedDir;
 
 	private constructor(directory: CreatedDir) {
 		this.directory = directory;
@@ -10,6 +10,10 @@ class Session {
 
 	static in(directory: CreatedDir): Session {
 		return new Session(directory);
+	}
+
+	static directoryOf(session: Session): CreatedDir {
+		return session.directory;
 	}
 }
 

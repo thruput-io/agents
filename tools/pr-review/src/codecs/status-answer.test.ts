@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { HostError } from "../domain/host-error.ts";
 import { Posted } from "../domain/posted.ts";
+import { ReviewStatus } from "../domain/review-status.ts";
 import { ruleSample, sessionSample } from "../domain/sample.test-support.ts";
-import { askedOf } from "./session.ts";
-import { statusAnswer } from "./status-answer.ts";
+import { AskedSessionCodec } from "./session.ts";
+import { StatusAnswerCodec } from "./status-answer.ts";
 
-const { session } = askedOf(sessionSample());
+const { session } = AskedSessionCodec.encode(sessionSample());
 
 it("a status says what is left, that nothing was posted, and the session", () => {
-	const answer = statusAnswer(sessionSample())({
-		remaining: [ruleSample("A rule")],
-		posts: [],
+	const answer = StatusAnswerCodec.encode({
+		session: sessionSample(),
+		status: ReviewStatus.of([ruleSample("A rule")], []),
 	});
 
 	assert.deepEqual(answer, {
@@ -23,9 +24,9 @@ it("a status says what is left, that nothing was posted, and the session", () =>
 });
 
 it("a status says that the review was posted", () => {
-	const answer = statusAnswer(sessionSample())({
-		remaining: [],
-		posts: [Posted.create()],
+	const answer = StatusAnswerCodec.encode({
+		session: sessionSample(),
+		status: ReviewStatus.of([], [Posted.create()]),
 	});
 
 	assert.deepEqual(answer, {
@@ -37,9 +38,9 @@ it("a status says that the review was posted", () => {
 });
 
 it("a status says that posting failed", () => {
-	const answer = statusAnswer(sessionSample())({
-		remaining: [],
-		posts: [HostError.create()],
+	const answer = StatusAnswerCodec.encode({
+		session: sessionSample(),
+		status: ReviewStatus.of([], [HostError.create()]),
 	});
 
 	assert.deepEqual(answer, {

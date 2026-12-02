@@ -1,0 +1,11 @@
+rules:
+  - id: no-generated-codecs
+    languages: [typescript]
+    severity: ERROR
+    message: "Do not import from generated/codecs; generated/codecs is forbidden."
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/src/generated/**"
+    pattern-regex: 'generated/codecs/'

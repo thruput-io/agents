@@ -31,11 +31,17 @@ class History {
 	}
 
 	reviewOf(probes: Probes): Review {
-		return this.happened.reduce(
-			(review: Review, [probe, recorded]: Happened): Review =>
-				review.after(probe, recorded),
-			Review.of(this.url, this.pages, probes),
-		);
+		return Review.of(this.url, this.pages, probes).after(this.happened);
+	}
+
+	recorded<Result>(
+		read: (
+			url: TargetUrl,
+			pages: readonly Page[],
+			happened: readonly Happened[],
+		) => Result,
+	): Result {
+		return read(this.url, this.pages, this.happened);
 	}
 }
 

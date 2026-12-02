@@ -1,9 +1,8 @@
 import type { Effect } from "effect";
-import type { Session } from "../domain/session.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import type { AlreadyReviewed } from "./already-reviewed.ts";
-import type { Change } from "./change.ts";
 import type { HostError } from "./host-error.ts";
+import type { PackagedChange } from "./packaged-change.ts";
 import type { Poster } from "./posting.ts";
 import type { Refused } from "./refused.ts";
 import type { TooLarge } from "./too-large.ts";
@@ -17,7 +16,7 @@ type NotReviewable =
 	| HostError;
 
 interface HandledUrl {
-	getChange: (workdir: Session) => Effect.Effect<Change, NotReviewable>;
+	getChange: () => Effect.Effect<PackagedChange, NotReviewable>;
 }
 
 interface Host extends Poster {

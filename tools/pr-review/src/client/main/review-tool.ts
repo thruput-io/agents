@@ -1,25 +1,30 @@
 #!/usr/bin/env node
 import process from "node:process";
 import { Effect } from "effect";
-import { gitBinary } from "../../adapters/git/git-binary.ts";
-import { gitHostOver } from "../../adapters/git/git-host.ts";
+import { GitHost } from "../../adapters/git/git-host.ts";
 import {
 	notYetImplementedAgent,
 	notYetImplementedHost,
 } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
 import { reviewStoreOver } from "../../controller/common/reviews.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
+import type { TargetUrl } from "../../domain/target-url.ts";
 import { diskStoreOver } from "../../persistence/disk/disk-store.ts";
 import { reviewFileAt } from "../../persistence/disk/review-file.ts";
 import { rules } from "../common/rules.ts";
 import { type Printed, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
 
+const gitHost = GitHost.create();
+
 const printed: Printed = await Effect.runPromise(
 	run(
 		mainTool(
 			MainController.over(
-				{ ...notYetImplementedHost, ...gitHostOver(gitBinary) },
+				{
+					...notYetImplementedHost,
+					canHandle: (url: TargetUrl) => gitHost.canHandle(url),
+				},
 				reviewStoreOver(diskStoreOver(reviewFileAt), rules),
 				notYetImplementedAgent,
 			),

@@ -53,6 +53,21 @@
 				"type": "string",
 				"minLength": 1
 			},
+			"Term": {
+				"description": "A term defined in the glossary, by its slug",
+				"type": "object",
+				"properties": {
+					"slug": {
+						"$ref": "#/components/schemas/TermSlug"
+					}
+				},
+				"required": ["slug"]
+			},
+			"TermSlug": {
+				"description": "A term defined in the glossary, by its slug",
+				"type": "string",
+				"minLength": 1
+			},
 			"Page": {
 				"description": "One page of the surface: the lines of one changed file, each added line led by the place to report on",
 				"type": "object",

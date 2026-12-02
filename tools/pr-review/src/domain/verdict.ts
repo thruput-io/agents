@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import type { Rule } from "../domain/rule.ts";
 import { NotAssigned } from "./not-assigned.ts";
+import type { Rule } from "./rule.ts";
 
 class Verdict {
 	private readonly rule: Rule;
@@ -18,22 +18,24 @@ class Verdict {
 		return verdict.rule;
 	}
 
-	isOn(rule: Rule): boolean {
-		return this.rule.isSameAs(rule);
-	}
-
-	replaces(earlier: Verdict): boolean {
-		return earlier.isOn(this.rule);
-	}
-
 	among(rules: readonly Rule[]): Effect.Effect<Verdict, NotAssigned> {
-		return Effect.succeed(this).pipe(
-			Effect.filterOrFail(
-				(verdict: Verdict): boolean =>
-					rules.some((rule: Rule): boolean => verdict.isOn(rule)),
-				(): NotAssigned => NotAssigned.create(),
-			),
+		return Effect.fromNullishOr(this.rule.selectFrom(rules)[0]).pipe(
+			Effect.map((): Verdict => this),
+			Effect.mapError((): NotAssigned => NotAssigned.create()),
 		);
+	}
+
+	remainingFrom(rules: readonly Rule[]): readonly Rule[] {
+		return this.rule.excludeFrom(rules);
+	}
+
+	recordIn(verdicts: readonly Verdict[]): readonly Verdict[] {
+		return [
+			...verdicts.filter(
+				(earlier) => earlier.rule.excludeFrom([this.rule]).length > 0,
+			),
+			this,
+		];
 	}
 }
 

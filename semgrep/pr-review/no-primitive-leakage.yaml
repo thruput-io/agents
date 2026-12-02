@@ -1,0 +1,73 @@
+rules:
+  - id: no-primitive-leakage
+    languages: [typescript]
+    severity: ERROR
+    message: "Do not use raw primitives, type extraction workarounds, primitive coercions, or manual string parsing. Use a domain or contract type."
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/*.integration-test.ts"
+        - "**/src/architecture.ts"
+        - "**/src/generated/**"
+        - "**/src/mock-server/**"
+    pattern-either:
+      - patterns:
+          - pattern: "const $X = ($Y: string)"
+          - pattern-not: 'const $X = "..."'
+      - pattern: "const $X = ($Y: number)"
+      - pattern: "const $X = ($Y: boolean)"
+      - pattern: "let $X = ($Y: string)"
+      - pattern: "let $X = ($Y: number)"
+      - pattern: "let $X = ($Y: boolean)"
+      - pattern: "(..., $X: string, ...) => ..."
+      - pattern: "(..., $X: number, ...) => ..."
+      - pattern: "(..., $X: boolean, ...) => ..."
+      - pattern: "(..., $X: readonly string[], ...) => ..."
+      - pattern: "(..., $X: readonly number[], ...) => ..."
+      - pattern: "(..., $X: readonly boolean[], ...) => ..."
+      - pattern: "(..., $X: string[], ...) => ..."
+      - pattern: "(..., $X: number[], ...) => ..."
+      - pattern: "(..., $X: boolean[], ...) => ..."
+      - pattern: "(...): string => ..."
+      - pattern: "(...): number => ..."
+      - pattern: "(...): boolean => ..."
+      - pattern: "(...): readonly string[] => ..."
+      - pattern: "(...): readonly number[] => ..."
+      - pattern: "(...): readonly boolean[] => ..."
+      - pattern: "class $C { ... $M(..., $X: string, ...) { ... } ... }"
+      - pattern: "class $C { ... $M(..., $X: number, ...) { ... } ... }"
+      - pattern: "class $C { ... $M(..., $X: boolean, ...) { ... } ... }"
+      - pattern: "class $C { ... $M(...): string { ... } ... }"
+      - pattern: "class $C { ... $M(...): number { ... } ... }"
+      - pattern: "class $C { ... $M(...): boolean { ... } ... }"
+      - pattern: "type $T = string"
+      - pattern: "type $T = number"
+      - pattern: "type $T = boolean"
+      - pattern: "type $T = ReturnType<$F>"
+      - pattern: "type $T = ReturnType<$F>[$I]"
+      - pattern: "type $T = Parameters<$F>"
+      - pattern: "type $T = Parameters<$F>[$I]"
+      - pattern: "type $T = ConstructorParameters<$F>"
+      - pattern: "type $T = ConstructorParameters<$F>[$I]"
+      - pattern: "type $T = NonNullable<$U>"
+      - pattern: "type $T = $U[$K]"
+      - pattern-regex: ':\s*(?:readonly\s+)?string\b'
+      - pattern-regex: '<[^>\n]*\bstring\b'
+      - pattern-regex: '\bas\s+string\b'
+      - pattern: "$Z.string()"
+      - pattern: "Number(...)"
+      - pattern: "String(...)"
+      - pattern: "Boolean(...)"
+      - pattern: "parseInt(...)"
+      - pattern: "parseFloat(...)"
+      - pattern: "$X.indexOf(...)"
+      - pattern: "$X.lastIndexOf(...)"
+      - pattern: "$X.substring(...)"
+      - patterns:
+          - pattern: '""'
+          - pattern-not-inside: '$X.replace($P, "")'
+      - pattern: "type $T = UsageLine"

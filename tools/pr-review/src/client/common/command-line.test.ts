@@ -1,16 +1,24 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { NotValid } from "../../domain/not-valid.ts";
-import { ruleSample } from "../../domain/sample.test-support.ts";
-import { sessionAt } from "../../perimeters/session.test-support.ts";
-import { askedOf, placeOf, placeUnder } from "../../perimeters/session.ts";
-import { TermCodec } from "../../perimeters/term.ts";
 import {
 	AcknowledgementCodec,
 	ProbeCodec,
 	TargetUrlCodec,
-} from "../../perimeters/values.ts";
+	VerdictCodec,
+} from "../../codecs/domain-codecs.ts";
+import { sessionAt } from "../../codecs/session.test-support.ts";
+import {
+	AskedSessionCodec,
+	PlaceSessionCodec,
+	WorkdirSessionCodec,
+} from "../../codecs/session.ts";
+import { TermCodec } from "../../codecs/term.ts";
+import { NotValid } from "../../domain/not-valid.ts";
+import { WorkdirFailed } from "../../domain/workdir-failed.ts";
 import {
 	ackCommandOf,
 	commandLineOf,
@@ -38,16 +46,29 @@ it("an empty command line is not valid", () => {
 });
 
 it("the arguments of prepare give the target URL and the workdir", () => {
+	const chosen = mkdtempSync(join(tmpdir(), "cmd-"));
 	const command = Effect.runSync(
-		prepareCommandOf(["https://host.test/change", "/work"]),
+		prepareCommandOf(["https://host.test/change", chosen]),
 	);
 
-	const { session, directory } = placeUnder(command.workdir);
+	const { session, directory } = PlaceSessionCodec.encode(
+		WorkdirSessionCodec.decode(command.workdir),
+	);
 
 	assert.deepEqual(
 		[TargetUrlCodec.encode(command.url), directory],
-		["https://host.test/change", `/work/${session}`],
+		["https://host.test/change", `${chosen}/${session}`],
 	);
+});
+
+it("prepare fails with workdir failed when the workdir cannot be written", () => {
+	const refused = Effect.runSync(
+		Effect.flip(
+			prepareCommandOf(["https://host.test/change", "/dev/null/workdir"]),
+		),
+	);
+
+	assert.deepEqual(refused, WorkdirFailed.create());
 });
 
 it("arguments of prepare of another shape are not valid", () => {
@@ -64,10 +85,10 @@ it("an empty target URL is not valid", () => {
 
 it("the session given to status leads to where its review is kept", () => {
 	const workdir = Effect.runSync(
-		statusCommandOf([askedOf(sessionAt("/work")).session]),
+		statusCommandOf([AskedSessionCodec.encode(sessionAt("/work")).session]),
 	);
 
-	assert.equal(placeOf(workdir).directory, "/work");
+	assert.equal(PlaceSessionCodec.encode(workdir).directory, "/work");
 });
 
 it("a session that cannot be read is not valid", () => {
@@ -117,10 +138,7 @@ it("the arguments of report give the probe and a verdict on the rule", () => {
 	);
 
 	assert.deepEqual(
-		[
-			ProbeCodec.encode(command.probe),
-			command.verdict.isOn(ruleSample("Stated purpose")),
-		],
-		["probe-1", true],
+		[ProbeCodec.encode(command.probe), VerdictCodec.encode(command.verdict)],
+		["probe-1", "Stated purpose"],
 	);
 });

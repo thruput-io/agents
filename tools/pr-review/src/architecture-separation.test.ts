@@ -16,9 +16,15 @@ const GENERATED_FILE = /\.g\.ts$/u;
 const NARROW_TEST = /\.narrow-test\.ts$/u;
 const TEST_SUPPORT = /\.test-support\.ts$/u;
 const TEST = /\.(?:test|test-support|narrow-test)\.ts$/u;
+const DOMAIN_VALUE_IMPORT =
+	/import\s+(?!type\b)[^;]*?from\s+["'](?:\.\.\/)+domain\//u;
+const ZOD_PARSE_CALL = /(?<!JSON)\.(?:parse|safeParse)\(/gu;
 
 const ENTRY_POINTS =
 	"{src/client/main/review-tool.ts,src/client/sub/review-tool-probe.ts}";
+
+const THREE_PARSE_FILES =
+	"{src/client/common/parsing.ts,src/client/common/rule-files.ts,src/persistence/disk/review-file.ts}";
 
 it("only the entry points depend on adapters or persistence", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
@@ -29,6 +35,63 @@ it("only the entry points depend on adapters or persistence", async () => {
 		.check({ allowEmptyTests: true });
 
 	assert.deepEqual(violations, []);
+});
+
+const EXEMPT_FROM_OPAQUE =
+	/(?:not-yet-implemented|\.(?:test|test-support|narrow-test)\.ts$)/u;
+const EXEMPT_FROM_NO_PARSE =
+	/(?:parsing\.ts$|rule-files\.ts$|review-file\.ts$|\.(?:test|test-support|narrow-test)\.ts$)/u;
+
+it("only the domain and the codecs import values from the domain", async () => {
+	const violations = await projectFiles(TSCONFIG_PATH)
+		.inPath(
+			"{src/controller/**,src/client/**,src/adapters/**,src/persistence/**}",
+			{
+				except: {
+					inPath: EXEMPT_FROM_OPAQUE,
+				},
+			},
+		)
+		.should()
+		.adhereTo(
+			(file: { readonly content: string }): boolean =>
+				!DOMAIN_VALUE_IMPORT.test(file.content),
+			"Outside domain and codecs, domain objects are opaque: use import type only",
+		)
+		.check({ allowEmptyTests: true });
+
+	assert.deepEqual(violations, []);
+});
+
+it("zod parse is called only in the three raw input files, once each", async () => {
+	const forbidden = await projectFiles(TSCONFIG_PATH)
+		.inPath(
+			"{src/domain/**,src/controller/**,src/codecs/**,src/client/**,src/adapters/**,src/persistence/**}",
+			{
+				except: {
+					inPath: EXEMPT_FROM_NO_PARSE,
+				},
+			},
+		)
+		.should()
+		.adhereTo(
+			(file: { readonly content: string }): boolean =>
+				!ZOD_PARSE_CALL.test(file.content),
+			"zod.parse is allowed only in the three raw input files",
+		)
+		.check({ allowEmptyTests: true });
+
+	const allowed = await projectFiles(TSCONFIG_PATH)
+		.inPath(THREE_PARSE_FILES)
+		.should()
+		.adhereTo(
+			(file: { readonly content: string }): boolean =>
+				Array.from(file.content.matchAll(ZOD_PARSE_CALL)).length === 1,
+			"Each raw input file may call zod.parse at most once",
+		)
+		.check({ allowEmptyTests: true });
+
+	assert.deepEqual([...forbidden, ...allowed], []);
 });
 
 it("nothing depends on an entry point", async () => {

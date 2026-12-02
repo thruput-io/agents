@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import type { CreatedDir } from "../../domain/created-dir.ts";
 import { type Happened, History } from "../../domain/history.ts";
 import type { HistoryStore } from "../../domain/history-store.ts";
 import { NoReview } from "../../domain/no-review.ts";
@@ -10,7 +9,6 @@ import type { Recorded, Review } from "../../domain/review.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
 import type { Rules } from "../../domain/rules.ts";
 import {
-	createdSample,
 	pageSample,
 	probeSample,
 	ruleSample,
@@ -41,7 +39,6 @@ const historyOf = (recorded: readonly Recorded[]): History =>
 	);
 
 const keeping = (recorded: Recorded[]): HistoryStore => ({
-	created: (): Effect.Effect<CreatedDir> => Effect.succeed(createdSample()),
 	save: (_session: Session, review: Review): Effect.Effect<Review> =>
 		Effect.succeed(review),
 	inWorkdir: (): Effect.Effect<History> => Effect.succeed(historyOf(recorded)),
@@ -62,7 +59,7 @@ it("a review in a session has every rule of its probes left when nothing is reco
 		storeOver([]).inWorkdir(sessionSample()),
 	);
 
-	assert.deepEqual(review.status().remaining, [purpose, unused]);
+	assert.deepEqual(review.status().remaining(), [purpose, unused]);
 });
 
 it("a review in a session has the rules left that no recorded verdict is on", async () => {
@@ -70,13 +67,13 @@ it("a review in a session has the rules left that no recorded verdict is on", as
 		storeOver([Verdict.on(purpose)]).inWorkdir(sessionSample()),
 	);
 
-	assert.deepEqual(review.status().remaining, [unused]);
+	assert.deepEqual(review.status().remaining(), [unused]);
 });
 
 it("a probe finds its assignment with the rules of its task", async () => {
 	const assignment = await Effect.runPromise(storeOver([]).ofProbe(probe));
 
-	assert.deepEqual(assignment.ledger().remaining, [purpose, unused]);
+	assert.deepEqual(assignment.ledger().remaining(), [purpose, unused]);
 });
 
 it("what is appended for a probe is applied to the review that is answered", async () => {
@@ -84,7 +81,7 @@ it("what is appended for a probe is applied to the review that is answered", asy
 		storeOver([]).append(probe, Verdict.on(purpose)),
 	);
 
-	assert.deepEqual(review.status().remaining, [unused]);
+	assert.deepEqual(review.status().remaining(), [unused]);
 });
 
 it("a probe the review does not know appends nothing", async () => {

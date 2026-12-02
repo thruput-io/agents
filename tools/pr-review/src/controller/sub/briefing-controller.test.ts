@@ -5,7 +5,7 @@ import { NoReview } from "../../domain/no-review.ts";
 import { NotAcknowledged } from "../../domain/not-acknowledged.ts";
 import { NotDefined } from "../../domain/not-defined.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
-import { Term } from "../../domain/term.ts";
+import { termSample } from "../../domain/sample.test-support.ts";
 import {
 	emptyStore,
 	probe,
@@ -50,7 +50,7 @@ it("rules answers the rules of the probe once acknowledged", () => {
 
 it("define answers the definition of a term the glossary holds", () => {
 	const answered = BriefingController.over(storeWithReview())
-		.define(probe, Effect.runSync(Term.of("ledger")))
+		.define(probe, termSample("ledger"))
 		.pipe(Effect.map((definition) => typeof definition));
 
 	assert.equal(Effect.runSync(answered), "object");
@@ -59,7 +59,7 @@ it("define answers the definition of a term the glossary holds", () => {
 it("define fails for a term nothing declares", () => {
 	const answered = BriefingController.over(storeWithReview()).define(
 		probe,
-		Effect.runSync(Term.of("Nothing")),
+		termSample("nothing"),
 	);
 
 	assert.equal(

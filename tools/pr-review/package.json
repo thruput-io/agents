@@ -28,6 +28,8 @@
 	},
 	"dependencies": {
 		"effect": "4.1.5",
+		"parse-diff": "0.14.0",
+		"simple-git": "4.1.0",
 		"yaml": "2.9.1",
 		"zod": "4.6.7"
 	},

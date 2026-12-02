@@ -7,13 +7,13 @@ import type { Rule } from "../domain/rule.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import type { Agent } from "./agent.ts";
 import type { Assignment } from "./assignment.ts";
-import { Change } from "./change.ts";
+import type { Happened } from "./history.ts";
 import { HostError } from "./host-error.ts";
 import { NoReview } from "./no-review.ts";
 import { NotStarted } from "./not-started.ts";
 import { Posted } from "./posted.ts";
-import type { Poster } from "./posting.ts";
-import type { Review } from "./review.ts";
+import { Outcome, type Poster } from "./posting.ts";
+import { Review } from "./review.ts";
 import {
 	acknowledgementSample,
 	probeSample,
@@ -21,9 +21,8 @@ import {
 	taskSample,
 	urlSample,
 } from "./sample.test-support.ts";
+import type { Probes } from "./task.ts";
 import { Verdict } from "./verdict.ts";
-
-type Outcome = Parameters<Poster["postReport"]>[1];
 
 const url: TargetUrl = urlSample();
 const one: Probe = probeSample("probe-1");
@@ -31,16 +30,23 @@ const two: Probe = probeSample("probe-2");
 const purpose: Rule = ruleSample("Stated purpose");
 const unused: Rule = ruleSample("Delete unused");
 const sent: Acknowledgement = acknowledgementSample();
-const started: Review = Change.of(url, []).review([
-	taskSample(one, [purpose]),
-	taskSample(two, [unused]),
+const probes: Probes = [taskSample(one, [purpose]), taskSample(two, [unused])];
+
+const reviewWith = (happened: readonly Happened[]): Review =>
+	Review.of(url, [], probes).after(happened);
+
+const started: Review = reviewWith([]);
+const judgedByOne: Review = reviewWith([
+	[one, sent],
+	[one, Verdict.on(purpose)],
 ]);
-const judgedByOne: Review = started
-	.after(one, sent)
-	.after(one, Verdict.on(purpose));
-const complete: Review = judgedByOne
-	.after(two, sent)
-	.after(two, Verdict.on(unused));
+const completeEntries: readonly Happened[] = [
+	[one, sent],
+	[one, Verdict.on(purpose)],
+	[two, sent],
+	[two, Verdict.on(unused)],
+];
+const complete: Review = reviewWith(completeEntries);
 
 const accepting: Poster = {
 	postReport: (
@@ -53,7 +59,7 @@ it("a probe of the review has an assignment", () => {
 	const rules = started
 		.assignmentOf(one)
 		.pipe(
-			Effect.map((assignment: Assignment) => assignment.ledger().remaining),
+			Effect.map((assignment: Assignment) => assignment.ledger().remaining()),
 		);
 
 	assert.deepEqual(Effect.runSync(rules), [purpose]);
@@ -65,12 +71,17 @@ it("a probe that is not of the review has none", () => {
 	assert.equal(Effect.runSync(Effect.flip(missing)) instanceof NoReview, true);
 });
 
-it("the status holds the rules still to judge across all probes", () => {
-	assert.deepEqual(started.status().remaining, [purpose, unused]);
+it("the status holds the rules still to judge across all probes in their assigned order", () => {
+	assert.deepEqual(
+		reviewWith([[one, sent]])
+			.status()
+			.remaining(),
+		[purpose, unused],
+	);
 });
 
 it("what one probe records changes only that probe", () => {
-	assert.deepEqual(judgedByOne.status().remaining, [unused]);
+	assert.deepEqual(judgedByOne.status().remaining(), [unused]);
 });
 
 it("a review with rules still to judge posts nothing", () => {
@@ -78,14 +89,14 @@ it("a review with rules still to judge posts nothing", () => {
 });
 
 it("a complete review posts every verdict to its target URL", () => {
-	const received: [TargetUrl, number][] = [];
+	const received: [TargetUrl, Outcome][] = [];
 	const recording: Poster = {
 		postReport: (
 			to: TargetUrl,
 			outcome: Outcome,
 		): Effect.Effect<Outcome, HostError> =>
 			Effect.sync((): Outcome => {
-				received.push([to, outcome.verdicts.length]);
+				received.push([to, outcome]);
 
 				return outcome;
 			}),
@@ -93,20 +104,22 @@ it("a complete review posts every verdict to its target URL", () => {
 
 	Effect.runSync(complete.posting(recording));
 
-	assert.deepEqual(received, [[url, 2]]);
+	assert.deepEqual(received, [
+		[url, Outcome.of([Verdict.on(purpose), Verdict.on(unused)])],
+	]);
 });
 
 it("a complete review that was posted is posted", () => {
 	const posts = Effect.runSync(complete.posting(accepting));
 
-	assert.deepEqual(
-		posts.map((post): boolean => post instanceof Posted),
-		[true],
-	);
+	assert.deepEqual(posts, [Posted.create()]);
 });
 
 it("a review that is already posted posts nothing more", () => {
-	const posted: Review = complete.after(one, Posted.create());
+	const posted: Review = reviewWith([
+		...completeEntries,
+		[one, Posted.create()],
+	]);
 
 	assert.deepEqual(Effect.runSync(posted.posting(accepting)), []);
 });
@@ -123,7 +136,12 @@ it("a failed post is answered as the error of the host", () => {
 it("a recorded post shows in the status", () => {
 	const hostError: HostError = HostError.create();
 
-	assert.deepEqual(complete.after(one, hostError).status().posts, [hostError]);
+	assert.deepEqual(
+		reviewWith([...completeEntries, [one, hostError]])
+			.status()
+			.posts(),
+		[hostError],
+	);
 });
 
 it("every assignment is spawned by the agent", () => {

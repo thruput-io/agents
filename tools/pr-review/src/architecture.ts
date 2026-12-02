@@ -8,7 +8,7 @@ const TSCONFIG_PATH = resolve(
 );
 
 const DOMAIN = "src/domain/**,src/generated/domain/**";
-const PERIMETERS = `src/perimeters/**,src/generated/perimeters/**,${DOMAIN}`;
+const CODECS = `src/codecs/**,src/generated/client/**,src/generated/adapters/**,src/generated/persistence/**,${DOMAIN}`;
 
 const dependsOnlyOn = (
 	sourceGlob: string,
@@ -41,10 +41,10 @@ const othersNeverDependOn = (folderGlob: string): Promise<Violation[]> =>
 		.check({ allowEmptyTests: true });
 
 export {
+	CODECS,
 	DOMAIN,
 	dependsOnlyOn,
 	neverDependsOn,
 	othersNeverDependOn,
-	PERIMETERS,
 	TSCONFIG_PATH,
 };

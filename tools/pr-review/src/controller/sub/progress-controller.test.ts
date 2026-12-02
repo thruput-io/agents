@@ -6,9 +6,11 @@ import type { Assignment } from "../../domain/assignment.ts";
 import type { Host } from "../../domain/host.ts";
 import { HostError } from "../../domain/host-error.ts";
 import { Instructions } from "../../domain/instructions.ts";
+import type { NoReview } from "../../domain/no-review.ts";
 import { NotAcknowledged } from "../../domain/not-acknowledged.ts";
 import { NotAssigned } from "../../domain/not-assigned.ts";
-import type { Poster } from "../../domain/posting.ts";
+import type { Post } from "../../domain/post.ts";
+import type { Outcome } from "../../domain/posting.ts";
 import type { Review } from "../../domain/review.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
 import { ruleSample, sessionSample } from "../../domain/sample.test-support.ts";
@@ -26,12 +28,14 @@ import {
 } from "../common/stand-in.test-support.ts";
 import { ProgressController } from "./progress-controller.ts";
 
-type Outcome = Parameters<Poster["postReport"]>[1];
-
 const workdir: Session = sessionSample();
 
-const hasFailedPost = (review: Review): boolean =>
-	review.status().posts.some((post) => post instanceof HostError);
+const postsIn = (
+	store: ReviewStore,
+): Effect.Effect<readonly Post[], NoReview> =>
+	Effect.map(store.inWorkdir(workdir), (review: Review): readonly Post[] =>
+		review.status().posts(),
+	);
 
 it("standing before an acknowledgement is the detailed instructions", () => {
 	const answered = ProgressController.over(
@@ -126,7 +130,7 @@ it("the last report posts the review once and records it", () => {
 		Effect.flatMap(() => progress.report(probe, Verdict.on(unused))),
 		Effect.flatMap(() => progress.report(probe, Verdict.on(unused))),
 		Effect.flatMap(() => store.inWorkdir(workdir)),
-		Effect.map((review) => review.status().posts.length),
+		Effect.map((review) => review.status().posts().length),
 	);
 
 	assert.deepEqual([Effect.runSync(finished), posted.length], [1, 1]);
@@ -148,12 +152,10 @@ it("a failed post is recorded and the sub agent is still answered", () => {
 		Effect.flatMap(() => progress.report(probe, Verdict.on(purpose))),
 		Effect.flatMap(() => progress.report(probe, Verdict.on(unused))),
 		Effect.map((left) => left.length),
-		Effect.zip(
-			Effect.suspend(() => Effect.map(store.inWorkdir(workdir), hasFailedPost)),
-		),
+		Effect.zip(Effect.suspend(() => postsIn(store))),
 	);
 
-	assert.deepEqual(Effect.runSync(finished), [0, true]);
+	assert.deepEqual(Effect.runSync(finished), [0, [HostError.create()]]);
 });
 
 it("the last report terminates the sub agent that has nothing left", () => {

@@ -90,6 +90,26 @@
 				"description": "What a kind of probe is called",
 				"type": "string",
 				"minLength": 1
+			},
+			"YamlText": {
+				"description": "Raw YAML document text",
+				"type": "string",
+				"minLength": 1
+			},
+			"PrintedLine": {
+				"description": "One JSON line printed by a CLI command",
+				"type": "string",
+				"minLength": 1
+			},
+			"CommandName": {
+				"description": "The name of a CLI command",
+				"type": "string",
+				"minLength": 1
+			},
+			"CommandArgument": {
+				"description": "One positional argument passed to a CLI command",
+				"type": "string",
+				"minLength": 1
 			}
 		}
 	}

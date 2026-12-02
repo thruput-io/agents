@@ -6,7 +6,9 @@ type Stopping<Port> = {
 	readonly [Operation in keyof Port]: () => Effect.Effect<never>;
 };
 
-const stopped = (operation: string): Effect.Effect<never> =>
+type Unimplemented = `Host.${keyof Host}` | `Agent.${keyof Agent}`;
+
+const stopped = (operation: Unimplemented): Effect.Effect<never> =>
 	Effect.die(new Error(`not yet implemented: ${operation}`));
 
 const notYetImplementedHost: Stopping<Host> = {

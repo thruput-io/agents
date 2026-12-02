@@ -4,18 +4,17 @@ import type { Agent } from "../../domain/agent.ts";
 import type { Assignment } from "../../domain/assignment.ts";
 import type { Host } from "../../domain/host.ts";
 import type { Instructions } from "../../domain/instructions.ts";
+import type { NoReview } from "../../domain/no-review.ts";
 import type { NotAcknowledged } from "../../domain/not-acknowledged.ts";
 import type { NotAssigned } from "../../domain/not-assigned.ts";
 import type { Post } from "../../domain/post.ts";
 import type { Probe } from "../../domain/probe.ts";
 import type { Review } from "../../domain/review.ts";
-import type { NotRecorded, ReviewStore } from "../../domain/review-store.ts";
+import type { ReviewStore } from "../../domain/review-store.ts";
 import type { Rule } from "../../domain/rule.ts";
 import type { Verdict } from "../../domain/verdict.ts";
 
-const LATEST = -1;
-
-type Standing = Effect.Effect<readonly Rule[], NotRecorded | Instructions>;
+type Standing = Effect.Effect<readonly Rule[], NoReview | Instructions>;
 
 class ProgressController {
 	private readonly host: Host;
@@ -60,7 +59,7 @@ class ProgressController {
 		verdict: Verdict,
 	): Effect.Effect<
 		readonly Rule[],
-		NotRecorded | NotAcknowledged | NotAssigned | Instructions
+		NoReview | NotAcknowledged | NotAssigned | Instructions
 	> {
 		return this.store.ofProbe(probe).pipe(
 			Effect.flatMap(
@@ -74,11 +73,11 @@ class ProgressController {
 					verdict.among(rules),
 			),
 			Effect.flatMap(
-				(assigned: Verdict): Effect.Effect<Review, NotRecorded> =>
+				(assigned: Verdict): Effect.Effect<Review, NoReview> =>
 					this.store.append(probe, assigned),
 			),
 			Effect.flatMap(
-				(review: Review): Effect.Effect<readonly Review[], NotRecorded> =>
+				(review: Review): Effect.Effect<readonly Review[], NoReview> =>
 					this.concluded(probe, review),
 			),
 			Effect.flatMap((): Standing => this.standing(probe)),
@@ -88,22 +87,20 @@ class ProgressController {
 	private concluded(
 		probe: Probe,
 		review: Review,
-	): Effect.Effect<readonly Review[], NotRecorded> {
+	): Effect.Effect<readonly Review[], NoReview> {
 		return review.posting(this.host).pipe(
 			Effect.flatMap(
-				(
-					posts: readonly Post[],
-				): Effect.Effect<readonly Review[], NotRecorded> =>
+				(posts: readonly Post[]): Effect.Effect<readonly Review[], NoReview> =>
 					Effect.forEach(
 						posts,
-						(post: Post): Effect.Effect<Review, NotRecorded> =>
+						(post: Post): Effect.Effect<Review, NoReview> =>
 							this.store.append(probe, post),
 					),
 			),
 			Effect.flatMap(
 				(appended: readonly Review[]): Effect.Effect<readonly Review[]> =>
 					Effect.forEach(
-						[review, ...appended].slice(LATEST),
+						[review, ...appended].reverse().slice(0, 1),
 						(latest: Review): Effect.Effect<Review> =>
 							latest.dismissedBy(this.agent),
 					),

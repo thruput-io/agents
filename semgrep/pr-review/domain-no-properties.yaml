@@ -1,0 +1,13 @@
+rules:
+  - id: domain-no-properties
+    languages: [typescript]
+    severity: ERROR
+    message: "Domain interfaces must not declare data properties; expose methods only."
+    paths:
+      include:
+        - "**/src/domain/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+    patterns:
+      - pattern-regex: '^\s*readonly\s+[a-zA-Z0-9_]+\s*:\s*(?!\()'
