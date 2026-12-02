@@ -9,7 +9,18 @@ const PROBE = /^(?<name>[^\n]+)\n(?<session>[^\n]+)\n(?<directory>.+)$/su;
 
 const ProbeLines = z.codec(ProbeToken, StoredProbe, {
 	decode: (text: ProbeToken, payload: z.core.ParsePayload): StoredProbe => {
-		const { name, session, directory } = PROBE.exec(text)?.groups ?? {};
+		const groups = PROBE.exec(text)?.groups;
+
+		if (groups === undefined) {
+			payload.issues.push({
+				code: "custom",
+				input: text,
+				message: "Invalid probe token",
+			});
+			return z.NEVER;
+		}
+
+		const { name, session, directory } = groups;
 
 		if (
 			name === undefined ||

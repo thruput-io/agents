@@ -18,7 +18,18 @@ const PLACE = /^(?<session>[^\n]+)\n(?<directory>.+)$/su;
 
 const PlaceLines = z.codec(PlaceText, StoredPlace, {
 	decode: (text: PlaceText, payload: z.core.ParsePayload): StoredPlace => {
-		const { session, directory } = PLACE.exec(text)?.groups ?? {};
+		const groups = PLACE.exec(text)?.groups;
+
+		if (groups === undefined) {
+			payload.issues.push({
+				code: "custom",
+				input: text,
+				message: "Invalid session place",
+			});
+			return z.NEVER;
+		}
+
+		const { session, directory } = groups;
 
 		if (session === undefined || directory === undefined) {
 			payload.issues.push({

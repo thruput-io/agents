@@ -9,8 +9,18 @@ const GitAddressCodec = z.codec(GitAddress, instanceOf(TargetUrl), {
 	decode: ({ remote, base, head }: GitAddress): TargetUrl =>
 		TargetUrlCodec.decode(`${remote}@${base}..${head}`),
 	encode: (url: TargetUrl, payload: z.core.ParsePayload): GitAddress => {
-		const { remote, base, head } =
-			RANGE.exec(TargetUrlCodec.encode(url))?.groups ?? {};
+		const groups = RANGE.exec(TargetUrlCodec.encode(url))?.groups;
+
+		if (groups === undefined) {
+			payload.issues.push({
+				code: "custom",
+				input: url,
+				message: "Invalid git address",
+			});
+			return z.NEVER;
+		}
+
+		const { remote, base, head } = groups;
 
 		if (remote === undefined || base === undefined || head === undefined) {
 			payload.issues.push({
