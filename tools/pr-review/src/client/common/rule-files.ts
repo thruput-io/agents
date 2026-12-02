@@ -1,6 +1,6 @@
 import { parse } from "yaml";
-import { Rulebook } from "../../generated/client/rulebook.g.ts";
-import type { YamlText } from "../../generated/client/yaml-text.g.ts";
+import { Rulebook } from "../../generated/codecs/rulebook.g.ts";
+import type { YamlText } from "../../generated/codecs/yaml-text.g.ts";
 import type { UsageLine } from "../../generated/domain/usage-line.g.ts";
 
 interface RuleTexts {

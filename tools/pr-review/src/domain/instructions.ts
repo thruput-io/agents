@@ -7,29 +7,25 @@ class Instructions {
 	private readonly heldWorkflow: Workflow;
 	private readonly heldContext: Context;
 	private readonly heldUsage: Usage;
-	private readonly heldRequest!: AcknowledgementRequest;
+	private readonly heldRequest: AcknowledgementRequest;
 
-	private constructor(workflow: Workflow, context: Context, usage: Usage) {
+	private constructor([workflow, context, usage, request]: readonly [
+		Workflow,
+		Context,
+		Usage,
+		AcknowledgementRequest,
+	]) {
 		this.heldWorkflow = workflow;
 		this.heldContext = context;
 		this.heldUsage = usage;
+		this.heldRequest = request;
+		Object.freeze(this);
 	}
 
-	static of(workflow: Workflow, context: Context, usage: Usage): Instructions {
-		const created = new Instructions(workflow, context, usage);
-		Object.freeze(created);
-		return created;
-	}
-
-	asking(request: AcknowledgementRequest): Instructions {
-		const copy = new Instructions(
-			this.heldWorkflow,
-			this.heldContext,
-			this.heldUsage,
-		);
-		Object.defineProperty(copy, "heldRequest", { value: request });
-		Object.freeze(copy);
-		return copy;
+	static of(
+		parts: readonly [Workflow, Context, Usage, AcknowledgementRequest],
+	): Instructions {
+		return new Instructions(parts);
 	}
 
 	workflow(): Workflow {

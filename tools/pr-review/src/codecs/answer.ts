@@ -11,7 +11,7 @@ import {
 	type Prev200Response,
 	type Report200Response,
 	Rules200Response,
-} from "../generated/client/review-tool-probe.g.ts";
+} from "../generated/codecs/review-tool-probe.g.ts";
 import type { RuleId } from "../generated/domain/rule-id.g.ts";
 import {
 	AcknowledgementRequestCodec,
@@ -66,11 +66,12 @@ const InstructionsAnswerCodec = z.codec(
 	instanceOf(Instructions),
 	{
 		decode: ({ workflow, context, usage, request }: Told): Instructions =>
-			Instructions.of(
+			Instructions.of([
 				WorkflowCodec.decode(workflow),
 				ContextCodec.decode(context),
 				UsageCodec.decode(usage),
-			).asking(AcknowledgementRequestCodec.decode(request)),
+				AcknowledgementRequestCodec.decode(request),
+			]),
 		encode: (instructions: Instructions): Told => ({
 			workflow: WorkflowCodec.encode(instructions.workflow()),
 			context: ContextCodec.encode(instructions.context()),

@@ -2,17 +2,30 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { Effect } from "effect";
+import type { SimpleGitOptions } from "simple-git";
 import { z } from "zod";
 import { CreatedDir } from "../domain/created-dir.ts";
 import { Session } from "../domain/session.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import { Workdir } from "../domain/workdir.ts";
 import type { WorkdirFailed } from "../domain/workdir-failed.ts";
-import { PrepareBody, StatusBody } from "../generated/client/review-tool.g.ts";
-import { GitCheckout } from "../generated/git/git-checkout.g.ts";
-import { PlaceText } from "../generated/persistence/place-text.g.ts";
-import { StoredPlace } from "../generated/persistence/stored-place.g.ts";
+import { PlaceText } from "../generated/codecs/place-text.g.ts";
+import { PrepareBody, StatusBody } from "../generated/codecs/review-tool.g.ts";
+import { StoredPlace } from "../generated/codecs/stored-place.g.ts";
+import { SessionId } from "../generated/domain/session-id.g.ts";
+import { WorkdirPath } from "../generated/domain/workdir-path.g.ts";
 import { instanceOf, TargetUrlCodec } from "./domain-codecs.ts";
+
+const GitCheckout = z.object({
+	session: SessionId,
+	baseDir: WorkdirPath,
+});
+
+type GitCheckout = z.output<typeof GitCheckout>;
+
+const checkoutGitOptionsOf = ({
+	baseDir,
+}: GitCheckout): Partial<SimpleGitOptions> => ({ baseDir });
 
 const PLACE = /^(?<session>[^\n]+)\n(?<directory>.+)$/su;
 
@@ -67,12 +80,12 @@ const PlaceSessionCodec = z.codec(StoredPlace, instanceOf(Session), {
 const REPO = "repo";
 
 const CheckoutSessionCodec = z.codec(GitCheckout, instanceOf(Session), {
-	decode: ({ session, directory }: GitCheckout): Session =>
-		Session.in(CreatedDir.of({ id: session, path: dirname(directory) })),
+	decode: ({ session, baseDir }: GitCheckout): Session =>
+		Session.in(CreatedDir.of({ id: session, path: dirname(baseDir) })),
 	encode: (session: Session): GitCheckout => {
 		const { id, path } = CreatedDir.shapeOf(Session.directoryOf(session));
 
-		return { session: id, directory: join(path, REPO) };
+		return { session: id, baseDir: join(path, REPO) };
 	},
 });
 
@@ -129,12 +142,11 @@ const PrepareCodec = z.codec(
 	},
 );
 
-export type { WorkdirPath } from "../generated/domain/workdir-path.g.ts";
-export type { GitCheckout } from "../generated/git/git-checkout.g.ts";
-export type { Preparing };
+export type { GitCheckout, Preparing };
 export {
 	AskedSessionCodec,
 	CheckoutSessionCodec,
+	checkoutGitOptionsOf,
 	PlaceSessionCodec,
 	PrepareCodec,
 	WorkdirSessionCodec,

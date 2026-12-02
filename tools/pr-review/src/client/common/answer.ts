@@ -15,18 +15,18 @@ import {
 } from "../../codecs/failure-answer.ts";
 import type { Status } from "../../codecs/status-answer.ts";
 import type { Instructions } from "../../domain/instructions.ts";
-import type { PrintedLine } from "../../generated/client/printed-line.g.ts";
+import type { PrintedLine } from "../../generated/codecs/printed-line.g.ts";
 import {
 	PrepareDefaultResponse,
 	Status200Response,
-} from "../../generated/client/review-tool.g.ts";
+} from "../../generated/codecs/review-tool.g.ts";
 import {
 	Ack200Response,
 	AckDefaultResponse,
 	Define200Response,
 	Instructions200Response,
 	Rules200Response,
-} from "../../generated/client/review-tool-probe.g.ts";
+} from "../../generated/codecs/review-tool-probe.g.ts";
 import { UsageLine } from "../../generated/domain/usage-line.g.ts";
 
 const Help = z.object({

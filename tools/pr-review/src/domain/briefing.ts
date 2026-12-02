@@ -15,15 +15,17 @@ class Briefing {
 	private readonly heldPage: Effect.Effect<Page, NotAcknowledged | NoPage>;
 	private readonly glossary: readonly Defined[];
 
-	private constructor(
-		instructions: Instructions,
-		rules: Effect.Effect<readonly Rule[], NotAcknowledged>,
-		page: Effect.Effect<Page, NotAcknowledged | NoPage>,
-	) {
+	private constructor([instructions, rules, page, glossary]: readonly [
+		Instructions,
+		Effect.Effect<readonly Rule[], NotAcknowledged>,
+		Effect.Effect<Page, NotAcknowledged | NoPage>,
+		readonly Defined[],
+	]) {
 		this.heldInstructions = instructions;
 		this.heldRules = rules;
 		this.heldPage = page;
-		this.glossary = [];
+		this.glossary = glossary;
+		Object.freeze(this);
 	}
 
 	static of(
@@ -31,20 +33,16 @@ class Briefing {
 		rules: Effect.Effect<readonly Rule[], NotAcknowledged>,
 		page: Effect.Effect<Page, NotAcknowledged | NoPage>,
 	): Briefing {
-		const created = new Briefing(instructions, rules, page);
-		Object.freeze(created);
-		return created;
+		return new Briefing([instructions, rules, page, []]);
 	}
 
 	withGlossary(glossary: readonly Defined[]): Briefing {
-		const copy = new Briefing(
+		return new Briefing([
 			this.heldInstructions,
 			this.heldRules,
 			this.heldPage,
-		);
-		Object.defineProperty(copy, "glossary", { value: glossary });
-		Object.freeze(copy);
-		return copy;
+			glossary,
+		]);
 	}
 
 	instructions(): Instructions {

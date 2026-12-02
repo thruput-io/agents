@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { notValid } from "../../codecs/failure-answer.ts";
-import type { PrintedLine } from "../../generated/client/printed-line.g.ts";
+import type { PrintedLine } from "../../generated/codecs/printed-line.g.ts";
 import { type Answer, answerLine, failureAnswer } from "./answer.ts";
 import { type CommandLine, commandLineOf } from "./command-line.ts";
 import type { Arguments, CommandName } from "./parsing.ts";

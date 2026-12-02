@@ -16,11 +16,12 @@ import { Workdir } from "./workdir.ts";
 import { Workflow } from "./workflow.ts";
 
 const instructionsSample = (): Instructions =>
-	Instructions.of(
+	Instructions.of([
 		Workflow.of({ steps: ["a step"] }),
 		Context.of({ task: "a task" }),
 		Usage.of({ commands: ["a command"] }),
-	).asking(AcknowledgementRequest.of({ text: "a request" }));
+		AcknowledgementRequest.of({ text: "a request" }),
+	]);
 
 const workdirSample = (): Workdir => Workdir.of({ path: "/work" });
 

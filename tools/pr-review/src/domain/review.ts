@@ -64,28 +64,26 @@ class Review {
 	private readonly assigned: readonly Assigned[];
 	private readonly posts: readonly Post[];
 
-	private constructor(url: TargetUrl, pages: readonly Page[], probes: Probes) {
+	private constructor([url, pages, probes, happened]: readonly [
+		TargetUrl,
+		readonly Page[],
+		Probes,
+		readonly Happened[],
+	]) {
 		this.url = url;
 		this.pages = pages;
 		this.probes = probes;
-		this.assigned = assignedOf(pages, probes, []);
-		this.posts = [];
+		this.assigned = assignedOf(pages, probes, happened);
+		this.posts = postsIn(happened);
+		Object.freeze(this);
 	}
 
 	static of(url: TargetUrl, pages: readonly Page[], probes: Probes): Review {
-		const created = new Review(url, pages, probes);
-		Object.freeze(created);
-		return created;
+		return new Review([url, pages, probes, []]);
 	}
 
 	after(happened: readonly Happened[]): Review {
-		const copy = new Review(this.url, this.pages, this.probes);
-		Object.defineProperty(copy, "assigned", {
-			value: assignedOf(this.pages, this.probes, happened),
-		});
-		Object.defineProperty(copy, "posts", { value: postsIn(happened) });
-		Object.freeze(copy);
-		return copy;
+		return new Review([this.url, this.pages, this.probes, happened]);
 	}
 
 	started<Kept>(

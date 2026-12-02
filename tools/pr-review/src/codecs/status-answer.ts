@@ -6,7 +6,7 @@ import { Posted } from "../domain/posted.ts";
 import { ReviewStatus } from "../domain/review-status.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Session } from "../domain/session.ts";
-import { Prepare200Response } from "../generated/client/review-tool.g.ts";
+import { Prepare200Response } from "../generated/codecs/review-tool.g.ts";
 import type { RuleId } from "../generated/domain/rule-id.g.ts";
 import { RuleCodec } from "./domain-codecs.ts";
 import { AskedSessionCodec } from "./session.ts";

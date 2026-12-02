@@ -10,16 +10,19 @@ class Task {
 	private readonly heldProbe: Probe;
 	private readonly heldInstructions: Instructions;
 	private readonly heldRules: readonly Rule[];
-	private readonly heldGlossary: readonly Defined[] = [];
+	private readonly heldGlossary: readonly Defined[];
 
-	private constructor(
-		probe: Probe,
-		instructions: Instructions,
-		rules: readonly Rule[],
-	) {
+	private constructor([probe, instructions, rules, glossary]: readonly [
+		Probe,
+		Instructions,
+		readonly Rule[],
+		readonly Defined[],
+	]) {
 		this.heldProbe = probe;
 		this.heldInstructions = instructions;
 		this.heldRules = rules;
+		this.heldGlossary = glossary;
+		Object.freeze(this);
 	}
 
 	static of(
@@ -27,20 +30,16 @@ class Task {
 		instructions: Instructions,
 		rules: readonly Rule[],
 	): Task {
-		const created = new Task(probe, instructions, rules);
-		Object.freeze(created);
-		return created;
+		return new Task([probe, instructions, rules, []]);
 	}
 
 	withGlossary(glossary: readonly Defined[]): Task {
-		const copy = new Task(
+		return new Task([
 			this.heldProbe,
 			this.heldInstructions,
 			this.heldRules,
-		);
-		Object.defineProperty(copy, "heldGlossary", { value: glossary });
-		Object.freeze(copy);
-		return copy;
+			glossary,
+		]);
 	}
 
 	probe(): Probe {

@@ -1,0 +1,20 @@
+rules:
+  - id: no-string-literals-in-domain
+    languages: [typescript]
+    severity: ERROR
+    message: "Do not use string literals in domain or controller code. Use encapsulated domain types."
+    paths:
+      include:
+        - "**/src/domain/**"
+        - "**/src/controller/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/src/generated/**"
+    patterns:
+      - pattern-either:
+          - pattern: '"..."'
+          - pattern: '`...`'
+      - pattern-not-inside:
+          pattern-regex: '^\s*private readonly [A-Za-z0-9_]+:\s*[A-Za-z0-9_]+\["[^"]+"\];'

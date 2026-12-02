@@ -13,7 +13,7 @@ import { Refused } from "../domain/refused.ts";
 import { TooLarge } from "../domain/too-large.ts";
 import { UnknownFormat } from "../domain/unknown-format.ts";
 import { WorkdirFailed } from "../domain/workdir-failed.ts";
-import { PrepareDefaultResponse } from "../generated/client/review-tool.g.ts";
+import { PrepareDefaultResponse } from "../generated/codecs/review-tool.g.ts";
 
 type Refusal = z.infer<typeof PrepareDefaultResponse>;
 

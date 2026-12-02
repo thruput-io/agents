@@ -12,7 +12,7 @@ import { TargetUrl } from "../domain/target-url.ts";
 import { Usage } from "../domain/usage.ts";
 import { Verdict } from "../domain/verdict.ts";
 import { Workflow } from "../domain/workflow.ts";
-import { AckBody } from "../generated/client/review-tool-probe.g.ts";
+import { AckBody } from "../generated/codecs/review-tool-probe.g.ts";
 import { AcknowledgementRequestText } from "../generated/domain/acknowledgement-request-text.g.ts";
 import { AcknowledgementSentence } from "../generated/domain/acknowledgement-sentence.g.ts";
 import { DefinitionText } from "../generated/domain/definition-text.g.ts";

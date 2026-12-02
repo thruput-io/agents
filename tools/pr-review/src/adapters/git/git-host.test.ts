@@ -19,7 +19,7 @@ import { GitHost } from "./git-host.ts";
 type Options = Partial<SimpleGitOptions>;
 type Recorded = readonly (Options | TaskOptions | string)[];
 
-interface GitRepo {
+interface GitClient {
 	readonly listRemote: (args: TaskOptions) => Promise<string>;
 	readonly clone: (
 		repoPath: string,
@@ -29,7 +29,7 @@ interface GitRepo {
 	readonly diff: (options: TaskOptions) => Promise<string>;
 }
 
-type Git = (options: Options) => GitRepo;
+type Git = (options: Options) => GitClient;
 
 const remote = "https://host.test/change.git";
 const url: TargetUrl = TargetUrlCodec.decode(`${remote}@main..feature`);
@@ -51,7 +51,7 @@ const recordingGit = (asked: Recorded[]): Git => {
 		return Promise.resolve("");
 	};
 
-	return (options: Options): GitRepo => ({
+	return (options: Options): GitClient => ({
 		listRemote: (args: TaskOptions): Promise<string> => record([args]),
 		clone: (
 			repoPath: string,
@@ -69,12 +69,12 @@ it("get change checks the remote and unpacking clones into the repo directory an
 			Effect.flatMap((packaged) => packaged.unpackTo(emptyWorkdir())),
 		),
 	);
-	const { directory } = CheckoutSessionCodec.encode(change.inSession());
+	const { baseDir } = CheckoutSessionCodec.encode(change.inSession());
 
 	assert.deepEqual(asked, [
 		[[remote, "main", "feature"]],
-		[remote, directory, ["--branch", "feature"]],
-		[{ baseDir: directory }, ["origin/main...origin/feature"]],
+		[remote, baseDir, ["--branch", "feature"]],
+		[{ baseDir }, ["origin/main...origin/feature"]],
 	]);
 });
 
@@ -89,7 +89,7 @@ it("get change answers a packaged change that unpacks to a change when git answe
 });
 
 it("get change fails with a host error when git fails", async () => {
-	const failing: Git = (options: Options): GitRepo => ({
+	const failing: Git = (options: Options): GitClient => ({
 		...recordingGit([])(options),
 		listRemote: (): Promise<string> => Promise.reject(new Error("no remote")),
 	});

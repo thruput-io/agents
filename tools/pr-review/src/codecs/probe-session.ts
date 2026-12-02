@@ -1,8 +1,8 @@
 import { Buffer } from "node:buffer";
 import { z } from "zod";
 import { Probe } from "../domain/probe.ts";
+import { StoredProbe } from "../generated/codecs/stored-probe.g.ts";
 import { ProbeToken } from "../generated/domain/probe-token.g.ts";
-import { StoredProbe } from "../generated/persistence/stored-probe.g.ts";
 import { instanceOf, ProbeCodec } from "./domain-codecs.ts";
 
 const PROBE = /^(?<name>[^\n]+)\n(?<session>[^\n]+)\n(?<directory>.+)$/su;

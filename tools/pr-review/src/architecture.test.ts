@@ -9,7 +9,7 @@ import {
 } from "./architecture.ts";
 
 const LAYOUT =
-	"{src/client/main/**,src/client/sub/**,src/client/common/**,src/controller/main/**,src/controller/sub/**,src/controller/common/**,src/domain/**,src/codecs/**,src/adapters/github/**,src/adapters/azure/**,src/adapters/git/**,src/persistence/memory/**,src/persistence/disk/**,src/adapters/not-yet-implemented/**,src/generated/domain/**,src/generated/client/**,src/generated/adapters/**,src/generated/git/**,src/generated/persistence/**,src/generated/mock-server/**,src/generated/integration-test/**,src/integration-test/**,src/mock-server/**,src/architecture.ts,src/architecture.test.ts,src/architecture-separation.test.ts}";
+	"{src/client/main/**,src/client/sub/**,src/client/common/**,src/controller/main/**,src/controller/sub/**,src/controller/common/**,src/domain/**,src/codecs/**,src/adapters/github/**,src/adapters/azure/**,src/adapters/git/**,src/persistence/memory/**,src/persistence/disk/**,src/adapters/not-yet-implemented/**,src/generated/domain/**,src/generated/client/**,src/generated/codecs/**,src/generated/adapters/**,src/generated/mock-server/**,src/generated/integration-test/**,src/integration-test/**,src/mock-server/**,src/architecture.ts,src/architecture.test.ts,src/architecture-separation.test.ts}";
 
 const UNKNOWN_TYPE =
 	/(?:[:<,|&(=]|=>|\bas|\bextends|\bkeyof)\s*unknown\b(?!-)/u;

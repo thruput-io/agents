@@ -5,9 +5,9 @@ import type { Rule } from "../domain/rule.ts";
 import type { Rules } from "../domain/rules.ts";
 import type { Session } from "../domain/session.ts";
 import { type Defined, type Probes, Task } from "../domain/task.ts";
-import type { KindEntry } from "../generated/client/kind-entry.g.ts";
-import type { ProbeEntry } from "../generated/client/probe-entry.g.ts";
-import { Rulebook } from "../generated/client/rulebook.g.ts";
+import type { KindEntry } from "../generated/codecs/kind-entry.g.ts";
+import type { ProbeEntry } from "../generated/codecs/probe-entry.g.ts";
+import { Rulebook } from "../generated/codecs/rulebook.g.ts";
 import type { DefinitionText } from "../generated/domain/definition-text.g.ts";
 import type { ProbeTask } from "../generated/domain/probe-task.g.ts";
 import type { TermSlug } from "../generated/domain/term-slug.g.ts";
@@ -38,15 +38,14 @@ const defined = (id: TermSlug, text: DefinitionText): Defined => [
 ];
 
 const instructionsOf = (rulebook: Rulebook, task: ProbeTask): Instructions =>
-	Instructions.of(
+	Instructions.of([
 		WorkflowCodec.decode([...STEPS]),
 		ContextCodec.decode(task),
 		UsageCodec.decode(rulebook.usage),
-	).asking(
 		AcknowledgementRequestCodec.decode(
 			rulebook.assigned.acknowledgementRequest,
 		),
-	);
+	]);
 
 const glossaryOf = (rulebook: Rulebook): readonly Defined[] => [
 	...rulebook.definitions.map(

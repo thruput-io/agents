@@ -7,12 +7,12 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { JsonText } from "../../generated/codecs/json-text.g.ts";
+import type { StoredPlace } from "../../generated/codecs/stored-place.g.ts";
+import { StoredRecording } from "../../generated/codecs/stored-recording.g.ts";
+import { StoredReview } from "../../generated/codecs/stored-review.g.ts";
+import { StoredStart } from "../../generated/codecs/stored-start.g.ts";
 import type { WorkdirPath } from "../../generated/domain/workdir-path.g.ts";
-import { JsonText } from "../../generated/persistence/json-text.g.ts";
-import type { StoredPlace } from "../../generated/persistence/stored-place.g.ts";
-import { StoredRecording } from "../../generated/persistence/stored-recording.g.ts";
-import { StoredReview } from "../../generated/persistence/stored-review.g.ts";
-import { StoredStart } from "../../generated/persistence/stored-start.g.ts";
 
 interface ReviewFile {
 	readonly read: () => Promise<StoredReview>;

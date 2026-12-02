@@ -1,7 +1,16 @@
+import type { TaskOptions } from "simple-git";
 import { z } from "zod";
 import { TargetUrl } from "../domain/target-url.ts";
-import { GitAddress } from "../generated/git/git-address.g.ts";
+import { TargetAddress } from "../generated/domain/target-address.g.ts";
 import { instanceOf, TargetUrlCodec } from "./domain-codecs.ts";
+
+const GitAddress = z.object({
+	remote: TargetAddress,
+	base: TargetAddress,
+	head: TargetAddress,
+});
+
+type GitAddress = z.output<typeof GitAddress>;
 
 const RANGE = /^(?<remote>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
 
@@ -35,6 +44,20 @@ const GitAddressCodec = z.codec(GitAddress, instanceOf(TargetUrl), {
 	},
 });
 
-export type { GitAddress } from "../generated/git/git-address.g.ts";
-export type { GitRemote } from "../generated/git/git-remote.g.ts";
-export { GitAddressCodec };
+const listRemoteArgsOf = ({ remote, base, head }: GitAddress): TaskOptions => [
+	remote,
+	base,
+	head,
+];
+
+const cloneOptionsOf = ({ head }: GitAddress): TaskOptions => [
+	"--branch",
+	head,
+];
+
+const diffArgsOf = ({ base, head }: GitAddress): TaskOptions => [
+	`origin/${base}...origin/${head}`,
+];
+
+export type { GitAddress };
+export { cloneOptionsOf, diffArgsOf, GitAddressCodec, listRemoteArgsOf };

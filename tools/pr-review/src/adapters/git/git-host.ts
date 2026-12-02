@@ -5,14 +5,16 @@ import { ChangeCodec } from "../../codecs/change.ts";
 import type { PageText } from "../../codecs/domain-codecs.ts";
 import { hostError, unknownFormat } from "../../codecs/failure-answer.ts";
 import {
+	cloneOptionsOf,
+	diffArgsOf,
 	type GitAddress,
 	GitAddressCodec,
-	type GitRemote,
+	listRemoteArgsOf,
 } from "../../codecs/git-address.ts";
 import {
 	CheckoutSessionCodec,
+	checkoutGitOptionsOf,
 	type GitCheckout,
-	type WorkdirPath,
 	WorkdirSessionCodec,
 } from "../../codecs/session.ts";
 import type { Change } from "../../domain/change.ts";
@@ -24,17 +26,17 @@ import type { UnknownFormat } from "../../domain/unknown-format.ts";
 import type { Workdir } from "../../domain/workdir.ts";
 import { pagesOf } from "./git-diff.ts";
 
-interface GitRepo {
+interface GitClient {
 	readonly listRemote: (args: TaskOptions) => Promise<PageText>;
 	readonly clone: (
-		repoPath: GitRemote,
-		localPath: WorkdirPath,
+		repoPath: GitAddress["remote"],
+		localPath: GitCheckout["baseDir"],
 		options: TaskOptions,
 	) => Promise<PageText>;
 	readonly diff: (options: TaskOptions) => Promise<PageText>;
 }
 
-type Git = (options: Partial<SimpleGitOptions>) => GitRepo;
+type Git = (options: Partial<SimpleGitOptions>) => GitClient;
 
 class GitHost implements Pick<Host, "canHandle"> {
 	private readonly git: Git;
@@ -72,32 +74,30 @@ class GitHost implements Pick<Host, "canHandle"> {
 		};
 	}
 
-	private checked({
-		remote,
-		base,
-		head,
-	}: GitAddress): Effect.Effect<PageText, HostError> {
+	private checked(address: GitAddress): Effect.Effect<PageText, HostError> {
 		return Effect.tryPromise({
 			try: (): Promise<PageText> =>
-				this.git({}).listRemote([remote, base, head]),
+				this.git({}).listRemote(listRemoteArgsOf(address)),
 			catch: hostError,
 		});
 	}
 
 	private diffIn(
-		{ directory }: GitCheckout,
-		{ remote, base, head }: GitAddress,
+		checkout: GitCheckout,
+		address: GitAddress,
 	): Promise<PageText> {
-		return mkdir(directory, { recursive: true })
+		return mkdir(checkout.baseDir, { recursive: true })
 			.then(
 				(): Promise<PageText> =>
-					this.git({}).clone(remote, directory, ["--branch", head]),
+					this.git({}).clone(
+						address.remote,
+						checkout.baseDir,
+						cloneOptionsOf(address),
+					),
 			)
 			.then(
 				(): Promise<PageText> =>
-					this.git({ baseDir: directory }).diff([
-						`origin/${base}...origin/${head}`,
-					]),
+					this.git(checkoutGitOptionsOf(checkout)).diff(diffArgsOf(address)),
 			);
 	}
 
