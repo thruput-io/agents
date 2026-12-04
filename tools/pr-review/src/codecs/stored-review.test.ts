@@ -32,7 +32,7 @@ import {
 	encodeStoredRecording,
 	encodeStoredStart,
 } from "./persistence/stored-review.ts";
-import { decodeTask } from "./sub/instructions-response.ts";
+import { decodeRulebook, decodeTask } from "./sub/instructions-response.ts";
 
 const workdir: Session = sessionAt("/work");
 const probe: Probe = Effect.runSync(
@@ -50,7 +50,11 @@ const task = decodeTask({
 	context: "a task",
 	usage: ["rules probe"],
 	request: "a request",
-	rules: [ruleSample("Stated purpose"), ruleSample("Delete unused")],
+	rulebook: decodeRulebook([
+		ruleSample("Stated purpose"),
+		ruleSample("Delete unused"),
+	]),
+	group: "Purpose",
 });
 const rules: Rules = {
 	probesIn: (): Probes => [task],
@@ -81,7 +85,9 @@ const stored = {
 };
 
 const readBack = (): Review =>
-	Effect.runSync(decodeStoredReview(stored)).reviewOf(rules.probesIn(workdir));
+	Effect.runSync(decodeStoredReview(stored, [page, secondPage])).reviewOf(
+		rules.probesIn(workdir),
+	);
 
 it("a review read back has the same rules left", () => {
 	assert.deepEqual(
@@ -95,12 +101,15 @@ it("a review read back has the same rules left", () => {
 
 it("a review read back remembers that posting succeeded or failed", () => {
 	const failed = Effect.runSync(
-		decodeStoredReview({
-			start: stored.start,
-			recordings: [
-				Effect.runSync(encodeStoredRecording(probe, HostError.create())),
-			],
-		}),
+		decodeStoredReview(
+			{
+				start: stored.start,
+				recordings: [
+					Effect.runSync(encodeStoredRecording(probe, HostError.create())),
+				],
+			},
+			[page, secondPage],
+		),
 	).reviewOf(rules.probesIn(workdir));
 
 	assert.deepEqual(readBack().status().posts(), [Posted.create()]);
@@ -118,10 +127,13 @@ it("a review read back is on the same page", () => {
 it("text that does not hold what a review was started from is not read", () => {
 	const failed = Effect.runSync(
 		Effect.flip(
-			decodeStoredReview({
-				start: { url: "", pages: [] },
-				recordings: [],
-			}),
+			decodeStoredReview(
+				{
+					start: { url: "" },
+					recordings: [],
+				},
+				[],
+			),
 		),
 	);
 

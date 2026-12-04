@@ -77,16 +77,7 @@ class Assignment {
 	}
 
 	ledger(): Ledger {
-		return Ledger.of(
-			this.progress
-				.verdicts()
-				.reduce(
-					(rules: readonly Rule[], verdict: Verdict): readonly Rule[] =>
-						verdict.remainingFrom(rules),
-					this.task.rules(),
-				),
-			this.progress.verdicts(),
-		);
+		return Ledger.of(this.task, this.progress.verdicts());
 	}
 
 	after(entry: Entry, pages: readonly Page[]): Assignment {

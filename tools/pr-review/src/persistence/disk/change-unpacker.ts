@@ -1,19 +1,23 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { Effect } from "effect";
 import { unzipSync } from "fflate";
 import {
+	decodeArchive,
 	decodeChange,
 	decodeWorkdirSession,
 	encodeCheckoutDir,
+	encodeSessionDir,
 	hostError,
 	workdirFailed,
 } from "../../codecs/persistence/session-place.ts";
+import { noReview } from "../../codecs/persistence/stored-review.ts";
 import type {
 	Archive,
 	Change,
 	ChangeUnpacker,
 	HostError,
+	NoReview,
 	PackagedChange,
 	Page,
 	Session,
@@ -24,21 +28,20 @@ import type {
 import type { WorkdirPath } from "../../generated/persistence/stored-place.g.ts";
 import { diffPages, type ExtractedFiles } from "./diff-pages.ts";
 
+const BASE_ARCHIVE = "base.zip";
+const HEAD_ARCHIVE = "head.zip";
+
 const isGitMetadata = (entryName: string): boolean =>
 	entryName === ".git" || entryName.startsWith(".git/");
 
-const isSafePath = (entryName: string): boolean => {
-	if (
-		entryName.length === 0 ||
-		entryName.startsWith("/") ||
-		entryName.includes("\\") ||
-		entryName.includes("\0")
-	) {
-		return false;
-	}
-
-	return !entryName.split("/").includes("..");
-};
+const isSafePath = (name: string): boolean =>
+	!(
+		name.length === 0 ||
+		name.startsWith("/") ||
+		name.includes("\\") ||
+		name.includes("\0") ||
+		name.split("/").includes("..")
+	);
 
 const safeEntries = (
 	archive: Archive,
@@ -81,6 +84,24 @@ const writeSafeFile =
 		await writeFile(target, bytes);
 	};
 
+const writeArchiveFile = (path: WorkdirPath, archive: Archive): Promise<void> =>
+	archive.readBytes((bytes) => writeFile(path, bytes));
+
+const writeArchives = (
+	sessionDir: WorkdirPath,
+	[baseArchive, headArchive]: readonly [Archive, Archive],
+): Effect.Effect<void, WorkdirFailed> =>
+	Effect.tryPromise({
+		try: async (): Promise<void> => {
+			await mkdir(sessionDir, { recursive: true });
+			await Promise.all([
+				writeArchiveFile(join(sessionDir, BASE_ARCHIVE), baseArchive),
+				writeArchiveFile(join(sessionDir, HEAD_ARCHIVE), headArchive),
+			]);
+		},
+		catch: workdirFailed,
+	});
+
 const writeCheckout = (
 	checkoutDir: WorkdirPath,
 	headFiles: ExtractedFiles,
@@ -101,6 +122,20 @@ const writeCheckout = (
 	});
 };
 
+const persistUnpacked = (
+	session: Session,
+	archives: readonly [Archive, Archive],
+	headFiles: ExtractedFiles,
+): Effect.Effect<void, HostError | WorkdirFailed> =>
+	Effect.all([encodeSessionDir(session), encodeCheckoutDir(session)]).pipe(
+		Effect.flatMap(
+			([sessionDir, checkoutDir]: readonly [WorkdirPath, WorkdirPath]) =>
+				writeArchives(sessionDir, archives).pipe(
+					Effect.flatMap(() => writeCheckout(checkoutDir, headFiles)),
+				),
+		),
+	);
+
 const unpackInto = (
 	[url, baseArchive, headArchive]: readonly [TargetUrl, Archive, Archive],
 	workdir: Workdir,
@@ -116,16 +151,37 @@ const unpackInto = (
 				ExtractedFiles,
 				ExtractedFiles,
 			]) =>
-				encodeCheckoutDir(session).pipe(
-					Effect.flatMap((checkoutDir: WorkdirPath) =>
-						writeCheckout(checkoutDir, headFiles),
-					),
+				persistUnpacked(session, [baseArchive, headArchive], headFiles).pipe(
 					Effect.flatMap(() => diffPages(baseFiles, headFiles)),
 					Effect.map(
 						(pages: readonly Page[]): Change =>
 							decodeChange(url, session, pages),
 					),
 				),
+		),
+	);
+
+const readSavedArchive = (
+	filePath: WorkdirPath,
+): Effect.Effect<ExtractedFiles, NoReview> =>
+	Effect.tryPromise({
+		try: async (): Promise<Archive> => decodeArchive(await readFile(filePath)),
+		catch: noReview,
+	}).pipe(
+		Effect.flatMap((archive) =>
+			safeEntries(archive).pipe(Effect.mapError(noReview)),
+		),
+	);
+
+const readPagesIn = (
+	directory: WorkdirPath,
+): Effect.Effect<readonly Page[], NoReview> =>
+	Effect.all([
+		readSavedArchive(join(directory, BASE_ARCHIVE)),
+		readSavedArchive(join(directory, HEAD_ARCHIVE)),
+	]).pipe(
+		Effect.flatMap(([baseFiles, headFiles]) =>
+			diffPages(baseFiles, headFiles).pipe(Effect.mapError(noReview)),
 		),
 	);
 
@@ -139,4 +195,4 @@ const diskChangeUnpacker: ChangeUnpacker = {
 			.pipe(Effect.flatMap((pair) => unpackInto(pair, workdir))),
 };
 
-export { diskChangeUnpacker };
+export { diskChangeUnpacker, readPagesIn };

@@ -20,8 +20,8 @@ abstract class Verdict {
 
 	abstract fold<Result>(cases: VerdictCases<Result>): Result;
 
-	remainingFrom(rules: readonly Rule[]): readonly Rule[] {
-		return rules.filter((rule: Rule) => rule.id !== this.ruleId);
+	isFor(rule: Rule): boolean {
+		return rule.id === this.ruleId;
 	}
 
 	recordIn(verdicts: readonly Verdict[]): readonly Verdict[] {

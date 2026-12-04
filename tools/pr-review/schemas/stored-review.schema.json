@@ -18,36 +18,6 @@
 	},
 	"required": ["start", "recordings"],
 	"$defs": {
-		"TargetAddress": {
-			"description": "The address of the change to review",
-			"type": "string",
-			"minLength": 1
-		},
-		"PageText": {
-			"description": "One page of the surface",
-			"type": "string",
-			"minLength": 1
-		},
-		"ProbeHandle": {
-			"description": "What a sub agent holds for its part of a review",
-			"type": "string",
-			"minLength": 1
-		},
-		"RuleId": {
-			"description": "One rule a change is judged against, by its id",
-			"type": "string",
-			"minLength": 1
-		},
-		"Anchor": {
-			"description": "Where on the surface a violation is reported",
-			"type": "string",
-			"minLength": 1
-		},
-		"ViolationDescription": {
-			"description": "What the code does wrong for a reported violation",
-			"type": "string",
-			"minLength": 1
-		},
 		"LedgerEntry": {
 			"description": "One judged rule in the ledger: a violation with anchor and description, clean, or N/A",
 			"oneOf": [
@@ -56,13 +26,13 @@
 					"type": "object",
 					"properties": {
 						"rule": {
-							"$ref": "#/$defs/RuleId"
+							"$ref": "rules.g.schema.json#/$defs/RuleId"
 						},
 						"anchor": {
-							"$ref": "#/$defs/Anchor"
+							"$ref": "review-tool-probe.openapi.json#/components/schemas/Anchor"
 						},
 						"description": {
-							"$ref": "#/$defs/ViolationDescription"
+							"$ref": "review-tool-probe.openapi.json#/components/schemas/ViolationDescription"
 						}
 					},
 					"required": ["rule", "anchor", "description"],
@@ -73,7 +43,7 @@
 					"type": "object",
 					"properties": {
 						"rule": {
-							"$ref": "#/$defs/RuleId"
+							"$ref": "rules.g.schema.json#/$defs/RuleId"
 						},
 						"verdict": {
 							"const": "clean"
@@ -87,7 +57,7 @@
 					"type": "object",
 					"properties": {
 						"rule": {
-							"$ref": "#/$defs/RuleId"
+							"$ref": "rules.g.schema.json#/$defs/RuleId"
 						},
 						"verdict": {
 							"const": "N/A"
@@ -104,17 +74,10 @@
 			"additionalProperties": false,
 			"properties": {
 				"url": {
-					"$ref": "#/$defs/TargetAddress"
-				},
-				"pages": {
-					"description": "The pages of the surface",
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/PageText"
-					}
+					"$ref": "review-tool.openapi.json#/components/schemas/TargetAddress"
 				}
 			},
-			"required": ["url", "pages"]
+			"required": ["url"]
 		},
 		"StoredAcknowledged": {
 			"description": "The sub agent acknowledged its instructions",
@@ -171,7 +134,7 @@
 			"additionalProperties": false,
 			"properties": {
 				"probe": {
-					"$ref": "#/$defs/ProbeHandle"
+					"$ref": "review-tool-probe.openapi.json#/components/schemas/ProbeHandle"
 				},
 				"recorded": {
 					"$ref": "#/$defs/StoredRecorded"

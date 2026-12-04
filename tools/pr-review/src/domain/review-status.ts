@@ -1,22 +1,25 @@
+import type { Ledger } from "./ledger.ts";
 import type { Post } from "./post.ts";
 import type { Rule } from "./rule.ts";
 
 class ReviewStatus {
-	private readonly heldRemaining: readonly Rule[];
+	private readonly heldLedgers: readonly Ledger[];
 	private readonly heldPosts: readonly Post[];
 
-	private constructor(remaining: readonly Rule[], posts: readonly Post[]) {
-		this.heldRemaining = remaining;
+	private constructor(ledgers: readonly Ledger[], posts: readonly Post[]) {
+		this.heldLedgers = ledgers;
 		this.heldPosts = posts;
 		Object.freeze(this);
 	}
 
-	static of(remaining: readonly Rule[], posts: readonly Post[]): ReviewStatus {
-		return new ReviewStatus(remaining, posts);
+	static of(ledgers: readonly Ledger[], posts: readonly Post[]): ReviewStatus {
+		return new ReviewStatus(ledgers, posts);
 	}
 
 	remaining(): readonly Rule[] {
-		return this.heldRemaining;
+		return this.heldLedgers.flatMap((ledger: Ledger): readonly Rule[] =>
+			ledger.remaining(),
+		);
 	}
 
 	posts(): readonly Post[] {

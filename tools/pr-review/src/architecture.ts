@@ -42,6 +42,7 @@ const PRODUCTION_LAYERS = {
 	},
 	adapters: {
 		all: "src/adapters/**",
+		hosts: "src/adapters/hosts*.ts",
 		github: "src/adapters/github/**",
 		azure: "src/adapters/azure/**",
 		git: "src/adapters/git/**",
@@ -110,6 +111,7 @@ const SRC_LAYOUT = globOf(
 	PRODUCTION_LAYERS.client.main,
 	PRODUCTION_LAYERS.client.sub,
 	PRODUCTION_LAYERS.client.generated,
+	PRODUCTION_LAYERS.adapters.hosts,
 	PRODUCTION_LAYERS.adapters.github,
 	PRODUCTION_LAYERS.adapters.azure,
 	PRODUCTION_LAYERS.adapters.git,

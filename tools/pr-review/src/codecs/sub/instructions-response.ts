@@ -10,6 +10,7 @@ import { NoReview } from "../../domain/no-review.ts";
 import { NotValid } from "../../domain/not-valid.ts";
 import { Probe } from "../../domain/probe.ts";
 import type { Rule } from "../../domain/rule.ts";
+import { Rulebook } from "../../domain/rulebook.ts";
 import { Session } from "../../domain/session.ts";
 import { Task } from "../../domain/task.ts";
 import { Usage } from "../../domain/usage.ts";
@@ -24,6 +25,7 @@ import {
 	Instructions200Response,
 	InstructionsDefaultResponse,
 } from "../../generated/client/review-tool-probe.g.ts";
+import type { Group } from "../../generated/domain/rules.g.ts";
 
 const PROBE = /^(?<name>[^\n]+)\n(?<directory>.+)$/su;
 
@@ -67,15 +69,18 @@ const decodeSessionFromProbe = (
 const decodeGlossary = (entries: readonly Defined[]): Glossary =>
 	Glossary.of(entries);
 
+const decodeRulebook = (rules: readonly Rule[]): Rulebook => Rulebook.of(rules);
+
 const decodeTask = (input: {
 	readonly probe: Probe;
 	readonly workflow: readonly WorkflowStep[];
 	readonly context: ProbeTask;
 	readonly usage: readonly UsageLine[];
 	readonly request: AcknowledgementRequestText;
-	readonly rules: readonly Rule[];
+	readonly rulebook: Rulebook;
+	readonly group: Group;
 }): Task =>
-	Task.of(
+	Task.of([
 		input.probe,
 		Instructions.of([
 			Workflow.of(input.workflow),
@@ -83,8 +88,9 @@ const decodeTask = (input: {
 			Usage.of(input.usage),
 			AcknowledgementRequest.of(input.request),
 		]),
-		input.rules,
-	);
+		input.rulebook,
+		input.group,
+	]);
 
 const encodeInstructionsResponse = (
 	result: Effect.Effect<Instructions, NotValid | NoReview>,
@@ -119,6 +125,7 @@ const encodeInstructionsResponse = (
 export {
 	decodeGlossary,
 	decodeProbeInSession,
+	decodeRulebook,
 	decodeSessionFromProbe,
 	decodeTask,
 	encodeInstructionsResponse,

@@ -25,7 +25,7 @@ import {
 	encodeStoredRecording,
 	encodeStoredStart,
 } from "./persistence/stored-review.ts";
-import { decodeTask } from "./sub/instructions-response.ts";
+import { decodeRulebook, decodeTask } from "./sub/instructions-response.ts";
 
 const probe = Effect.runSync(
 	encodePlaceSession(sessionAt("/work")).pipe(
@@ -40,7 +40,11 @@ const task = decodeTask({
 	context: "a task",
 	usage: ["rules probe"],
 	request: "a request",
-	rules: [ruleSample("Stated purpose"), ruleSample("Delete unused")],
+	rulebook: decodeRulebook([
+		ruleSample("Stated purpose"),
+		ruleSample("Delete unused"),
+	]),
+	group: "Purpose",
 });
 const rules: Rules = {
 	probesIn: (): Probes => [task],
@@ -54,26 +58,32 @@ const review: Review = Change.of(
 ).review(rules);
 const start = Effect.runSync(encodeStoredStart(review));
 const started: History = Effect.runSync(
-	decodeStoredReview({
-		start,
-		recordings: [],
-	}),
+	decodeStoredReview(
+		{
+			start,
+			recordings: [],
+		},
+		[],
+	),
 );
 const judged: History = Effect.runSync(
-	decodeStoredReview({
-		start,
-		recordings: [
-			Effect.runSync(encodeStoredRecording(probe, Acknowledgement.create())),
-			Effect.runSync(
-				encodeStoredRecording(
-					probe,
-					Effect.runSync(
-						decodeLedgerEntry({ rule: "Stated purpose", verdict: "clean" }),
+	decodeStoredReview(
+		{
+			start,
+			recordings: [
+				Effect.runSync(encodeStoredRecording(probe, Acknowledgement.create())),
+				Effect.runSync(
+					encodeStoredRecording(
+						probe,
+						Effect.runSync(
+							decodeLedgerEntry({ rule: "Stated purpose", verdict: "clean" }),
+						),
 					),
 				),
-			),
-		],
-	}),
+			],
+		},
+		[],
+	),
 );
 
 const remainingIdsIn = (history: History): readonly string[] =>

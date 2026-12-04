@@ -2,9 +2,15 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { HostError } from "../domain/host-error.ts";
+import { Ledger } from "../domain/ledger.ts";
 import { Posted } from "../domain/posted.ts";
 import { ReviewStatus } from "../domain/review-status.ts";
-import { ruleSample, sessionAt } from "../domain/sample.test-support.ts";
+import {
+	probeSample,
+	ruleSample,
+	sessionAt,
+	taskSample,
+} from "../domain/sample.test-support.ts";
 import { Session } from "../domain/session.ts";
 import { encodePrepareResponse } from "./main/prepare-response.ts";
 
@@ -16,7 +22,15 @@ it("a status says what is left, that posting is pending, and the session", () =>
 		encodePrepareResponse(
 			Effect.succeed({
 				session: sessionValue,
-				status: ReviewStatus.of([ruleSample("A rule")], []),
+				status: ReviewStatus.of(
+					[
+						Ledger.of(
+							taskSample(probeSample("probe-1"), [ruleSample("A rule")]),
+							[],
+						),
+					],
+					[],
+				),
 			}),
 		),
 	);

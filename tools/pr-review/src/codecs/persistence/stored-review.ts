@@ -1,5 +1,3 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
 import { Effect, Match } from "effect";
 import storedReviewSchema from "../../../schemas/stored-review.schema.json" with {
 	type: "json",
@@ -10,7 +8,7 @@ import { Forward } from "../../domain/forward.ts";
 import { History } from "../../domain/history.ts";
 import { HostError } from "../../domain/host-error.ts";
 import { NoReview } from "../../domain/no-review.ts";
-import { Page } from "../../domain/page.ts";
+import type { Page } from "../../domain/page.ts";
 import { Posted } from "../../domain/posted.ts";
 import type { Probe } from "../../domain/probe.ts";
 import type { Recorded, Review } from "../../domain/review.ts";
@@ -19,7 +17,6 @@ import { Verdict } from "../../domain/verdict.ts";
 import { WorkdirFailed } from "../../domain/workdir-failed.ts";
 import type {
 	LedgerEntry,
-	PageText,
 	StoredPost,
 	StoredRecorded,
 	StoredRecording,
@@ -28,22 +25,27 @@ import type {
 	StoredTurn,
 } from "../../generated/persistence/stored-review.g.ts";
 import { decodeProbeHandle, encodeProbeHandle } from "./session-place.ts";
-import { decodeLedgerEntry, encodeLedgerEntry } from "./stored-ledger.ts";
+import {
+	decodeLedgerEntry,
+	encodeLedgerEntry,
+	persistenceAjv,
+} from "./stored-ledger.ts";
 
-const ajv = new Ajv2020();
-addFormats.default(ajv);
-
-const checkReview = ajv.compile<StoredReview>(storedReviewSchema);
-const checkStart = ajv.compile<StoredStart>({
+const checkReview = persistenceAjv.compile<StoredReview>(storedReviewSchema);
+const checkStart = persistenceAjv.compile<StoredStart>({
 	...storedReviewSchema.$defs.StoredStart,
 	$defs: storedReviewSchema.$defs,
 });
-const checkRecording = ajv.compile<StoredRecording>({
+const checkRecording = persistenceAjv.compile<StoredRecording>({
 	...storedReviewSchema.$defs.StoredRecording,
 	$defs: storedReviewSchema.$defs,
 });
-const checkTurn = ajv.compile<StoredTurn>(storedReviewSchema.$defs.StoredTurn);
-const checkPost = ajv.compile<StoredPost>(storedReviewSchema.$defs.StoredPost);
+const checkTurn = persistenceAjv.compile<StoredTurn>(
+	storedReviewSchema.$defs.StoredTurn,
+);
+const checkPost = persistenceAjv.compile<StoredPost>(
+	storedReviewSchema.$defs.StoredPost,
+);
 
 const noReview = (): NoReview => NoReview.create();
 const workdirFailed = (): WorkdirFailed => WorkdirFailed.create();
@@ -130,12 +132,7 @@ const encodeStoredStart = (
 	review: Review,
 ): Effect.Effect<StoredStart, WorkdirFailed> =>
 	Effect.succeed(
-		review.started(
-			(url: TargetUrl, pages: readonly Page[]): StoredStart => ({
-				url: url.address,
-				pages: pages.map((page: Page): PageText => page.text),
-			}),
-		),
+		review.started((url: TargetUrl): StoredStart => ({ url: url.address })),
 	).pipe(Effect.filterOrFail(checkStart, workdirFailed));
 
 const encodeStoredRecording = (
@@ -160,32 +157,27 @@ const applyRecording = (
 	[probe, recorded]: readonly [Probe, Recorded],
 ): History => history.after(probe, recorded);
 
-const historyFromStart = (start: StoredStart): History =>
-	History.of(
-		TargetUrl.of(start.url),
-		start.pages.map((text: PageText): Page => Page.of(text)),
-		[],
-	);
-
-const decodeValidReview = (
-	valid: StoredReview,
-): Effect.Effect<History, NoReview> =>
-	Effect.all(valid.recordings.map(decodeRecording)).pipe(
-		Effect.map(
-			(decoded: readonly (readonly [Probe, Recorded])[]): History =>
-				decoded.reduce(applyRecording, historyFromStart(valid.start)),
-		),
-	);
-
 const decodeStoredReview = (
 	raw: StoredReview,
+	pages: readonly Page[],
 ): Effect.Effect<History, NoReview> =>
 	Effect.succeed(raw).pipe(
 		Effect.filterOrFail(checkReview, noReview),
-		Effect.flatMap(decodeValidReview),
+		Effect.flatMap((valid: StoredReview) =>
+			Effect.all(valid.recordings.map(decodeRecording)).pipe(
+				Effect.map(
+					(decoded: readonly (readonly [Probe, Recorded])[]): History =>
+						decoded.reduce(
+							applyRecording,
+							History.of(TargetUrl.of(valid.start.url), pages, []),
+						),
+				),
+			),
+		),
 	);
 
 export {
+	checkReview,
 	decodeStoredReview,
 	encodeStoredRecording,
 	encodeStoredStart,

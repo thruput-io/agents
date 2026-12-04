@@ -36,6 +36,7 @@ export type { Recorded, Review } from "./review.ts";
 export type { ReviewStatus } from "./review-status.ts";
 export type { ReviewStore } from "./review-store.ts";
 export type { Rule } from "./rule.ts";
+export type { Rulebook } from "./rulebook.ts";
 export type { Rules } from "./rules.ts";
 export type { Session } from "./session.ts";
 

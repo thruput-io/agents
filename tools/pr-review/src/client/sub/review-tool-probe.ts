@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 import process from "node:process";
 import { Effect } from "effect";
-import {
-	notYetImplementedAgent,
-	notYetImplementedHost,
-} from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
+import { Hosts } from "../../adapters/hosts.ts";
+import { notYetImplementedAgent } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
 import { reviewStoreOver } from "../../controller/common/reviews.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
@@ -27,7 +25,7 @@ const printed: Printed = await Effect.runPromise(
 						BriefingController.over(store, rules.glossary()),
 						PagingController.over(store),
 						ProgressController.over(
-							notYetImplementedHost,
+							Hosts.create(),
 							store,
 							notYetImplementedAgent,
 						),

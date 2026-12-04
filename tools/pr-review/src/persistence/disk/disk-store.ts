@@ -23,7 +23,9 @@ import type {
 import type { ReviewFile, ReviewFiles } from "./review-file.ts";
 
 const historyIn = (file: ReviewFile): Effect.Effect<History, NoReview> =>
-	file.read().pipe(Effect.flatMap(decodeStoredReview));
+	Effect.all([file.read(), file.readPages()]).pipe(
+		Effect.flatMap(([stored, pages]) => decodeStoredReview(stored, pages)),
+	);
 
 const saved = (
 	file: ReviewFile,

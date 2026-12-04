@@ -1,29 +1,31 @@
+import type { Group } from "../generated/domain/rules.g.ts";
 import type { Instructions } from "./instructions.ts";
 import type { Probe } from "./probe.ts";
 import type { Rule } from "./rule.ts";
+import type { Rulebook } from "./rulebook.ts";
+import type { Verdict } from "./verdict.ts";
 
 class Task {
 	private readonly heldProbe: Probe;
 	private readonly heldInstructions: Instructions;
-	private readonly heldRules: readonly Rule[];
+	private readonly rulebook: Rulebook;
+	private readonly heldGroup: Group;
 
-	private constructor(
-		probe: Probe,
-		instructions: Instructions,
-		rules: readonly Rule[],
-	) {
+	private constructor([probe, instructions, rulebook, group]: readonly [
+		Probe,
+		Instructions,
+		Rulebook,
+		Group,
+	]) {
 		this.heldProbe = probe;
 		this.heldInstructions = instructions;
-		this.heldRules = rules;
+		this.rulebook = rulebook;
+		this.heldGroup = group;
 		Object.freeze(this);
 	}
 
-	static of(
-		probe: Probe,
-		instructions: Instructions,
-		rules: readonly Rule[],
-	): Task {
-		return new Task(probe, instructions, rules);
+	static of(parts: readonly [Probe, Instructions, Rulebook, Group]): Task {
+		return new Task(parts);
 	}
 
 	probe(): Probe {
@@ -35,7 +37,11 @@ class Task {
 	}
 
 	rules(): readonly Rule[] {
-		return this.heldRules;
+		return this.rulebook.inGroup(this.heldGroup);
+	}
+
+	unjudged(verdicts: readonly Verdict[]): readonly Rule[] {
+		return this.rulebook.unjudgedInGroup(this.heldGroup, verdicts);
 	}
 }
 

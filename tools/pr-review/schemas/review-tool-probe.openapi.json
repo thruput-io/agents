@@ -300,9 +300,9 @@
 				"minLength": 1
 			},
 			"Anchor": {
-				"description": "Where on the surface a violation is reported",
+				"description": "Where on the surface a violation is reported, as filename:line-number",
 				"type": "string",
-				"minLength": 1
+				"pattern": "^[^:\\r\\n]+:[1-9][0-9]*$"
 			},
 			"ViolationDescription": {
 				"description": "What the code does wrong for a reported violation",

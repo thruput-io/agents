@@ -12,6 +12,7 @@ import { NotApplicable } from "./not-applicable.ts";
 import { Page } from "./page.ts";
 import { Probe } from "./probe.ts";
 import type { Rule } from "./rule.ts";
+import { Rulebook } from "./rulebook.ts";
 import { Session } from "./session.ts";
 import { TargetUrl } from "./target-url.ts";
 import { Task } from "./task.ts";
@@ -68,7 +69,12 @@ const glossarySample = (): Glossary =>
 	Glossary.of([[termSample("ledger"), definitionOf("a definition")]]);
 
 const taskSample = (probe: Probe, rules: readonly Rule[]): Task =>
-	Task.of(probe, instructionsSample(), rules);
+	Task.of([
+		probe,
+		instructionsSample(),
+		Rulebook.of(rules),
+		rules[0]?.group ?? "Purpose",
+	]);
 
 export {
 	acknowledgementSample,

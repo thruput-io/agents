@@ -6,26 +6,24 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
 import { Effect } from "effect";
-import storedReviewSchema from "../../../schemas/stored-review.schema.json" with {
-	type: "json",
-};
 import {
+	checkReview,
 	noReview,
 	workdirFailed,
 } from "../../codecs/persistence/stored-review.ts";
-import type { NoReview, WorkdirFailed } from "../../domain/index.ts";
+import type { NoReview, Page, WorkdirFailed } from "../../domain/index.ts";
 import type { WorkdirPath } from "../../generated/persistence/stored-place.g.ts";
 import type {
 	StoredRecording,
 	StoredReview,
 	StoredStart,
 } from "../../generated/persistence/stored-review.g.ts";
+import { readPagesIn } from "./change-unpacker.ts";
 
 interface ReviewFile {
 	readonly read: () => Effect.Effect<StoredReview, NoReview>;
+	readonly readPages: () => Effect.Effect<readonly Page[], NoReview>;
 	readonly write: (start: StoredStart) => Effect.Effect<void, WorkdirFailed>;
 	readonly append: (
 		recording: StoredRecording,
@@ -37,11 +35,6 @@ type ReviewFiles = (directory: WorkdirPath) => ReviewFile;
 const LEDGER = "ledger";
 const START = "start.json";
 const EXT = ".jsonl";
-
-const ajv = new Ajv2020();
-addFormats.default(ajv);
-
-const checkReview = ajv.compile<StoredReview>(storedReviewSchema);
 
 const parseLine = (text: string): object => JSON.parse(text);
 
@@ -107,6 +100,8 @@ const reviewFileAt: ReviewFiles = (directory: WorkdirPath): ReviewFile => {
 				try: (): Promise<object> => readCandidate(ledger, startFile),
 				catch: noReview,
 			}).pipe(Effect.filterOrFail(checkReview, noReview)),
+		readPages: (): Effect.Effect<readonly Page[], NoReview> =>
+			readPagesIn(directory),
 		write: writeStartIn(ledger, startFile),
 		append: appendRecordingIn(ledger),
 	};

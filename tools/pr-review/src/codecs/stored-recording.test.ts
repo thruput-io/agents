@@ -93,12 +93,41 @@ it("every recorded event is encoded as an append-only recording with full verdic
 it("a recording with an empty probe is not read", () => {
 	const failed = Effect.runSync(
 		Effect.flip(
-			decodeStoredReview({
-				start,
-				recordings: [{ probe: "", recorded: { acknowledged: true } }],
-			}),
+			decodeStoredReview(
+				{
+					start,
+					recordings: [{ probe: "", recorded: { acknowledged: true } }],
+				},
+				[],
+			),
 		),
 	);
 
 	assert.equal(failed instanceof NoReview, true);
+});
+
+it("a violation anchor without filename:line-number is rejected", () => {
+	const missingLine = Effect.runSync(
+		Effect.flip(
+			decodeLedgerEntry({
+				rule: "Stated purpose",
+				anchor: "a.ts",
+				description: "Missing purpose",
+			}),
+		),
+	);
+	const zeroLine = Effect.runSync(
+		Effect.flip(
+			decodeLedgerEntry({
+				rule: "Stated purpose",
+				anchor: "a.ts:0",
+				description: "Missing purpose",
+			}),
+		),
+	);
+
+	assert.deepEqual(
+		[missingLine !== undefined, zeroLine !== undefined],
+		[true, true],
+	);
 });

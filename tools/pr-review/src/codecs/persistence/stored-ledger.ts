@@ -1,5 +1,15 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
 import { Effect } from "effect";
+import mainContract from "../../../schemas/review-tool.openapi.json" with {
+	type: "json",
+};
+import subContract from "../../../schemas/review-tool-probe.openapi.json" with {
+	type: "json",
+};
+import rulesSchema from "../../../schemas/rules.g.schema.json" with {
+	type: "json",
+};
 import storedReviewSchema from "../../../schemas/stored-review.schema.json" with {
 	type: "json",
 };
@@ -13,8 +23,32 @@ import { Violation } from "../../domain/violation.ts";
 import type { Id } from "../../generated/domain/rules.g.ts";
 import type { LedgerEntry } from "../../generated/persistence/stored-review.g.ts";
 
-const ajv = new Ajv2020();
-const checkLedgerEntry = ajv.compile<LedgerEntry>({
+const persistenceAjv = new Ajv2020();
+addFormats.default(persistenceAjv);
+persistenceAjv.addVocabulary(["components"]);
+persistenceAjv.addSchema(
+	{ components: { schemas: mainContract.components.schemas } },
+	"review-tool.openapi.json",
+);
+persistenceAjv.addSchema(
+	{ components: { schemas: subContract.components.schemas } },
+	"review-tool-probe.openapi.json",
+);
+persistenceAjv.addSchema(
+	{
+		$defs: Object.fromEntries([
+			[
+				"RuleId",
+				rulesSchema.$defs[
+					"https://thruput.se/agents/schemas/governance/id.schema.json"
+				],
+			],
+		]),
+	},
+	"rules.g.schema.json",
+);
+
+const checkLedgerEntry = persistenceAjv.compile<LedgerEntry>({
 	...storedReviewSchema.$defs.LedgerEntry,
 	$defs: storedReviewSchema.$defs,
 });
@@ -72,4 +106,4 @@ const encodeLedgerEntry = (
 		}),
 	).pipe(Effect.filterOrFail(checkLedgerEntry, invalid));
 
-export { decodeLedgerEntry, encodeLedgerEntry };
+export { decodeLedgerEntry, encodeLedgerEntry, persistenceAjv };

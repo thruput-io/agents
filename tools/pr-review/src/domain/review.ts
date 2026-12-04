@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { Agent } from "./agent.ts";
 import { Assignment, type Entry } from "./assignment.ts";
+import type { Ledger } from "./ledger.ts";
 import type { NoPage } from "./no-page.ts";
 import { NoReview } from "./no-review.ts";
 import type { NotAcknowledged } from "./not-acknowledged.ts";
@@ -14,7 +15,6 @@ import { Outcome } from "./posting.ts";
 import type { Probe } from "./probe.ts";
 import type { ProbeSnapshot } from "./probe-progress.ts";
 import { ReviewStatus } from "./review-status.ts";
-import type { Rule } from "./rule.ts";
 import type { TargetUrl } from "./target-url.ts";
 import type { Probes, Task } from "./task.ts";
 
@@ -114,8 +114,8 @@ class Review {
 
 	status(): ReviewStatus {
 		return ReviewStatus.of(
-			this.assigned.flatMap(([, assignment]: Assigned): readonly Rule[] =>
-				assignment.ledger().remaining(),
+			this.assigned.map(
+				([, assignment]: Assigned): Ledger => assignment.ledger(),
 			),
 			this.posts,
 		);

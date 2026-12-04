@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { decodeTask } from "../../codecs/sub/instructions-response.ts";
+import {
+	decodeRulebook,
+	decodeTask,
+} from "../../codecs/sub/instructions-response.ts";
 import {
 	agent,
 	emptyStore,
@@ -39,7 +42,8 @@ const task = decodeTask({
 	context: "a task",
 	usage: ["a command"],
 	request: "a request",
-	rules: seededRules,
+	rulebook: decodeRulebook(seededRules),
+	group: "Purpose",
 });
 const rules: Rules = {
 	probesIn: (): Probes => [task],

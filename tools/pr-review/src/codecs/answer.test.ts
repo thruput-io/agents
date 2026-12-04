@@ -12,6 +12,7 @@ import {
 import { encodeAckResponse } from "./sub/ack-response.ts";
 import { encodeDefineResponse } from "./sub/define-response.ts";
 import {
+	decodeRulebook,
 	decodeTask,
 	encodeInstructionsResponse,
 } from "./sub/instructions-response.ts";
@@ -76,7 +77,8 @@ it("instructions are answered by their four parts", () => {
 		context: "a task",
 		usage: ["a command"],
 		request: "a request",
-		rules: [],
+		rulebook: decodeRulebook([]),
+		group: "Purpose",
 	}).instructions();
 
 	assert.deepEqual(

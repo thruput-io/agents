@@ -12,7 +12,6 @@ const emptyDir = (): string => mkdtempSync(join(tmpdir(), "narrow-disk-"));
 
 const start = {
 	url: "https://host.test/change",
-	pages: ["a.ts:1\tconst a = 1;"],
 };
 
 const acknowledged = {

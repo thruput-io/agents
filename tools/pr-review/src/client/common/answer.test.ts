@@ -6,6 +6,7 @@ import { encodeStatusResponse } from "../../codecs/main/status-response.ts";
 import { encodeAckResponse } from "../../codecs/sub/ack-response.ts";
 import { encodeDefineResponse } from "../../codecs/sub/define-response.ts";
 import {
+	decodeRulebook,
 	decodeTask,
 	encodeInstructionsResponse,
 } from "../../codecs/sub/instructions-response.ts";
@@ -42,7 +43,8 @@ const instructions = decodeTask({
 	context: "a task",
 	usage: ["a command"],
 	request: "a request",
-	rules: [],
+	rulebook: decodeRulebook([]),
+	group: "Purpose",
 }).instructions();
 
 const failedOf = <Success, Failure>(

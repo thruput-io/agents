@@ -1,11 +1,8 @@
 #!/usr/bin/env node
 import process from "node:process";
 import { Effect } from "effect";
-import { GitHost } from "../../adapters/git/git-host.ts";
-import {
-	notYetImplementedAgent,
-	notYetImplementedHost,
-} from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
+import { Hosts } from "../../adapters/hosts.ts";
+import { notYetImplementedAgent } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
 import { reviewStoreOver } from "../../controller/common/reviews.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
 import type { Rules } from "../../domain/index.ts";
@@ -16,7 +13,7 @@ import { loadRules } from "../common/load-rules.ts";
 import { type Printed, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
 
-const gitHost = GitHost.create(notYetImplementedHost);
+const hosts = Hosts.create();
 
 const printed: Printed = await Effect.runPromise(
 	loadRules().pipe(
@@ -25,7 +22,7 @@ const printed: Printed = await Effect.runPromise(
 				run(
 					mainTool(
 						MainController.over({
-							host: gitHost,
+							host: hosts,
 							unpacker: diskChangeUnpacker,
 							store: reviewStoreOver(diskStoreOver(reviewFileAt), rules),
 							agent: notYetImplementedAgent,

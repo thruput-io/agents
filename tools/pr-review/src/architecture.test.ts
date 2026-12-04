@@ -106,6 +106,18 @@ it("the client depends only on itself, its generated contracts, the controller, 
 	assert.deepEqual(violations, []);
 });
 
+it("the delegating host depends only on itself, implementing hosts, adapter codecs and the domain", async () => {
+	const allowed = globOf(
+		LAYERS.adapters.hosts,
+		LAYERS.adapters.github,
+		LAYERS.adapters.azure,
+		LAYERS.adapters.git,
+		LAYERS.adapters.notYetImplemented,
+		...ADAPTER_CODECS,
+	);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.hosts, allowed), []);
+});
+
 it("the github adapter depends only on itself, its generated client and adapter codecs", async () => {
 	const allowed = globOf(
 		LAYERS.adapters.github,
