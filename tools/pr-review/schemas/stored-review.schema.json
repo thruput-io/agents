@@ -1,24 +1,22 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"title": "StoredReview",
-	"description": "What the store holds for a review: start metadata, posting state, and probe progress",
+	"description": "What the store holds for a review: start metadata and append-only recordings in order",
 	"type": "object",
 	"additionalProperties": false,
 	"properties": {
 		"start": {
 			"$ref": "#/$defs/StoredStart"
 		},
-		"posting": {
-			"$ref": "#/$defs/PostingState"
-		},
-		"probes": {
+		"recordings": {
+			"description": "Append-only events recorded for the review, in order",
 			"type": "array",
 			"items": {
-				"$ref": "#/$defs/StoredProbeProgress"
+				"$ref": "#/$defs/StoredRecording"
 			}
 		}
 	},
-	"required": ["start", "posting", "probes"],
+	"required": ["start", "recordings"],
 	"$defs": {
 		"TargetAddress": {
 			"description": "The address of the change to review",
@@ -32,16 +30,6 @@
 		},
 		"ProbeHandle": {
 			"description": "What a sub agent holds for its part of a review",
-			"type": "string",
-			"minLength": 1
-		},
-		"SessionId": {
-			"description": "What identifies the review",
-			"type": "string",
-			"format": "uuid"
-		},
-		"WorkdirPath": {
-			"description": "The path of the directory a review is kept in",
 			"type": "string",
 			"minLength": 1
 		},
@@ -59,16 +47,6 @@
 			"description": "What the code does wrong for a reported violation",
 			"type": "string",
 			"minLength": 1
-		},
-		"PageIndex": {
-			"description": "Zero-based index of the current page for a probe",
-			"type": "integer",
-			"minimum": 0
-		},
-		"PostingState": {
-			"description": "Whether posting the review is pending, posted, or failed",
-			"type": "string",
-			"enum": ["pending", "posted", "failed"]
 		},
 		"LedgerEntry": {
 			"description": "One judged rule in the ledger: a violation with anchor and description, clean, or N/A",
@@ -138,88 +116,68 @@
 			},
 			"required": ["url", "pages"]
 		},
-		"StoredProbeState": {
-			"description": "Stored progress for one probe: unacknowledged, or acknowledged with page index and ledger",
+		"StoredAcknowledged": {
+			"description": "The sub agent acknowledged its instructions",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"acknowledged": {
+					"const": true
+				}
+			},
+			"required": ["acknowledged"]
+		},
+		"StoredJudged": {
+			"description": "The sub agent reported a verdict on a rule",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"verdict": {
+					"$ref": "#/$defs/LedgerEntry"
+				}
+			},
+			"required": ["verdict"]
+		},
+		"StoredTurn": {
+			"description": "The sub agent turned a page: forward to the next, back to the previous",
+			"type": "string",
+			"enum": ["forward", "back"]
+		},
+		"StoredPost": {
+			"description": "How posting the review went",
+			"type": "string",
+			"enum": ["posted", "host-error"]
+		},
+		"StoredRecorded": {
+			"description": "One append-only event recorded for a review",
 			"oneOf": [
 				{
-					"description": "The probe has not yet acknowledged its instructions",
-					"type": "object",
-					"properties": {
-						"acknowledged": {
-							"const": false
-						}
-					},
-					"required": ["acknowledged"],
-					"additionalProperties": false
+					"$ref": "#/$defs/StoredAcknowledged"
 				},
 				{
-					"description": "The probe has acknowledged its instructions and holds its page index and ledger",
-					"type": "object",
-					"properties": {
-						"acknowledged": {
-							"const": true
-						},
-						"pageIndex": {
-							"$ref": "#/$defs/PageIndex"
-						},
-						"ledger": {
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/LedgerEntry"
-							}
-						}
-					},
-					"required": ["acknowledged", "pageIndex", "ledger"],
-					"additionalProperties": false
+					"$ref": "#/$defs/StoredJudged"
+				},
+				{
+					"$ref": "#/$defs/StoredTurn"
+				},
+				{
+					"$ref": "#/$defs/StoredPost"
 				}
 			]
 		},
-		"StoredProbeProgress": {
-			"description": "Stored state for one probe handle",
+		"StoredRecording": {
+			"description": "One event appended to a review, together with the probe it happened to",
 			"type": "object",
 			"additionalProperties": false,
 			"properties": {
 				"probe": {
 					"$ref": "#/$defs/ProbeHandle"
 				},
-				"progress": {
-					"$ref": "#/$defs/StoredProbeState"
+				"recorded": {
+					"$ref": "#/$defs/StoredRecorded"
 				}
 			},
-			"required": ["probe", "progress"]
-		},
-		"StoredPlace": {
-			"description": "Where the file of a review is kept",
-			"type": "object",
-			"additionalProperties": false,
-			"properties": {
-				"session": {
-					"$ref": "#/$defs/SessionId"
-				},
-				"directory": {
-					"$ref": "#/$defs/WorkdirPath"
-				}
-			},
-			"required": ["session", "directory"]
-		},
-		"StoredProbe": {
-			"description": "What the session of a sub agent holds: its part of a review, and where that review is kept",
-			"type": "object",
-			"additionalProperties": false,
-			"properties": {
-				"name": {
-					"$ref": "#/$defs/ProbeName"
-				},
-				"place": {
-					"$ref": "#/$defs/StoredPlace"
-				}
-			},
-			"required": ["name", "place"]
-		},
-		"ProbeName": {
-			"description": "The name of the part of the review",
-			"type": "string",
-			"minLength": 1
+			"required": ["probe", "recorded"]
 		}
 	}
 }

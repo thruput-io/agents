@@ -4,7 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"generate": "rm -rf src/generated && scripts/governance-schemas.sh && orval --config orval.config.json && mkdir -p src/generated/domain src/generated/client src/generated/persistence && json2ts -i ../../schemas/governance/rules.schema.json -o src/generated/domain/rules.g.ts --additionalProperties=false && json2ts -i ../../schemas/governance/principles.schema.json -o src/generated/client/principles.g.ts --additionalProperties=false && json2ts -i ../../schemas/governance/rationales.schema.json -o src/generated/client/rationales.g.ts --additionalProperties=false && json2ts -i ../../schemas/governance/definitions.schema.json -o src/generated/client/definitions.g.ts --additionalProperties=false && json2ts -i schemas/probes-file.schema.json -o src/generated/client/probes-file.g.ts --additionalProperties=false && json2ts -i schemas/cli-io.schema.json -o src/generated/client/cli-io.g.ts --additionalProperties=false && json2ts -i schemas/stored-review.schema.json -o src/generated/persistence/stored-review.g.ts --additionalProperties=false && json2ts -i schemas/stored-place.schema.json -o src/generated/persistence/stored-place.g.ts --additionalProperties=false && yq -o=json ../../skills/pr-review/rules/Rules.yaml > src/generated/client/rules.g.json && yq -o=json ../../skills/pr-review/rules/Principles.yaml > src/generated/client/principles.g.json && yq -o=json ../../skills/pr-review/rules/Rationales.yaml > src/generated/client/rationales.g.json && yq -o=json ../../skills/pr-review/rules/Definitions.yaml > src/generated/client/definitions.g.json && yq -o=json probes/probes.yaml > src/generated/client/probes.g.json",
-		"build": "esbuild src/client/main/review-tool.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool.mjs\" && esbuild src/client/sub/review-tool-probe.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool-probe.mjs\"",
+		"build": "esbuild src/client/main/review-tool.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool.mjs\" && esbuild src/client/sub/review-tool-probe.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool-probe.mjs\"",
 		"unused:anywhere": "knip",
 		"unused:production": "knip --strict",
 		"lint": "biome check --error-on-warnings --vcs-root=\"${PROJECT_ROOT:?}\"",
@@ -31,10 +31,10 @@
 		"@sindresorhus/slugify": "^4.0.1",
 		"ajv": "^8.20.0",
 		"ajv-formats": "^3.0.1",
+		"diff": "9.0.0",
 		"effect": "4.1.5",
-		"parse-diff": "0.14.0",
-		"simple-git": "4.1.0",
-		"write-json-file": "^7.0.0",
+		"fflate": "0.8.3",
+		"isomorphic-git": "1.45.1",
 		"zod": "4.6.7"
 	},
 	"allowScripts": {

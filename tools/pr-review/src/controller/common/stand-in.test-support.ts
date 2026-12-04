@@ -1,12 +1,13 @@
 import { Effect } from "effect";
 import type { Acknowledgement } from "../../domain/acknowledgement.ts";
 import type { Agent } from "../../domain/agent.ts";
+import { Archive } from "../../domain/archive.ts";
 import type { Assignment } from "../../domain/assignment.ts";
 import { Back } from "../../domain/back.ts";
 import { Change } from "../../domain/change.ts";
 import { Forward } from "../../domain/forward.ts";
 import { History } from "../../domain/history.ts";
-import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
+import type { Host, NotReviewable } from "../../domain/host.ts";
 import type { HostError } from "../../domain/host-error.ts";
 import { NoReview } from "../../domain/no-review.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
@@ -45,13 +46,13 @@ const rules: Rules = {
 	glossary: glossarySample,
 };
 
+const emptyZip = Archive.of(new Uint8Array());
+
 const host: Host = {
-	canHandle: (): Effect.Effect<HandledUrl> =>
+	canHandle: (to: TargetUrl): Effect.Effect<TargetUrl> => Effect.succeed(to),
+	getChange: (to: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> =>
 		Effect.succeed({
-			getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
-				Effect.succeed({
-					unpackTo: (): Effect.Effect<Change> => Effect.succeed(change),
-				}),
+			readArchives: () => Effect.succeed([to, emptyZip, emptyZip]),
 		}),
 	postReport: (
 		_to: TargetUrl,

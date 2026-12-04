@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import type { Agent } from "./agent.ts";
 import { Assignment, type Entry } from "./assignment.ts";
-import type { HostError } from "./host-error.ts";
 import type { NoPage } from "./no-page.ts";
 import { NoReview } from "./no-review.ts";
 import type { NotAcknowledged } from "./not-acknowledged.ts";
@@ -11,7 +10,7 @@ import type { Page } from "./page.ts";
 import type { PageView } from "./page-view.ts";
 import type { Post } from "./post.ts";
 import { Posted } from "./posted.ts";
-import { Outcome, type Poster } from "./posting.ts";
+import { Outcome } from "./posting.ts";
 import type { Probe } from "./probe.ts";
 import type { ProbeSnapshot } from "./probe-progress.ts";
 import { ReviewStatus } from "./review-status.ts";
@@ -122,23 +121,18 @@ class Review {
 		);
 	}
 
-	posting(poster: Poster): Effect.Effect<readonly Post[]> {
+	readyToPost(): Effect.Effect<readonly [TargetUrl, Outcome, Post], NotDue> {
 		return Effect.succeed(this.status()).pipe(
 			Effect.filterOrFail(
 				(status: ReviewStatus) =>
 					status.remaining().length === 0 && !status.posts().some(isPosted),
 				(): NotDue => NotDue.create(),
 			),
-			Effect.matchEffect({
-				onFailure: (): Effect.Effect<readonly Post[]> => Effect.succeed([]),
-				onSuccess: (): Effect.Effect<readonly Post[]> =>
-					poster.postReport(this.url, outcomeOf(this.assigned)).pipe(
-						Effect.match({
-							onSuccess: (): readonly Post[] => [Posted.create()],
-							onFailure: (hostError: HostError): readonly Post[] => [hostError],
-						}),
-					),
-			}),
+			Effect.map((): readonly [TargetUrl, Outcome, Post] => [
+				this.url,
+				outcomeOf(this.assigned),
+				Posted.create(),
+			]),
 		);
 	}
 

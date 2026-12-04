@@ -25,7 +25,7 @@ const RemainingOutput = z.object({ remaining: z.array(z.string()) });
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const mainBin = join(root, "skills/pr-review/dist/bin/review-tool.mjs");
 const probeBin = join(root, "skills/pr-review/dist/bin/review-tool-probe.mjs");
-const served = "http://localhost:8617/first-review.git@main..first-review";
+const served = `${join(root, "build/pr-review-fixture/served/first-review.git")}@main..first-review`;
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 

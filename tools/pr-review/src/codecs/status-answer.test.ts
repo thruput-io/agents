@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { createdDirCodec } from "../domain/created-dir.ts";
 import { HostError } from "../domain/host-error.ts";
 import { Posted } from "../domain/posted.ts";
 import { ReviewStatus } from "../domain/review-status.ts";
@@ -10,9 +9,7 @@ import { Session } from "../domain/session.ts";
 import { encodePrepareResponse } from "./main/prepare-response.ts";
 
 const sessionValue = sessionAt("/work");
-const session = Effect.runSync(
-	createdDirCodec.encode(Session.directoryOf(sessionValue)),
-);
+const session: string = Session.directoryOf(sessionValue).path;
 
 it("a status says what is left, that posting is pending, and the session", () => {
 	const answer = Effect.runSync(

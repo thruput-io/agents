@@ -10,7 +10,7 @@ class Refused extends HostFailure {
 		return new Refused();
 	}
 	override match<Result>(cases: HostFailureCases<Result>): Result {
-		return cases.refused();
+		return cases.refused(this);
 	}
 }
 

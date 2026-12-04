@@ -4,15 +4,18 @@ import type {
 	Agent,
 	Assignment,
 	Host,
+	HostError,
 	Instructions,
 	NoReview,
 	NotAcknowledged,
 	NotAssigned,
+	Outcome,
 	Post,
 	Probe,
 	Review,
 	ReviewStore,
 	Rule,
+	TargetUrl,
 	Verdict,
 } from "../../domain/index.ts";
 
@@ -82,11 +85,30 @@ class ProgressController {
 		);
 	}
 
+	private postIfDue(review: Review): Effect.Effect<readonly Post[]> {
+		return review.readyToPost().pipe(
+			Effect.matchEffect({
+				onFailure: (): Effect.Effect<readonly Post[]> => Effect.succeed([]),
+				onSuccess: ([url, outcome, posted]: readonly [
+					TargetUrl,
+					Outcome,
+					Post,
+				]) =>
+					this.host.postReport(url, outcome).pipe(
+						Effect.match({
+							onSuccess: (): readonly Post[] => [posted],
+							onFailure: (hostError: HostError): readonly Post[] => [hostError],
+						}),
+					),
+			}),
+		);
+	}
+
 	private concluded(
 		probe: Probe,
 		review: Review,
 	): Effect.Effect<readonly Review[], NoReview> {
-		return review.posting(this.host).pipe(
+		return this.postIfDue(review).pipe(
 			Effect.flatMap(
 				(posts: readonly Post[]): Effect.Effect<readonly Review[], NoReview> =>
 					Effect.forEach(

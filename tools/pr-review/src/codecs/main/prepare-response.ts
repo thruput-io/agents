@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { z } from "zod";
-import { createdDirCodec } from "../../domain/created-dir.ts";
 import { HostError } from "../../domain/host-error.ts";
 import { HostFailure } from "../../domain/host-failure.ts";
 import type { Post } from "../../domain/post.ts";
@@ -14,12 +13,14 @@ import {
 	PrepareDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
 
-const ruleIdsOf = (status: ReviewStatus): string[] =>
+const ruleIdsOf = (
+	status: ReviewStatus,
+): z.infer<typeof Prepare200Response.shape.remaining> =>
 	status.remaining().map((rule: Rule) => rule.id);
 
 const postingOf = (
 	posts: readonly Post[],
-): z.infer<typeof Prepare200Response>["posting"] => {
+): z.infer<typeof Prepare200Response.shape.posting> => {
 	const states = Prepare200Response.shape.posting.enum;
 
 	if (posts.some((post: Post) => post instanceof Posted)) {
@@ -35,7 +36,7 @@ const postingOf = (
 
 const failureCode = (
 	failure: HostFailure | SessionFailure,
-): z.infer<typeof PrepareDefaultResponse>["failure"] => {
+): z.infer<typeof PrepareDefaultResponse.shape.failure> => {
 	const codes = PrepareDefaultResponse.shape.failure.enum;
 
 	if (failure instanceof HostFailure) {
@@ -66,16 +67,12 @@ const encodePrepareResponse = (
 	z.infer<typeof PrepareDefaultResponse>
 > =>
 	result.pipe(
-		Effect.flatMap(({ session, status }) =>
-			createdDirCodec.encode(Session.directoryOf(session)).pipe(
-				Effect.map((token: string) =>
-					Prepare200Response.encode({
-						session: token,
-						remaining: ruleIdsOf(status),
-						posting: postingOf(status.posts()),
-					}),
-				),
-			),
+		Effect.map(({ session, status }) =>
+			Prepare200Response.encode({
+				session: Session.directoryOf(session).path,
+				remaining: ruleIdsOf(status),
+				posting: postingOf(status.posts()),
+			}),
 		),
 		Effect.mapError((failure: HostFailure | SessionFailure) =>
 			PrepareDefaultResponse.encode({ failure: failureCode(failure) }),

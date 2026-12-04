@@ -10,7 +10,7 @@ class TooLarge extends HostFailure {
 		return new TooLarge();
 	}
 	override match<Result>(cases: HostFailureCases<Result>): Result {
-		return cases.tooLarge();
+		return cases.tooLarge(this);
 	}
 }
 

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { Acknowledgement } from "../domain/acknowledgement.ts";
 import { Change } from "../domain/change.ts";
 import type { History } from "../domain/history.ts";
-import { ProbeProgress } from "../domain/probe-progress.ts";
 import type { Review } from "../domain/review.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Rules } from "../domain/rules.ts";
@@ -22,7 +22,7 @@ import {
 import { decodeLedgerEntry } from "./persistence/stored-ledger.ts";
 import {
 	decodeStoredReview,
-	encodeStoredProbe,
+	encodeStoredRecording,
 	encodeStoredStart,
 } from "./persistence/stored-review.ts";
 import { decodeTask } from "./sub/instructions-response.ts";
@@ -56,25 +56,19 @@ const start = Effect.runSync(encodeStoredStart(review));
 const started: History = Effect.runSync(
 	decodeStoredReview({
 		start,
-		posting: "pending",
-		probes: [],
+		recordings: [],
 	}),
 );
 const judged: History = Effect.runSync(
 	decodeStoredReview({
 		start,
-		posting: "pending",
-		probes: [
+		recordings: [
+			Effect.runSync(encodeStoredRecording(probe, Acknowledgement.create())),
 			Effect.runSync(
-				encodeStoredProbe(
+				encodeStoredRecording(
 					probe,
-					ProbeProgress.acknowledged(
-						[],
-						[
-							Effect.runSync(
-								decodeLedgerEntry({ rule: "Stated purpose", verdict: "clean" }),
-							),
-						],
+					Effect.runSync(
+						decodeLedgerEntry({ rule: "Stated purpose", verdict: "clean" }),
 					),
 				),
 			),

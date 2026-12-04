@@ -1,13 +1,13 @@
 import type { Effect } from "effect";
-import type { Change } from "./change.ts";
+import type { Archive } from "./archive.ts";
 import type { HostError } from "./host-error.ts";
-import type { Workdir } from "./workdir.ts";
-import type { WorkdirFailed } from "./workdir-failed.ts";
+import type { TargetUrl } from "./target-url.ts";
 
 interface PackagedChange {
-	unpackTo: (
-		workdir: Workdir,
-	) => Effect.Effect<Change, HostError | WorkdirFailed>;
+	readArchives: () => Effect.Effect<
+		readonly [TargetUrl, Archive, Archive],
+		HostError
+	>;
 }
 
 export type { PackagedChange };

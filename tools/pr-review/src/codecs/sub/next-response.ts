@@ -4,7 +4,6 @@ import { NoPage } from "../../domain/no-page.ts";
 import { NoReview } from "../../domain/no-review.ts";
 import { NotAcknowledged } from "../../domain/not-acknowledged.ts";
 import { NotValid } from "../../domain/not-valid.ts";
-import { pageCodec } from "../../domain/page.ts";
 import type { PageView } from "../../domain/page-view.ts";
 import {
 	Next200Response,
@@ -21,16 +20,12 @@ const encodeNextResponse = (
 	z.infer<typeof NextDefaultResponse>
 > =>
 	result.pipe(
-		Effect.flatMap((view: PageView) =>
-			pageCodec.encode(view.page()).pipe(
-				Effect.map((content) =>
-					Next200Response.encode({
-						page: view.steps().length,
-						total: view.pages().length,
-						content,
-					}),
-				),
-			),
+		Effect.map((view: PageView) =>
+			Next200Response.encode({
+				page: view.steps().length,
+				total: view.pages().length,
+				content: view.page().text,
+			}),
 		),
 		Effect.mapError((failure) =>
 			NextDefaultResponse.encode(

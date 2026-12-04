@@ -16,8 +16,8 @@ interface Ran {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const tool = join(root, "skills/pr-review/dist/bin/review-tool.mjs");
-const mockHost = "http://localhost:8617";
-const served = `${mockHost}/first-review.git@main..first-review`;
+const fixtureRoot = join(root, "build/pr-review-fixture/served");
+const served = `${join(fixtureRoot, "first-review.git")}@main..first-review`;
 
 const ran = (commandArguments: readonly string[]): Ran => {
 	const { status, stdout, stderr } = spawnSync(
@@ -55,7 +55,9 @@ it("prepare without arguments is not valid", () => {
 
 it("prepare for an address no host recognises is of an unknown format", () => {
 	assert.deepEqual(
-		failureOf(ran(["prepare", `${mockHost}/first-review.git`, emptyWorkdir()])),
+		failureOf(
+			ran(["prepare", join(fixtureRoot, "first-review.git"), emptyWorkdir()]),
+		),
 		[1, "unknownFormat"],
 	);
 });
@@ -65,7 +67,7 @@ it("prepare for a repository the host does not serve is a host error", () => {
 		failureOf(
 			ran([
 				"prepare",
-				`${mockHost}/missing.git@main..first-review`,
+				`${join(fixtureRoot, "missing.git")}@main..first-review`,
 				emptyWorkdir(),
 			]),
 		),

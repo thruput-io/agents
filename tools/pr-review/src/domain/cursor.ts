@@ -16,14 +16,6 @@ class Cursor {
 		return new Cursor([]);
 	}
 
-	static at(steps: readonly Forward[]): Cursor {
-		return new Cursor(steps);
-	}
-
-	steps(): readonly Forward[] {
-		return this.index;
-	}
-
 	pageIn(pages: readonly Page[]): Effect.Effect<PageView, NoPage> {
 		if (this.index.length === 0) {
 			return Effect.fail(NoPage.create());

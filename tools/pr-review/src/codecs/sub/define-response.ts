@@ -1,6 +1,6 @@
 import { Effect, Match } from "effect";
 import type { z } from "zod";
-import { type Definition, definitionCodec } from "../../domain/definition.ts";
+import { Definition } from "../../domain/definition.ts";
 import { NoReview } from "../../domain/no-review.ts";
 import { NotDefined } from "../../domain/not-defined.ts";
 import { NotValid } from "../../domain/not-valid.ts";
@@ -11,7 +11,7 @@ import {
 
 const decodeDefinitionText = (
 	raw: z.output<typeof Define200Response>,
-): Definition => definitionCodec.decode(Define200Response.decode(raw));
+): Definition => Definition.of(Define200Response.decode(raw));
 
 const encodeDefineResponse = (
 	result: Effect.Effect<Definition, NotValid | NoReview | NotDefined>,
@@ -20,8 +20,9 @@ const encodeDefineResponse = (
 	z.infer<typeof DefineDefaultResponse>
 > =>
 	result.pipe(
-		Effect.flatMap(definitionCodec.encode),
-		Effect.map((text: string) => Define200Response.encode(text)),
+		Effect.map((definition: Definition) =>
+			Define200Response.encode(definition.text),
+		),
 		Effect.mapError((failure: NotValid | NoReview | NotDefined) =>
 			DefineDefaultResponse.encode(
 				Match.value(failure).pipe(

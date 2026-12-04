@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path";
 import { Effect } from "effect";
 import type { z } from "zod";
-import { createdDirCodec } from "../../domain/created-dir.ts";
+import { CreatedDir } from "../../domain/created-dir.ts";
 import { NotValid } from "../../domain/not-valid.ts";
 import { Session } from "../../domain/session.ts";
 import { StatusBody } from "../../generated/client/review-tool.g.ts";
@@ -15,7 +15,7 @@ const decodeStatusRequest = (
 		return Effect.fail(NotValid.create());
 	}
 
-	return Effect.succeed(Session.in(createdDirCodec.decode(session)));
+	return Effect.succeed(Session.in(CreatedDir.of(session)));
 };
 
 export { decodeStatusRequest };

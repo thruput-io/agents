@@ -1,18 +1,15 @@
-import { Effect } from "effect";
-import { NotValid } from "./not-valid.ts";
-
-const handles = new WeakMap<Probe, string>();
-
 class Probe {
 	private readonly key: symbol;
+	readonly handle: string;
 
-	private constructor(key: symbol) {
-		this.key = key;
+	private constructor(handle: string) {
+		this.key = Symbol.for(handle);
+		this.handle = handle;
 		Object.freeze(this);
 	}
 
-	static of(key: symbol): Probe {
-		return new Probe(key);
+	static of(handle: string): Probe {
+		return new Probe(handle);
 	}
 
 	selectFrom<Held>(entries: readonly (readonly [Probe, Held])[]): Held[] {
@@ -22,17 +19,4 @@ class Probe {
 	}
 }
 
-const probeCodec = {
-	decode: (handle: string): Probe => {
-		const probe = Probe.of(Symbol.for(handle));
-		handles.set(probe, handle);
-
-		return probe;
-	},
-	encode: (probe: Probe): Effect.Effect<string, NotValid> =>
-		Effect.fromNullishOr(handles.get(probe)).pipe(
-			Effect.mapError((): NotValid => NotValid.create()),
-		),
-};
-
-export { Probe, probeCodec };
+export { Probe };

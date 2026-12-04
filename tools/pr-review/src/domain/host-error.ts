@@ -10,7 +10,7 @@ class HostError extends HostFailure {
 		return new HostError();
 	}
 	override match<Result>(cases: HostFailureCases<Result>): Result {
-		return cases.hostError();
+		return cases.hostError(this);
 	}
 }
 

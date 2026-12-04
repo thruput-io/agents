@@ -10,7 +10,7 @@ class UnknownFormat extends HostFailure {
 		return new UnknownFormat();
 	}
 	override match<Result>(cases: HostFailureCases<Result>): Result {
-		return cases.unknownFormat();
+		return cases.unknownFormat(this);
 	}
 }
 

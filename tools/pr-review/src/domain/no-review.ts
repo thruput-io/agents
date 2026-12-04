@@ -13,7 +13,7 @@ class NoReview extends SessionFailure {
 		return value instanceof NoReview;
 	}
 	override match<Result>(cases: SessionFailureCases<Result>): Result {
-		return cases.noReview();
+		return cases.noReview(this);
 	}
 }
 

@@ -1,6 +1,5 @@
 import { Effect, Match } from "effect";
 import type { z } from "zod";
-import { createdDirCodec } from "../../domain/created-dir.ts";
 import { HostError } from "../../domain/host-error.ts";
 import { NoReview } from "../../domain/no-review.ts";
 import { NotValid } from "../../domain/not-valid.ts";
@@ -14,12 +13,14 @@ import {
 	StatusDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
 
-const ruleIdsOf = (status: ReviewStatus): string[] =>
+const ruleIdsOf = (
+	status: ReviewStatus,
+): z.infer<typeof Status200Response.shape.remaining> =>
 	status.remaining().map((rule: Rule) => rule.id);
 
 const postingOf = (
 	posts: readonly Post[],
-): z.infer<typeof Status200Response>["posting"] => {
+): z.infer<typeof Status200Response.shape.posting> => {
 	const states = Status200Response.shape.posting.enum;
 
 	if (posts.some((post: Post) => post instanceof Posted)) {
@@ -43,16 +44,12 @@ const encodeStatusResponse = (
 	z.infer<typeof StatusDefaultResponse>
 > =>
 	result.pipe(
-		Effect.flatMap(({ session, status }) =>
-			createdDirCodec.encode(Session.directoryOf(session)).pipe(
-				Effect.map((token: string) =>
-					Status200Response.encode({
-						session: token,
-						remaining: ruleIdsOf(status),
-						posting: postingOf(status.posts()),
-					}),
-				),
-			),
+		Effect.map(({ session, status }) =>
+			Status200Response.encode({
+				session: Session.directoryOf(session).path,
+				remaining: ruleIdsOf(status),
+				posting: postingOf(status.posts()),
+			}),
 		),
 		Effect.mapError((failure: NotValid | NoReview) =>
 			StatusDefaultResponse.encode(

@@ -5,10 +5,8 @@ import {
 } from "../../codecs/persistence/session-place.ts";
 import {
 	decodeStoredReview,
-	encodePostingState,
-	encodeStoredProbe,
+	encodeStoredRecording,
 	encodeStoredStart,
-	isPost,
 	noReview,
 	workdirFailed,
 } from "../../codecs/persistence/stored-review.ts";
@@ -17,7 +15,6 @@ import type {
 	HistoryStore,
 	NoReview,
 	Probe,
-	ProbeProgress,
 	Recorded,
 	Review,
 	Session,
@@ -33,38 +30,18 @@ const saved = (
 	review: Review,
 ): Effect.Effect<Review, WorkdirFailed> =>
 	encodeStoredStart(review).pipe(
-		Effect.flatMap((start) => file.writeStart(start, encodePostingState([]))),
+		Effect.flatMap(file.write),
 		Effect.map((): Review => review),
 	);
-
-const writeProbeProgress =
-	(file: ReviewFile, probe: Probe) =>
-	(progress: ProbeProgress): Effect.Effect<void, NoReview> =>
-		encodeStoredProbe(probe, progress).pipe(Effect.flatMap(file.writeProbe));
-
-const persistChange =
-	(file: ReviewFile, probe: Probe, recorded: Recorded) =>
-	(next: History): Effect.Effect<History, NoReview> => {
-		if (isPost(recorded)) {
-			return file
-				.writePosting(encodePostingState(next.posts()))
-				.pipe(Effect.map((): History => next));
-		}
-
-		return next.progressOf(probe).pipe(
-			Effect.flatMap(writeProbeProgress(file, probe)),
-			Effect.map((): History => next),
-		);
-	};
 
 const added = (
 	file: ReviewFile,
 	probe: Probe,
 	recorded: Recorded,
 ): Effect.Effect<History, NoReview> =>
-	historyIn(file).pipe(
-		Effect.map((history: History): History => history.after(probe, recorded)),
-		Effect.flatMap(persistChange(file, probe, recorded)),
+	encodeStoredRecording(probe, recorded).pipe(
+		Effect.flatMap(file.append),
+		Effect.flatMap(() => historyIn(file)),
 	);
 
 const diskStoreOver = (files: ReviewFiles): HistoryStore => ({

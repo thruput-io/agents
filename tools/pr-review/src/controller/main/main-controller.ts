@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type {
 	Agent,
 	Change,
-	HandledUrl,
+	ChangeUnpacker,
 	Host,
 	HostError,
 	NoReview,
@@ -19,19 +19,28 @@ import type {
 	WorkdirFailed,
 } from "../../domain/index.ts";
 
+interface MainPorts {
+	readonly host: Host;
+	readonly unpacker: ChangeUnpacker;
+	readonly store: ReviewStore;
+	readonly agent: Agent;
+}
+
 class MainController {
 	private readonly host: Host;
+	private readonly unpacker: ChangeUnpacker;
 	private readonly store: ReviewStore;
 	private readonly agent: Agent;
 
-	private constructor(host: Host, store: ReviewStore, agent: Agent) {
+	private constructor({ host, unpacker, store, agent }: MainPorts) {
 		this.host = host;
+		this.unpacker = unpacker;
 		this.store = store;
 		this.agent = agent;
 	}
 
-	static over(host: Host, store: ReviewStore, agent: Agent): MainController {
-		return new MainController(host, store, agent);
+	static over(ports: MainPorts): MainController {
+		return new MainController(ports);
 	}
 
 	prepare(
@@ -41,14 +50,14 @@ class MainController {
 	): Effect.Effect<Session, NotReviewable | NotStarted | WorkdirFailed> {
 		return this.host.canHandle(url).pipe(
 			Effect.flatMap(
-				(handled: HandledUrl): Effect.Effect<PackagedChange, NotReviewable> =>
-					handled.getChange(),
+				(handled: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> =>
+					this.host.getChange(handled),
 			),
 			Effect.flatMap(
 				(
 					packaged: PackagedChange,
 				): Effect.Effect<Change, HostError | WorkdirFailed> =>
-					packaged.unpackTo(workdir),
+					this.unpacker.unpack(packaged, workdir),
 			),
 			Effect.flatMap(
 				(change: Change): Effect.Effect<Session, NotStarted | WorkdirFailed> =>

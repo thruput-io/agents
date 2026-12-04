@@ -9,6 +9,7 @@ import {
 import { reviewStoreOver } from "../../controller/common/reviews.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
 import type { Rules } from "../../domain/index.ts";
+import { diskChangeUnpacker } from "../../persistence/disk/change-unpacker.ts";
 import { diskStoreOver } from "../../persistence/disk/disk-store.ts";
 import { reviewFileAt } from "../../persistence/disk/review-file.ts";
 import { loadRules } from "../common/load-rules.ts";
@@ -23,11 +24,12 @@ const printed: Printed = await Effect.runPromise(
 			onSuccess: (rules: Rules): Effect.Effect<Printed> =>
 				run(
 					mainTool(
-						MainController.over(
-							gitHost,
-							reviewStoreOver(diskStoreOver(reviewFileAt), rules),
-							notYetImplementedAgent,
-						),
+						MainController.over({
+							host: gitHost,
+							unpacker: diskChangeUnpacker,
+							store: reviewStoreOver(diskStoreOver(reviewFileAt), rules),
+							agent: notYetImplementedAgent,
+						}),
 						rules,
 					),
 					process.argv.slice(2),

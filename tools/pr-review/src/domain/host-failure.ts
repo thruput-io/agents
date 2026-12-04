@@ -1,9 +1,9 @@
 interface HostFailureCases<Result> {
-	unknownFormat(): Result;
-	alreadyReviewed(): Result;
-	tooLarge(): Result;
-	refused(): Result;
-	hostError(): Result;
+	unknownFormat: (failure: HostFailure) => Result;
+	alreadyReviewed: (failure: HostFailure) => Result;
+	tooLarge: (failure: HostFailure) => Result;
+	refused: (failure: HostFailure) => Result;
+	hostError: (failure: HostFailure) => Result;
 }
 
 abstract class HostFailure {

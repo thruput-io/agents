@@ -1,18 +1,20 @@
 import type { Effect } from "effect";
 import type { TargetUrl } from "../domain/target-url.ts";
+import type { HostError } from "./host-error.ts";
 import type { HostFailure } from "./host-failure.ts";
 import type { PackagedChange } from "./packaged-change.ts";
-import type { Poster } from "./posting.ts";
+import type { Outcome } from "./posting.ts";
 import type { UnknownFormat } from "./unknown-format.ts";
 
 type NotReviewable = HostFailure;
 
-interface HandledUrl {
-	getChange: () => Effect.Effect<PackagedChange, NotReviewable>;
+interface Host {
+	canHandle: (url: TargetUrl) => Effect.Effect<TargetUrl, UnknownFormat>;
+	getChange: (url: TargetUrl) => Effect.Effect<PackagedChange, NotReviewable>;
+	postReport: (
+		url: TargetUrl,
+		outcome: Outcome,
+	) => Effect.Effect<Outcome, HostError>;
 }
 
-interface Host extends Poster {
-	canHandle: (url: TargetUrl) => Effect.Effect<HandledUrl, UnknownFormat>;
-}
-
-export type { HandledUrl, Host, NotReviewable };
+export type { Host, NotReviewable };

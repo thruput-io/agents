@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
-import { isAbsolute } from "node:path";
+import { randomUUID } from "node:crypto";
+import { isAbsolute, join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { Effect } from "effect";
@@ -9,10 +10,16 @@ import storedPlaceSchema from "../../../schemas/stored-place.schema.json" with {
 import storedReviewSchema from "../../../schemas/stored-review.schema.json" with {
 	type: "json",
 };
-import { createdDirCodec } from "../../domain/created-dir.ts";
+import { Change } from "../../domain/change.ts";
+import { CreatedDir } from "../../domain/created-dir.ts";
+import { HostError } from "../../domain/host-error.ts";
 import { NotValid } from "../../domain/not-valid.ts";
-import { type Probe, probeCodec } from "../../domain/probe.ts";
+import { Page } from "../../domain/page.ts";
+import { Probe } from "../../domain/probe.ts";
 import { Session } from "../../domain/session.ts";
+import type { TargetUrl } from "../../domain/target-url.ts";
+import type { Workdir } from "../../domain/workdir.ts";
+import { WorkdirFailed } from "../../domain/workdir-failed.ts";
 import type {
 	StoredProbe,
 	WorkdirPath,
@@ -21,7 +28,7 @@ import type { ProbeHandle } from "../../generated/persistence/stored-review.g.ts
 
 const PROBE = /^(?<name>[^\n]+)\n(?<directory>.+)$/su;
 
-const ajv = new Ajv2020({ strict: false });
+const ajv = new Ajv2020();
 addFormats.default(ajv);
 
 const checkDirectory = ajv.compile<WorkdirPath>(
@@ -37,13 +44,13 @@ const invalid = (): NotValid => NotValid.create();
 const decodeProbeHandle = (raw: ProbeHandle): Effect.Effect<Probe, NotValid> =>
 	Effect.succeed(raw).pipe(
 		Effect.filterOrFail(checkHandle, invalid),
-		Effect.map((handle: ProbeHandle): Probe => probeCodec.decode(handle)),
+		Effect.map((handle: ProbeHandle): Probe => Probe.of(handle)),
 	);
 
 const encodeProbeHandle = (
 	probe: Probe,
 ): Effect.Effect<ProbeHandle, NotValid> =>
-	probeCodec.encode(probe).pipe(Effect.filterOrFail(checkHandle, invalid));
+	Effect.succeed(probe.handle).pipe(Effect.filterOrFail(checkHandle, invalid));
 
 const decodePlaceSession = (
 	raw: WorkdirPath,
@@ -55,17 +62,16 @@ const decodePlaceSession = (
 			invalid,
 		),
 		Effect.map(
-			(directory: WorkdirPath): Session =>
-				Session.in(createdDirCodec.decode(directory)),
+			(directory: WorkdirPath): Session => Session.in(CreatedDir.of(directory)),
 		),
 	);
 
 const encodePlaceSession = (
 	session: Session,
 ): Effect.Effect<WorkdirPath, NotValid> =>
-	createdDirCodec
-		.encode(Session.directoryOf(session))
-		.pipe(Effect.filterOrFail(checkDirectory, invalid));
+	Effect.succeed(Session.directoryOf(session).path).pipe(
+		Effect.filterOrFail(checkDirectory, invalid),
+	);
 
 const decodeProbeSession = (raw: StoredProbe): Effect.Effect<Probe, NotValid> =>
 	Effect.succeed(raw).pipe(
@@ -90,11 +96,44 @@ const encodeProbeSession = (
 		Effect.filterOrFail(checkProbe, invalid),
 	);
 
+const decodeWorkdirSession = (
+	workdir: Workdir,
+): Effect.Effect<Session, WorkdirFailed> =>
+	Effect.succeed(Session.in(CreatedDir.of(join(workdir.path, randomUUID()))));
+
+const encodeCheckoutDir = (
+	session: Session,
+): Effect.Effect<WorkdirPath, WorkdirFailed> =>
+	Effect.succeed(join(Session.directoryOf(session).path, "repo"));
+
+const decodePage = (raw: string): Effect.Effect<Page, NotValid> => {
+	if (raw.length === 0) {
+		return Effect.fail(NotValid.create());
+	}
+
+	return Effect.succeed(Page.of(raw));
+};
+
+const decodeChange = (
+	url: TargetUrl,
+	session: Session,
+	pages: readonly Page[],
+): Change => Change.of(url, session, pages);
+
+const hostError = (): HostError => HostError.create();
+const workdirFailed = (): WorkdirFailed => WorkdirFailed.create();
+
 export {
+	decodeChange,
+	decodePage,
 	decodePlaceSession,
 	decodeProbeHandle,
 	decodeProbeSession,
+	decodeWorkdirSession,
+	encodeCheckoutDir,
 	encodePlaceSession,
 	encodeProbeHandle,
 	encodeProbeSession,
+	hostError,
+	workdirFailed,
 };

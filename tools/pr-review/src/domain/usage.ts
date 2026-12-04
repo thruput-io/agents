@@ -1,30 +1,14 @@
-import { Effect } from "effect";
-import { NotValid } from "./not-valid.ts";
-
-const lineLists = new WeakMap<Usage, readonly string[]>();
-
 class Usage {
-	private constructor() {
+	readonly lines: readonly string[];
+
+	private constructor(lines: readonly string[]) {
+		this.lines = [...lines];
 		Object.freeze(this);
 	}
 
-	static create(): Usage {
-		return new Usage();
+	static of(lines: readonly string[]): Usage {
+		return new Usage(lines);
 	}
 }
 
-const usageCodec = {
-	decode: (lines: readonly string[]): Usage => {
-		const usage = Usage.create();
-		lineLists.set(usage, [...lines]);
-
-		return usage;
-	},
-	encode: (usage: Usage): Effect.Effect<string[], NotValid> =>
-		Effect.fromNullishOr(lineLists.get(usage)).pipe(
-			Effect.map((lines: readonly string[]): string[] => [...lines]),
-			Effect.mapError((): NotValid => NotValid.create()),
-		),
-};
-
-export { Usage, usageCodec };
+export { Usage };

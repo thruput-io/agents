@@ -1,29 +1,14 @@
-import { Effect } from "effect";
-import { NotValid } from "./not-valid.ts";
-
-const texts = new WeakMap<Page, string>();
-
 class Page {
-	private constructor() {
+	readonly text: string;
+
+	private constructor(text: string) {
+		this.text = text;
 		Object.freeze(this);
 	}
 
-	static create(): Page {
-		return new Page();
+	static of(text: string): Page {
+		return new Page(text);
 	}
 }
 
-const pageCodec = {
-	decode: (text: string): Page => {
-		const page = Page.create();
-		texts.set(page, text);
-
-		return page;
-	},
-	encode: (page: Page): Effect.Effect<string, NotValid> =>
-		Effect.fromNullishOr(texts.get(page)).pipe(
-			Effect.mapError((): NotValid => NotValid.create()),
-		),
-};
-
-export { Page, pageCodec };
+export { Page };

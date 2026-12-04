@@ -16,24 +16,35 @@ const RuleListOutput = z.object({
 	rules: z.array(z.object({ id: z.string() })),
 });
 
-const readSavedProbe = (
+const readSavedRecordings = (
 	sessionDir: string,
 	probe: string,
-): {
-	readonly progress: {
-		readonly acknowledged: boolean;
-		readonly ledger: object[];
-	};
-} =>
-	JSON.parse(
-		readFileSync(join(sessionDir, "ledger", `probe-${probe}.json`), "utf8"),
-	);
+): readonly object[] =>
+	readFileSync(join(sessionDir, "ledger", `${probe}.jsonl`), "utf8")
+		.trimEnd()
+		.split("\n")
+		.map((line: string): object => JSON.parse(line));
+
+const expectedRecordings = (probe: string, rule: string): readonly object[] => [
+	{ probe, recorded: { acknowledged: true } },
+	{
+		probe,
+		recorded: {
+			verdict: {
+				rule,
+				anchor: "src/Orders/OrderService.cs:21",
+				description: "Swallows Exception and returns null",
+			},
+		},
+	},
+];
+
+const statusOf = (token: string): z.infer<typeof RemainingOutput> =>
+	RemainingOutput.parse(JSON.parse(runBin(mainBin, ["status", token]).printed));
 
 it("reporting a C# violation persists ledger on disk and updates main status", () => {
 	const { session, probe } = ackedProbe("failure-handling");
-	const before = RemainingOutput.parse(
-		JSON.parse(runBin(mainBin, ["status", session.sessionToken]).printed),
-	);
+	const before = statusOf(session.sessionToken);
 	const [firstRule] = RuleListOutput.parse(
 		JSON.parse(runBin(probeBin, ["rules", probe]).printed),
 	).rules;
@@ -47,19 +58,19 @@ it("reporting a C# violation persists ledger on disk and updates main status", (
 	const reported = RemainingOutput.parse(
 		JSON.parse(runBin(probeBin, ["report", payload]).printed),
 	);
-	const after = RemainingOutput.parse(
-		JSON.parse(runBin(mainBin, ["status", session.sessionToken]).printed),
-	);
-	const saved = readSavedProbe(session.sessionDir, probe);
+	const after = statusOf(session.sessionToken);
 
 	assert.deepEqual(
 		[
 			reported.remaining.includes(firstRule.id),
 			after.remaining.length,
-			saved.progress.acknowledged,
-			saved.progress.ledger.length,
+			readSavedRecordings(session.sessionDir, probe),
 		],
-		[false, before.remaining.length - 1, true, 1],
+		[
+			false,
+			before.remaining.length - 1,
+			expectedRecordings(probe, firstRule.id),
+		],
 	);
 });
 

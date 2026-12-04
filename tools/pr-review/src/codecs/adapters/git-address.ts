@@ -1,128 +1,95 @@
-import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
-import type { SimpleGit, SimpleGitOptions, TaskOptions } from "simple-git";
-import { Change } from "../../domain/change.ts";
-import { createdDirCodec } from "../../domain/created-dir.ts";
+import type git from "isomorphic-git";
+import { Archive } from "../../domain/archive.ts";
 import { HostError } from "../../domain/host-error.ts";
-import { NotValid } from "../../domain/not-valid.ts";
-import { type Page, pageCodec } from "../../domain/page.ts";
-import { Session } from "../../domain/session.ts";
-import { type TargetUrl, targetUrlCodec } from "../../domain/target-url.ts";
+import type { TargetUrl } from "../../domain/target-url.ts";
 import { UnknownFormat } from "../../domain/unknown-format.ts";
-import { type Workdir, workdirCodec } from "../../domain/workdir.ts";
-import { WorkdirFailed } from "../../domain/workdir-failed.ts";
 
-const RANGE = /^(?<remote>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
+const RANGE = /^(?<repo>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
 
 const unknownFormat = (): UnknownFormat => UnknownFormat.create();
 const hostError = (): HostError => HostError.create();
-const workdirFailed = (): WorkdirFailed => WorkdirFailed.create();
+
+const localPathOf = (
+	raw: string,
+): Effect.Effect<
+	Parameters<typeof git.findRoot>[0]["filepath"],
+	UnknownFormat
+> => {
+	if (raw.startsWith("file://")) {
+		return Effect.try({
+			try: () => fileURLToPath(raw),
+			catch: unknownFormat,
+		});
+	}
+
+	if (isAbsolute(raw)) {
+		return Effect.succeed(raw);
+	}
+
+	return Effect.fail(unknownFormat());
+};
 
 const parsedRange = (
 	url: TargetUrl,
 ): Effect.Effect<
 	readonly [
-		Parameters<SimpleGit["clone"]>[0],
-		Parameters<SimpleGit["clone"]>[0],
-		Parameters<SimpleGit["clone"]>[0],
+		Parameters<typeof git.findRoot>[0]["filepath"],
+		Parameters<typeof git.resolveRef>[0]["ref"],
+		Parameters<typeof git.resolveRef>[0]["ref"],
 	],
 	UnknownFormat
 > =>
-	targetUrlCodec.encode(url).pipe(
+	Effect.fromNullishOr(RANGE.exec(url.address)?.groups).pipe(
 		Effect.mapError(unknownFormat),
-		Effect.flatMap((raw: string) =>
-			Effect.fromNullishOr(RANGE.exec(raw)?.groups).pipe(
-				Effect.mapError(unknownFormat),
-			),
-		),
 		Effect.flatMap((groups: Record<string, string | undefined>) => {
-			const { remote, base, head } = groups;
+			const { repo, base, head } = groups;
 
-			if (remote === undefined || base === undefined || head === undefined) {
+			if (repo === undefined || base === undefined || head === undefined) {
 				return Effect.fail(unknownFormat());
 			}
 
-			return Effect.succeed([remote, base, head] as const);
+			return localPathOf(repo).pipe(
+				Effect.map(
+					(
+						repoPath: Parameters<typeof git.findRoot>[0]["filepath"],
+					): readonly [
+						Parameters<typeof git.findRoot>[0]["filepath"],
+						Parameters<typeof git.resolveRef>[0]["ref"],
+						Parameters<typeof git.resolveRef>[0]["ref"],
+					] => [repoPath, base, head],
+				),
+			);
 		}),
 	);
 
-const encodeGitRemoteArgs = (
-	url: TargetUrl,
-): Effect.Effect<TaskOptions, UnknownFormat> =>
-	parsedRange(url).pipe(
-		Effect.map(([remote, base, head]): TaskOptions => [remote, base, head]),
-	);
-
-const encodeGitCloneArgs = (
+const encodeGitRepoPath = (
 	url: TargetUrl,
 ): Effect.Effect<
-	readonly [Parameters<SimpleGit["clone"]>[0], TaskOptions],
+	Parameters<typeof git.findRoot>[0]["filepath"],
+	UnknownFormat
+> => parsedRange(url).pipe(Effect.map(([repo]) => repo));
+
+const encodeGitRefs = (
+	url: TargetUrl,
+): Effect.Effect<
+	readonly [
+		Parameters<typeof git.resolveRef>[0]["ref"],
+		Parameters<typeof git.resolveRef>[0]["ref"],
+	],
 	UnknownFormat
 > =>
 	parsedRange(url).pipe(
 		Effect.map(
-			([remote, , head]): readonly [
-				Parameters<SimpleGit["clone"]>[0],
-				TaskOptions,
-			] => [remote, ["--branch", head]],
+			([, base, head]): readonly [
+				Parameters<typeof git.resolveRef>[0]["ref"],
+				Parameters<typeof git.resolveRef>[0]["ref"],
+			] => [base, head],
 		),
 	);
 
-const encodeGitDiffArgs = (
-	url: TargetUrl,
-): Effect.Effect<TaskOptions, UnknownFormat> =>
-	parsedRange(url).pipe(
-		Effect.map(
-			([, base, head]): TaskOptions => [`origin/${base}...origin/${head}`],
-		),
-	);
+const decodeArchive = (bytes: Uint8Array): Archive => Archive.of(bytes);
 
-const decodeWorkdirSession = (
-	workdir: Workdir,
-): Effect.Effect<Session, WorkdirFailed> =>
-	workdirCodec.encode(workdir).pipe(
-		Effect.map(
-			(baseDir: string): Session =>
-				Session.in(createdDirCodec.decode(join(baseDir, randomUUID()))),
-		),
-		Effect.mapError(workdirFailed),
-	);
-
-const encodeCheckoutOptions = (
-	session: Session,
-): Effect.Effect<Partial<SimpleGitOptions>, WorkdirFailed> =>
-	createdDirCodec.encode(Session.directoryOf(session)).pipe(
-		Effect.map(
-			(directory: string): Partial<SimpleGitOptions> => ({
-				baseDir: join(directory, "repo"),
-			}),
-		),
-		Effect.mapError(workdirFailed),
-	);
-
-const decodePage = (raw: string): Effect.Effect<Page, NotValid> => {
-	if (raw.length === 0) {
-		return Effect.fail(NotValid.create());
-	}
-
-	return Effect.succeed(pageCodec.decode(raw));
-};
-
-const decodeChange = (
-	url: TargetUrl,
-	session: Session,
-	pages: readonly Page[],
-): Change => Change.of(url, session, pages);
-
-export {
-	decodeChange,
-	decodePage,
-	decodeWorkdirSession,
-	encodeCheckoutOptions,
-	encodeGitCloneArgs,
-	encodeGitDiffArgs,
-	encodeGitRemoteArgs,
-	hostError,
-	workdirFailed,
-};
+export { decodeArchive, encodeGitRefs, encodeGitRepoPath, hostError };

@@ -74,7 +74,7 @@ interface ValidatedRulebook {
 	readonly usage: readonly UsageLine[];
 }
 
-const ajv = new Ajv2020({ strict: false });
+const ajv = new Ajv2020();
 ajv.addSchema(rulesSchema, "rules.g.schema.json");
 ajv.addSchema(principlesSchema, "principles.g.schema.json");
 

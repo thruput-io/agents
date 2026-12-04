@@ -10,7 +10,7 @@ class WorkdirFailed extends SessionFailure {
 		return new WorkdirFailed();
 	}
 	override match<Result>(cases: SessionFailureCases<Result>): Result {
-		return cases.workdirFailed();
+		return cases.workdirFailed(this);
 	}
 }
 

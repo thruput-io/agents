@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { Acknowledgement } from "../domain/acknowledgement.ts";
+import { Back } from "../domain/back.ts";
 import { Change } from "../domain/change.ts";
 import { Forward } from "../domain/forward.ts";
 import { HostError } from "../domain/host-error.ts";
 import { NoReview } from "../domain/no-review.ts";
-import { pageCodec } from "../domain/page.ts";
 import type { PageView } from "../domain/page-view.ts";
 import { Posted } from "../domain/posted.ts";
 import type { Probe } from "../domain/probe.ts";
-import { ProbeProgress } from "../domain/probe-progress.ts";
 import type { Review } from "../domain/review.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Rules } from "../domain/rules.ts";
@@ -29,7 +29,7 @@ import {
 import { decodeLedgerEntry } from "./persistence/stored-ledger.ts";
 import {
 	decodeStoredReview,
-	encodeStoredProbe,
+	encodeStoredRecording,
 	encodeStoredStart,
 } from "./persistence/stored-review.ts";
 import { decodeTask } from "./sub/instructions-response.ts";
@@ -43,6 +43,7 @@ const probe: Probe = Effect.runSync(
 	),
 );
 const page = pageOf("a page");
+const secondPage = pageOf("a second page");
 const task = decodeTask({
 	probe,
 	workflow: ["a step"],
@@ -58,24 +59,24 @@ const rules: Rules = {
 };
 const started: Review = Change.of(urlAt("https://host.test/change"), workdir, [
 	page,
+	secondPage,
 ]).review(rules);
 const stored = {
 	start: Effect.runSync(encodeStoredStart(started)),
-	posting: "posted" as const,
-	probes: [
+	recordings: [
+		Effect.runSync(encodeStoredRecording(probe, Acknowledgement.create())),
+		Effect.runSync(encodeStoredRecording(probe, Forward.create())),
+		Effect.runSync(encodeStoredRecording(probe, Forward.create())),
+		Effect.runSync(encodeStoredRecording(probe, Back.create())),
 		Effect.runSync(
-			encodeStoredProbe(
+			encodeStoredRecording(
 				probe,
-				ProbeProgress.acknowledged(
-					[Forward.create()],
-					[
-						Effect.runSync(
-							decodeLedgerEntry({ rule: "Stated purpose", verdict: "clean" }),
-						),
-					],
+				Effect.runSync(
+					decodeLedgerEntry({ rule: "Stated purpose", verdict: "clean" }),
 				),
 			),
 		),
+		Effect.runSync(encodeStoredRecording(probe, Posted.create())),
 	],
 };
 
@@ -95,8 +96,10 @@ it("a review read back has the same rules left", () => {
 it("a review read back remembers that posting succeeded or failed", () => {
 	const failed = Effect.runSync(
 		decodeStoredReview({
-			...stored,
-			posting: "failed" as const,
+			start: stored.start,
+			recordings: [
+				Effect.runSync(encodeStoredRecording(probe, HostError.create())),
+			],
 		}),
 	).reviewOf(rules.probesIn(workdir));
 
@@ -107,7 +110,7 @@ it("a review read back remembers that posting succeeded or failed", () => {
 it("a review read back is on the same page", () => {
 	const foundPage = readBack()
 		.pageOf(probe)
-		.pipe(Effect.flatMap((found: PageView) => pageCodec.encode(found.page())));
+		.pipe(Effect.map((found: PageView) => found.page().text));
 
 	assert.equal(Effect.runSync(foundPage), "a page");
 });
@@ -117,8 +120,7 @@ it("text that does not hold what a review was started from is not read", () => {
 		Effect.flip(
 			decodeStoredReview({
 				start: { url: "", pages: [] },
-				posting: "pending",
-				probes: [],
+				recordings: [],
 			}),
 		),
 	);

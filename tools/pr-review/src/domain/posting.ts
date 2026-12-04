@@ -1,6 +1,3 @@
-import type { Effect } from "effect";
-import type { TargetUrl } from "../domain/target-url.ts";
-import type { HostError } from "./host-error.ts";
 import type { Verdict } from "./verdict.ts";
 
 class Outcome {
@@ -20,12 +17,4 @@ class Outcome {
 	}
 }
 
-interface Poster {
-	postReport: (
-		url: TargetUrl,
-		outcome: Outcome,
-	) => Effect.Effect<Outcome, HostError>;
-}
-
-export type { Poster };
 export { Outcome };

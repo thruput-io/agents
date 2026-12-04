@@ -1,29 +1,14 @@
-import { Effect } from "effect";
-import { NotValid } from "./not-valid.ts";
-
-const addresses = new WeakMap<TargetUrl, string>();
-
 class TargetUrl {
-	private constructor() {
+	readonly address: string;
+
+	private constructor(address: string) {
+		this.address = address;
 		Object.freeze(this);
 	}
 
-	static create(): TargetUrl {
-		return new TargetUrl();
+	static of(address: string): TargetUrl {
+		return new TargetUrl(address);
 	}
 }
 
-const targetUrlCodec = {
-	decode: (address: string): TargetUrl => {
-		const url = TargetUrl.create();
-		addresses.set(url, address);
-
-		return url;
-	},
-	encode: (url: TargetUrl): Effect.Effect<string, NotValid> =>
-		Effect.fromNullishOr(addresses.get(url)).pipe(
-			Effect.mapError((): NotValid => NotValid.create()),
-		),
-};
-
-export { TargetUrl, targetUrlCodec };
+export { TargetUrl };

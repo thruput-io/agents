@@ -2,35 +2,39 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import type { Acknowledgement } from "../domain/acknowledgement.ts";
+import type { Agent } from "../domain/agent.ts";
+import type { Assignment } from "../domain/assignment.ts";
+import type { Page } from "../domain/page.ts";
 import type { Probe } from "../domain/probe.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
-import type { Agent } from "./agent.ts";
-import type { Assignment } from "./assignment.ts";
+import type { Probes } from "../domain/task.ts";
 import { History } from "./history.ts";
 import { HostError } from "./host-error.ts";
 import { NoReview } from "./no-review.ts";
+import { NotDue } from "./not-due.ts";
 import { NotStarted } from "./not-started.ts";
 import { Posted } from "./posted.ts";
-import { Outcome, type Poster } from "./posting.ts";
-import type { Recorded, Review } from "./review.ts";
+import { Outcome } from "./posting.ts";
+import { type Recorded, Review } from "./review.ts";
 import {
 	acknowledgementSample,
+	pageSample,
 	probeSample,
 	ruleSample,
 	taskSample,
 	urlSample,
 	verdictSample,
 } from "./sample.test-support.ts";
-import type { Probes } from "./task.ts";
 
 const url: TargetUrl = urlSample();
+const pages: readonly Page[] = [pageSample()];
 const one: Probe = probeSample("probe-1");
 const two: Probe = probeSample("probe-2");
 const purpose: Rule = ruleSample("Stated purpose");
 const unused: Rule = ruleSample("Delete unused");
-const sent: Acknowledgement = acknowledgementSample();
 const probes: Probes = [taskSample(one, [purpose]), taskSample(two, [unused])];
+const sent: Acknowledgement = acknowledgementSample();
 
 type Step = readonly [Probe, Recorded];
 
@@ -39,11 +43,11 @@ const reviewWith = (steps: readonly Step[]): Review =>
 		.reduce(
 			(history: History, [probe, recorded]: Step): History =>
 				history.after(probe, recorded),
-			History.of(url, [], []),
+			History.of(url, pages, []),
 		)
 		.reviewOf(probes);
 
-const started: Review = reviewWith([]);
+const started: Review = Review.of(url, pages, probes);
 const judgedByOne: Review = reviewWith([
 	[one, sent],
 	[one, verdictSample(purpose)],
@@ -55,10 +59,6 @@ const completeEntries: readonly Step[] = [
 	[two, verdictSample(unused)],
 ];
 const complete: Review = reviewWith(completeEntries);
-
-const accepting: Poster = {
-	postReport: (_to: TargetUrl, outcome: Outcome) => Effect.succeed(outcome),
-};
 
 it("a probe of the review has an assignment", () => {
 	const rules = started
@@ -89,53 +89,28 @@ it("what one probe records changes only that probe", () => {
 	assert.deepEqual(judgedByOne.status().remaining(), [unused]);
 });
 
-it("a review with rules still to judge posts nothing", () => {
-	assert.deepEqual(Effect.runSync(judgedByOne.posting(accepting)), []);
+it("a review with rules still to judge is not due to post", () => {
+	const refused = Effect.runSync(Effect.flip(judgedByOne.readyToPost()));
+
+	assert.equal(refused instanceof NotDue, true);
 });
 
-it("a complete review posts every verdict to its target URL", () => {
-	const received: [TargetUrl, Outcome][] = [];
-	const recording: Poster = {
-		postReport: (
-			to: TargetUrl,
-			outcome: Outcome,
-		): Effect.Effect<Outcome, HostError> =>
-			Effect.sync((): Outcome => {
-				received.push([to, outcome]);
-
-				return outcome;
-			}),
-	};
-
-	Effect.runSync(complete.posting(recording));
-
-	assert.deepEqual(received, [
-		[url, Outcome.of([verdictSample(purpose), verdictSample(unused)])],
+it("a complete review yields its target URL and every verdict to post", () => {
+	assert.deepEqual(Effect.runSync(complete.readyToPost()), [
+		url,
+		Outcome.of([verdictSample(purpose), verdictSample(unused)]),
+		Posted.create(),
 	]);
 });
 
-it("a complete review that was posted is posted", () => {
-	const posts = Effect.runSync(complete.posting(accepting));
-
-	assert.deepEqual(posts, [Posted.create()]);
-});
-
-it("a review that is already posted posts nothing more", () => {
+it("a review that is already posted is not due to post again", () => {
 	const posted: Review = reviewWith([
 		...completeEntries,
 		[one, Posted.create()],
 	]);
+	const refused = Effect.runSync(Effect.flip(posted.readyToPost()));
 
-	assert.deepEqual(Effect.runSync(posted.posting(accepting)), []);
-});
-
-it("a failed post is answered as the error of the host", () => {
-	const hostError: HostError = HostError.create();
-	const refusing: Poster = {
-		postReport: (): Effect.Effect<Outcome, HostError> => Effect.fail(hostError),
-	};
-
-	assert.deepEqual(Effect.runSync(complete.posting(refusing)), [hostError]);
+	assert.equal(refused instanceof NotDue, true);
 });
 
 it("a recorded post shows in the status", () => {

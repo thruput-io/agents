@@ -10,7 +10,7 @@ class AlreadyReviewed extends HostFailure {
 		return new AlreadyReviewed();
 	}
 	override match<Result>(cases: HostFailureCases<Result>): Result {
-		return cases.alreadyReviewed();
+		return cases.alreadyReviewed(this);
 	}
 }
 

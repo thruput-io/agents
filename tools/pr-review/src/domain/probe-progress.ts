@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { Cursor } from "./cursor.ts";
-import type { Forward } from "./forward.ts";
 import type { NoPage } from "./no-page.ts";
 import { NotAcknowledged } from "./not-acknowledged.ts";
 import type { Page } from "./page.ts";
@@ -25,13 +24,6 @@ class ProbeProgress {
 
 	static unacknowledged(): ProbeProgress {
 		return new ProbeProgress(undefined, []);
-	}
-
-	static acknowledged(
-		steps: readonly Forward[],
-		verdicts: readonly Verdict[],
-	): ProbeProgress {
-		return new ProbeProgress(Cursor.at(steps), verdicts);
 	}
 
 	requireAcknowledged<Value>(
@@ -91,20 +83,6 @@ class ProbeProgress {
 		}
 
 		return new ProbeProgress(this.heldCursor.back(), this.heldVerdicts);
-	}
-
-	fold<Result>(
-		onUnacknowledged: () => Result,
-		onAcknowledged: (
-			steps: readonly Forward[],
-			verdicts: readonly Verdict[],
-		) => Result,
-	): Result {
-		if (this.heldCursor === undefined) {
-			return onUnacknowledged();
-		}
-
-		return onAcknowledged(this.heldCursor.steps(), this.heldVerdicts);
 	}
 }
 

@@ -6,11 +6,11 @@ import probesFileSchema from "../../../schemas/probes-file.schema.json" with {
 };
 import { Acknowledgement } from "../../domain/acknowledgement.ts";
 import { NotValid } from "../../domain/not-valid.ts";
-import { type Probe, probeCodec } from "../../domain/probe.ts";
+import { Probe } from "../../domain/probe.ts";
 import type { AcknowledgementSentence } from "../../generated/client/probes-file.g.ts";
 import { AckBody } from "../../generated/client/review-tool-probe.g.ts";
 
-const ajv = new Ajv2020({ strict: false });
+const ajv = new Ajv2020();
 const checkSentence = ajv.compile<AcknowledgementSentence>(
 	probesFileSchema.$defs.AcknowledgementSentence,
 );
@@ -37,7 +37,7 @@ const decodeAckRequest = (
 	const { probe, acknowledgement } = AckBody.decode(raw);
 
 	return Effect.succeed({
-		probe: probeCodec.decode(probe),
+		probe: Probe.of(probe),
 		sent: sentenceOf(acknowledgement),
 	});
 };

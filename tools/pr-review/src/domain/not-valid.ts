@@ -13,7 +13,7 @@ class NotValid extends SessionFailure {
 		return value instanceof NotValid;
 	}
 	override match<Result>(cases: SessionFailureCases<Result>): Result {
-		return cases.notValid();
+		return cases.notValid(this);
 	}
 }
 

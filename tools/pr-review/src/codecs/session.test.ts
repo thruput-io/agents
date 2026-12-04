@@ -4,15 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { createdDirCodec } from "../domain/created-dir.ts";
 import { NotValid } from "../domain/not-valid.ts";
 import { sessionAt } from "../domain/sample.test-support.ts";
 import { Session } from "../domain/session.ts";
-import { decodeWorkdirSession } from "./adapters/git-address.ts";
 import { decodePrepareRequest } from "./main/prepare-request.ts";
 import { decodeStatusRequest } from "./main/status-request.ts";
 import {
 	decodePlaceSession,
+	decodeWorkdirSession,
 	encodePlaceSession,
 } from "./persistence/session-place.ts";
 
@@ -33,9 +32,7 @@ it("a review gets a directory of its own inside the workdir the agent chose", ()
 
 it("what status is asked with leads back to the same session", () => {
 	const asked = {
-		session: Effect.runSync(
-			createdDirCodec.encode(Session.directoryOf(sessionAt("/work/review"))),
-		),
+		session: Session.directoryOf(sessionAt("/work/review")).path,
 	};
 
 	assert.equal(

@@ -1,29 +1,14 @@
-import { Effect } from "effect";
-import { NotValid } from "./not-valid.ts";
-
-const texts = new WeakMap<Description, string>();
-
 class Description {
-	private constructor() {
+	readonly text: string;
+
+	private constructor(text: string) {
+		this.text = text;
 		Object.freeze(this);
 	}
 
-	static create(): Description {
-		return new Description();
+	static of(text: string): Description {
+		return new Description(text);
 	}
 }
 
-const descriptionCodec = {
-	decode: (text: string): Description => {
-		const description = Description.create();
-		texts.set(description, text);
-
-		return description;
-	},
-	encode: (description: Description): Effect.Effect<string, NotValid> =>
-		Effect.fromNullishOr(texts.get(description)).pipe(
-			Effect.mapError((): NotValid => NotValid.create()),
-		),
-};
-
-export { Description, descriptionCodec };
+export { Description };

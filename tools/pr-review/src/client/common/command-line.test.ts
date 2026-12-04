@@ -6,9 +6,7 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { decodeTermSlug } from "../../codecs/sub/define-request.ts";
 import { Acknowledgement } from "../../domain/acknowledgement.ts";
-import { createdDirCodec } from "../../domain/created-dir.ts";
 import { NotValid } from "../../domain/not-valid.ts";
-import { probeCodec } from "../../domain/probe.ts";
 import {
 	cleanOf,
 	notApplicableOf,
@@ -16,8 +14,6 @@ import {
 	violationOf,
 } from "../../domain/sample.test-support.ts";
 import { Session } from "../../domain/session.ts";
-import { targetUrlCodec } from "../../domain/target-url.ts";
-import { workdirCodec } from "../../domain/workdir.ts";
 import { WorkdirFailed } from "../../domain/workdir-failed.ts";
 import {
 	ackCommandOf,
@@ -52,10 +48,7 @@ it("the arguments of prepare give the target URL and the workdir", () => {
 	);
 
 	assert.deepEqual(
-		[
-			Effect.runSync(targetUrlCodec.encode(command.url)),
-			Effect.runSync(workdirCodec.encode(command.workdir)),
-		],
+		[command.url.address, command.workdir.path],
 		["https://host.test/change", chosen],
 	);
 });
@@ -83,15 +76,10 @@ it("an empty target URL is not valid", () => {
 });
 
 it("the session given to status leads to where its review is kept", () => {
-	const token = Effect.runSync(
-		createdDirCodec.encode(Session.directoryOf(sessionAt("/work"))),
-	);
+	const token = Session.directoryOf(sessionAt("/work")).path;
 	const workdir = Effect.runSync(statusCommandOf([token]));
 
-	assert.equal(
-		Effect.runSync(createdDirCodec.encode(Session.directoryOf(workdir))),
-		"/work",
-	);
+	assert.equal(Session.directoryOf(workdir).path, "/work");
 });
 
 it("a session that cannot be read is not valid", () => {
@@ -103,7 +91,7 @@ it("a session that cannot be read is not valid", () => {
 it("the argument of a probe command gives the probe", () => {
 	const probe = Effect.runSync(rulesCommandOf(["probe-1"]));
 
-	assert.equal(Effect.runSync(probeCodec.encode(probe)), "probe-1");
+	assert.equal(probe.handle, "probe-1");
 });
 
 it("a probe command without its probe is not valid", () => {
@@ -116,7 +104,7 @@ it("the arguments of define give the probe and the term", () => {
 	const command = Effect.runSync(defineCommandOf(["probe-1", "[[Ledger]]"]));
 
 	assert.deepEqual(
-		[Effect.runSync(probeCodec.encode(command.probe)), command.term],
+		[command.probe.handle, command.term],
 		["probe-1", Effect.runSync(decodeTermSlug("ledger"))],
 	);
 });
@@ -141,7 +129,7 @@ it("report decodes violation CommandReport JSON into Probe and Verdict", () => {
 	const command = Effect.runSync(reportCommandOf([payload]));
 
 	assert.deepEqual(
-		[Effect.runSync(probeCodec.encode(command.probe)), command.verdict],
+		[command.probe.handle, command.verdict],
 		["probe-1", violationOf("Stated purpose", "a.ts:1", "Missing purpose")],
 	);
 });

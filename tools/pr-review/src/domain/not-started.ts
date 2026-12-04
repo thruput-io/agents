@@ -10,7 +10,7 @@ class NotStarted extends SessionFailure {
 		return new NotStarted();
 	}
 	override match<Result>(cases: SessionFailureCases<Result>): Result {
-		return cases.notStarted();
+		return cases.notStarted(this);
 	}
 }
 

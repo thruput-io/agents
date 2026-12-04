@@ -2,7 +2,7 @@ import slugify from "@sindresorhus/slugify";
 import { Effect } from "effect";
 import type { z } from "zod";
 import { NotValid } from "../../domain/not-valid.ts";
-import { type Probe, probeCodec } from "../../domain/probe.ts";
+import { Probe } from "../../domain/probe.ts";
 import { Term } from "../../domain/term.ts";
 import { DefineBody } from "../../generated/client/review-tool-probe.g.ts";
 
@@ -23,7 +23,7 @@ const decodeDefineRequest = (
 
 	return decodeTermSlug(term).pipe(
 		Effect.map((decoded: Term) => ({
-			probe: probeCodec.decode(probe),
+			probe: Probe.of(probe),
 			term: decoded,
 		})),
 	);

@@ -20,7 +20,7 @@ const TEST = /\.(?:test|test-support|narrow-test)\.ts$/u;
 const NON_INDEX_DOMAIN_IMPORT = /from\s+["'](?:\.\.\/)+domain\/(?!index\.ts)/u;
 const DOMAIN_VALUE_IMPORT =
 	/import\s+(?!type\b)[^;]*?from\s+["'](?:\.\.\/)+domain\//u;
-const DOMAIN_CODEC_IMPORT = /Codec\b/u;
+const CODEC_IDENTIFIER = /\b[a-zA-Z0-9_]+Codec\b/u;
 const ZOD_PARSE_CALL = /(?<!JSON)\.(?:parse|safeParse)\(/gu;
 const EXEMPT_FROM_OPAQUE = /\.(?:test|test-support|narrow-test)\.ts$/u;
 const EXEMPT_FROM_NO_PARSE =
@@ -61,22 +61,24 @@ it("outside domain and codecs, production code imports domain interfaces only fr
 	assert.deepEqual(violations, []);
 });
 
-const importsDomainCodec = (content: string): boolean =>
-	content
-		.split("\n")
-		.some(
-			(line: string) =>
-				line.startsWith("import") && DOMAIN_CODEC_IMPORT.test(line),
-		);
+const definesCodec = (content: string): boolean =>
+	CODEC_IDENTIFIER.test(content);
 
-it("domain implementations never import another domain object's codec bridge", async () => {
+it("no file outside src/codecs defines a codec", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath(LAYERS.domain.source, { except: { inPath: EXEMPT_FROM_OPAQUE } })
+		.inPath("src/**", {
+			except: {
+				inPath: globOf(
+					LAYERS.codecs.all,
+					"src/architecture-separation.test.ts",
+				),
+			},
+		})
 		.should()
 		.adhereTo(
 			(file: { readonly content: string }): boolean =>
-				!importsDomainCodec(file.content),
-			"Only codecs may import *Codec bridges from domain modules",
+				!definesCodec(file.content),
+			"Codecs belong only in src/codecs/**",
 		)
 		.check({ allowEmptyTests: true });
 

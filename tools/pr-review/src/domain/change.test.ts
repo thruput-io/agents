@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { Archive } from "./archive.ts";
 import { Change } from "./change.ts";
 import type { PackagedChange } from "./packaged-change.ts";
 import type { Rule } from "./rule.ts";
@@ -12,7 +13,6 @@ import {
 	sessionSample,
 	taskSample,
 	urlSample,
-	workdirSample,
 } from "./sample.test-support.ts";
 import type { Session } from "./session.ts";
 import type { Probes } from "./task.ts";
@@ -21,29 +21,31 @@ const session: Session = sessionSample();
 const purpose: Rule = ruleSample("Stated purpose");
 const probes: Probes = [taskSample(probeSample("probe-1"), [purpose])];
 
-it("a packaged change unpacks to a change holding its session", () => {
+const encoder = new TextEncoder();
+
+it("a packaged change carries its target URL and base/head zip archives", () => {
+	const baseBytes = encoder.encode("base");
+	const headBytes = encoder.encode("head");
+	const base = Archive.of(baseBytes);
+	const head = Archive.of(headBytes);
+	const url = urlSample();
 	const packaged: PackagedChange = {
-		unpackTo: (): Effect.Effect<Change> =>
-			Effect.succeed(Change.of(urlSample(), session, [])),
+		readArchives: (): Effect.Effect<readonly [typeof url, Archive, Archive]> =>
+			Effect.succeed([url, base, head]),
 	};
-	const unpacked = Effect.runSync(packaged.unpackTo(workdirSample()));
+	const [readUrl, readBase, readHead] = Effect.runSync(packaged.readArchives());
 
 	assert.deepEqual(
-		unpacked.started((target, inSession, pages) => ({
-			url: target,
-			session: inSession,
-			pages,
-		})),
-		{
-			url: urlSample(),
-			session,
-			pages: [],
-		},
+		[
+			readUrl,
+			readBase.readBytes((bytes) => [...bytes]),
+			readHead.readBytes((bytes) => [...bytes]),
+		],
+		[url, [...baseBytes], [...headBytes]],
 	);
-	assert.equal(unpacked.inSession(), session);
 });
 
-it("a change starts a review with the probes of the session it holds", () => {
+it("a change holds its session and starts a review with the probes of that session", () => {
 	const asked: Session[] = [];
 	const rules: Rules = {
 		probesIn: (inSession: Session): Probes => {
@@ -54,10 +56,11 @@ it("a change starts a review with the probes of the session it holds", () => {
 		probesBeside: (): Probes => [],
 		glossary: glossarySample,
 	};
-	const review = Change.of(urlSample(), session, []).review(rules);
+	const change = Change.of(urlSample(), session, []);
+	const review = change.review(rules);
 
 	assert.deepEqual(
-		[asked, review.status().remaining()],
-		[[session], [purpose]],
+		[change.inSession(), asked, review.status().remaining()],
+		[session, [session], [purpose]],
 	);
 });

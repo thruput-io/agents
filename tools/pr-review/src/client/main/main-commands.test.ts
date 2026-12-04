@@ -9,9 +9,10 @@ import {
 	emptyStore,
 } from "../../controller/common/stand-in.test-support.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
+import { Archive } from "../../domain/archive.ts";
 import { Change } from "../../domain/change.ts";
-import { createdDirCodec } from "../../domain/created-dir.ts";
-import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
+import type { ChangeUnpacker } from "../../domain/change-unpacker.ts";
+import type { Host, NotReviewable } from "../../domain/host.ts";
 import type { HostError } from "../../domain/host-error.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { Outcome } from "../../domain/posting.ts";
@@ -30,13 +31,13 @@ const change: Change = Change.of(
 	[pageOf("a page")],
 );
 
+const emptyZip = Archive.of(new Uint8Array());
+
 const host: Host = {
-	canHandle: (): Effect.Effect<HandledUrl> =>
+	canHandle: (to: TargetUrl): Effect.Effect<TargetUrl> => Effect.succeed(to),
+	getChange: (to: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> =>
 		Effect.succeed({
-			getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
-				Effect.succeed({
-					unpackTo: (): Effect.Effect<Change> => Effect.succeed(change),
-				}),
+			readArchives: () => Effect.succeed([to, emptyZip, emptyZip]),
 		}),
 	postReport: (
 		_to: TargetUrl,
@@ -44,17 +45,19 @@ const host: Host = {
 	): Effect.Effect<Outcome, HostError> => Effect.succeed(outcome),
 };
 
+const unpacker: ChangeUnpacker = {
+	unpack: (): Effect.Effect<Change> => Effect.succeed(change),
+};
+
 const tool = (): Commands =>
 	mainTool(
-		MainController.over(host, emptyStore(), agent),
+		MainController.over({ host, unpacker, store: emptyStore(), agent }),
 		rulesOver(rulebookSample),
 	);
 
 const emptyWorkdir = (): string => mkdtempSync(join(tmpdir(), "main-cmd-"));
 
-const session = Effect.runSync(
-	createdDirCodec.encode(Session.directoryOf(savedSession)),
-);
+const session: string = Session.directoryOf(savedSession).path;
 
 const standingIn = ({
 	line,
@@ -87,12 +90,7 @@ it("prepare without a workdir is answered as not valid", () => {
 it("status of a session without a review is answered as no review", () => {
 	assert.deepEqual(
 		Effect.runSync(
-			run(tool(), [
-				"status",
-				Effect.runSync(
-					createdDirCodec.encode(Session.directoryOf(sessionAt("/work"))),
-				),
-			]),
+			run(tool(), ["status", Session.directoryOf(sessionAt("/work")).path]),
 		),
 		{
 			line: '{"failure":"noReview"}\n',

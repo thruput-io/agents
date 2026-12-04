@@ -1,9 +1,8 @@
-import { Effect, Match } from "effect";
+import { Match } from "effect";
 import { Acknowledgement } from "./acknowledgement.ts";
 import { Back } from "./back.ts";
 import { Forward } from "./forward.ts";
 import { HostError } from "./host-error.ts";
-import { NoReview } from "./no-review.ts";
 import type { Page } from "./page.ts";
 import type { Post } from "./post.ts";
 import { Posted } from "./posted.ts";
@@ -85,10 +84,6 @@ class History {
 		return new History([url, pages, posts, []]);
 	}
 
-	withProbes(probes: readonly ProbeSnapshot[]): History {
-		return new History([this.url, this.pages, this.heldPosts, probes]);
-	}
-
 	after(probe: Probe, recorded: Recorded): History {
 		if (isPost(recorded)) {
 			return new History([
@@ -122,16 +117,6 @@ class History {
 			this.heldPosts,
 			this.probes,
 		]);
-	}
-
-	posts(): readonly Post[] {
-		return this.heldPosts;
-	}
-
-	progressOf(probe: Probe): Effect.Effect<ProbeProgress, NoReview> {
-		return Effect.fromNullishOr(probe.selectFrom(this.probes)[0]).pipe(
-			Effect.mapError((): NoReview => NoReview.create()),
-		);
 	}
 }
 

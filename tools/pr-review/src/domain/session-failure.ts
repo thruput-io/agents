@@ -1,8 +1,8 @@
 interface SessionFailureCases<Result> {
-	notValid(): Result;
-	noReview(): Result;
-	workdirFailed(): Result;
-	notStarted(): Result;
+	notValid: (failure: SessionFailure) => Result;
+	noReview: (failure: SessionFailure) => Result;
+	workdirFailed: (failure: SessionFailure) => Result;
+	notStarted: (failure: SessionFailure) => Result;
 }
 
 abstract class SessionFailure {

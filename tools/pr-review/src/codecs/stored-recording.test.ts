@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { Acknowledgement } from "../domain/acknowledgement.ts";
+import { Back } from "../domain/back.ts";
 import { Change } from "../domain/change.ts";
+import { Forward } from "../domain/forward.ts";
+import { HostError } from "../domain/host-error.ts";
 import { NoReview } from "../domain/no-review.ts";
-import { ProbeProgress } from "../domain/probe-progress.ts";
+import { Posted } from "../domain/posted.ts";
 import {
 	glossarySample,
 	probeSample,
@@ -11,10 +15,11 @@ import {
 	urlAt,
 } from "../domain/sample.test-support.ts";
 import type { Probes } from "../domain/task.ts";
+import type { Verdict } from "../domain/verdict.ts";
 import { decodeLedgerEntry } from "./persistence/stored-ledger.ts";
 import {
 	decodeStoredReview,
-	encodeStoredProbe,
+	encodeStoredRecording,
 	encodeStoredStart,
 } from "./persistence/stored-review.ts";
 
@@ -31,65 +36,66 @@ const start = Effect.runSync(
 	),
 );
 
-const sampleUnack = (): ProbeProgress => ProbeProgress.unacknowledged();
+const sampleVerdicts = (): readonly Verdict[] => [
+	Effect.runSync(
+		decodeLedgerEntry({
+			rule: "Stated purpose",
+			anchor: "a.ts:1",
+			description: "Missing purpose",
+		}),
+	),
+	Effect.runSync(
+		decodeLedgerEntry({ rule: "Delete unused", verdict: "clean" }),
+	),
+	Effect.runSync(decodeLedgerEntry({ rule: "Available", verdict: "N/A" })),
+];
 
-const sampleAck = (): ProbeProgress =>
-	sampleUnack()
-		.withAcknowledgement()
-		.withForward([])
-		.withVerdict(
-			Effect.runSync(
-				decodeLedgerEntry({
-					rule: "Stated purpose",
-					anchor: "a.ts:1",
-					description: "Missing purpose",
-				}),
-			),
-		)
-		.withVerdict(
-			Effect.runSync(
-				decodeLedgerEntry({ rule: "Delete unused", verdict: "clean" }),
-			),
-		)
-		.withVerdict(
-			Effect.runSync(decodeLedgerEntry({ rule: "Available", verdict: "N/A" })),
-		);
+it("every recorded event is encoded as an append-only recording with full verdicts", () => {
+	const events = [
+		Acknowledgement.create(),
+		Forward.create(),
+		Back.create(),
+		...sampleVerdicts(),
+		Posted.create(),
+		HostError.create(),
+	];
 
-it("probe progress is written out as unacknowledged or acknowledged with page index and ledger", () => {
 	assert.deepEqual(
+		events.map((event) => Effect.runSync(encodeStoredRecording(probe, event))),
 		[
-			Effect.runSync(encodeStoredProbe(probe, sampleUnack())),
-			Effect.runSync(encodeStoredProbe(probe, sampleAck())),
-		],
-		[
-			{ probe: "probe-1", progress: { acknowledged: false } },
+			{ probe: "probe-1", recorded: { acknowledged: true } },
+			{ probe: "probe-1", recorded: "forward" },
+			{ probe: "probe-1", recorded: "back" },
 			{
 				probe: "probe-1",
-				progress: {
-					acknowledged: true,
-					pageIndex: 1,
-					ledger: [
-						{
-							rule: "Stated purpose",
-							anchor: "a.ts:1",
-							description: "Missing purpose",
-						},
-						{ rule: "Delete unused", verdict: "clean" },
-						{ rule: "Available", verdict: "N/A" },
-					],
+				recorded: {
+					verdict: {
+						rule: "Stated purpose",
+						anchor: "a.ts:1",
+						description: "Missing purpose",
+					},
 				},
 			},
+			{
+				probe: "probe-1",
+				recorded: { verdict: { rule: "Delete unused", verdict: "clean" } },
+			},
+			{
+				probe: "probe-1",
+				recorded: { verdict: { rule: "Available", verdict: "N/A" } },
+			},
+			{ probe: "probe-1", recorded: "posted" },
+			{ probe: "probe-1", recorded: "host-error" },
 		],
 	);
 });
 
-it("a probe entry with an empty probe is not read", () => {
+it("a recording with an empty probe is not read", () => {
 	const failed = Effect.runSync(
 		Effect.flip(
 			decodeStoredReview({
 				start,
-				posting: "pending",
-				probes: [{ probe: "", progress: { acknowledged: false } }],
+				recordings: [{ probe: "", recorded: { acknowledged: true } }],
 			}),
 		),
 	);
