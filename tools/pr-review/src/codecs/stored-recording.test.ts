@@ -1,65 +1,98 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
-import { Back } from "../domain/back.ts";
+import { Effect } from "effect";
 import { Change } from "../domain/change.ts";
-import { Forward } from "../domain/forward.ts";
-import { HostError } from "../domain/host-error.ts";
-import { Posted } from "../domain/posted.ts";
-import type { Recorded } from "../domain/review.ts";
+import { NoReview } from "../domain/no-review.ts";
+import { ProbeProgress } from "../domain/probe-progress.ts";
 import {
+	glossarySample,
 	probeSample,
-	ruleSample,
-	sessionSample,
-	urlSample,
+	sessionAt,
+	urlAt,
 } from "../domain/sample.test-support.ts";
 import type { Probes } from "../domain/task.ts";
-import { Verdict } from "../domain/verdict.ts";
-import { decodeAcknowledgement } from "./domain-codecs.ts";
+import { decodeLedgerEntry } from "./persistence/stored-ledger.ts";
 import {
 	decodeStoredReview,
-	encodeStoredRecording,
+	encodeStoredProbe,
 	encodeStoredStart,
-} from "./stored-review.ts";
+} from "./persistence/stored-review.ts";
 
 const probe = probeSample("probe-1");
-const sentence =
-	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
-const start = encodeStoredStart(
-	Change.of(urlSample(), sessionSample(), []).review({
-		probesIn: (): Probes => [],
-		probesBeside: (): Probes => [],
-	}),
+const start = Effect.runSync(
+	encodeStoredStart(
+		Change.of(urlAt("https://host.test/change"), sessionAt("/work"), []).review(
+			{
+				probesIn: (): Probes => [],
+				probesBeside: (): Probes => [],
+				glossary: glossarySample,
+			},
+		),
+	),
 );
 
-const recordings: readonly Recorded[] = [
-	decodeAcknowledgement(sentence),
-	Verdict.on(ruleSample("Stated purpose")),
-	Forward.create(),
-	Back.create(),
-	Posted.create(),
-	HostError.create(),
-];
+const sampleUnack = (): ProbeProgress => ProbeProgress.unacknowledged();
 
-it("each thing recorded is written out in a form of its own", () => {
-	const written = recordings.map((recorded: Recorded) =>
-		encodeStoredRecording([probe, recorded]),
+const sampleAck = (): ProbeProgress =>
+	sampleUnack()
+		.withAcknowledgement()
+		.withForward([])
+		.withVerdict(
+			Effect.runSync(
+				decodeLedgerEntry({
+					rule: "Stated purpose",
+					anchor: "a.ts:1",
+					description: "Missing purpose",
+				}),
+			),
+		)
+		.withVerdict(
+			Effect.runSync(
+				decodeLedgerEntry({ rule: "Delete unused", verdict: "clean" }),
+			),
+		)
+		.withVerdict(
+			Effect.runSync(decodeLedgerEntry({ rule: "Available", verdict: "N/A" })),
+		);
+
+it("probe progress is written out as unacknowledged or acknowledged with page index and ledger", () => {
+	assert.deepEqual(
+		[
+			Effect.runSync(encodeStoredProbe(probe, sampleUnack())),
+			Effect.runSync(encodeStoredProbe(probe, sampleAck())),
+		],
+		[
+			{ probe: "probe-1", progress: { acknowledged: false } },
+			{
+				probe: "probe-1",
+				progress: {
+					acknowledged: true,
+					pageIndex: 1,
+					ledger: [
+						{
+							rule: "Stated purpose",
+							anchor: "a.ts:1",
+							description: "Missing purpose",
+						},
+						{ rule: "Delete unused", verdict: "clean" },
+						{ rule: "Available", verdict: "N/A" },
+					],
+				},
+			},
+		],
 	);
-
-	assert.deepEqual(written, [
-		{ probe: "probe-1", recorded: { acknowledgement: sentence } },
-		{ probe: "probe-1", recorded: { verdict: { rule: "Stated purpose" } } },
-		{ probe: "probe-1", recorded: "forward" },
-		{ probe: "probe-1", recorded: "back" },
-		{ probe: "probe-1", recorded: "posted" },
-		{ probe: "probe-1", recorded: "host-error" },
-	]);
 });
 
-it("a recording with an empty probe is not read", () => {
-	assert.throws(() =>
-		decodeStoredReview({
-			start,
-			recordings: [{ probe: "", recorded: "forward" }],
-		}),
+it("a probe entry with an empty probe is not read", () => {
+	const failed = Effect.runSync(
+		Effect.flip(
+			decodeStoredReview({
+				start,
+				posting: "pending",
+				probes: [{ probe: "", progress: { acknowledged: false } }],
+			}),
+		),
 	);
+
+	assert.equal(failed instanceof NoReview, true);
 });

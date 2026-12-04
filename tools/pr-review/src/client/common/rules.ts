@@ -1,27 +1,101 @@
-import { readFile } from "node:fs/promises";
-import document from "../../../schemas/review-tool-probe.openapi.json" with {
-	type: "json",
+import { Effect } from "effect";
+import {
+	decodeGlossary,
+	decodeProbeInSession,
+	decodeSessionFromProbe,
+	decodeTask,
+} from "../../codecs/sub/instructions-response.ts";
+import type {
+	Glossary,
+	NotValid,
+	Probe,
+	Probes,
+	Rule,
+	Rules,
+	Session,
+	Task,
+} from "../../domain/index.ts";
+import type { ProbeEntry } from "../../generated/client/probes-file.g.ts";
+import {
+	contextFor,
+	glossaryOf,
+	usageFor,
+	type ValidatedRulebook,
+} from "./rule-files.ts";
+
+const rulesInGroup = (
+	loaded: ValidatedRulebook,
+	group: ProbeEntry["group"],
+): readonly Rule[] => loaded.rules.filter((rule: Rule) => rule.group === group);
+
+const taskFor = (
+	loaded: ValidatedRulebook,
+	session: Session,
+	entry: ProbeEntry,
+): Effect.Effect<Task, NotValid> =>
+	Effect.all({
+		created: decodeProbeInSession(entry.name, session),
+		context: contextFor(entry, session),
+	}).pipe(
+		Effect.map(
+			({ created, context }): Task =>
+				decodeTask({
+					probe: created.probe,
+					workflow: [...loaded.assigned.workflow, ...entry.workflow],
+					context,
+					usage: usageFor(loaded.usage, created.handle),
+					request: loaded.assigned.acknowledgementRequest,
+					rules: rulesInGroup(loaded, entry.group),
+				}),
+		),
+	);
+
+const probesFor = (
+	loaded: ValidatedRulebook,
+	session: Session,
+): Effect.Effect<Probes, NotValid> =>
+	Effect.all(
+		loaded.assigned.probes.map((entry: ProbeEntry) =>
+			taskFor(loaded, session, entry),
+		),
+	);
+
+const builtGlossary = (loaded: ValidatedRulebook): Glossary =>
+	Effect.runSync(
+		glossaryOf(loaded).pipe(
+			Effect.match({
+				onSuccess: decodeGlossary,
+				onFailure: (): Glossary => decodeGlossary([]),
+			}),
+		),
+	);
+
+const rulesOver = (loaded: ValidatedRulebook): Rules => {
+	const sharedGlossary: Glossary = builtGlossary(loaded);
+	const probesIn = (session: Session): Probes =>
+		Effect.runSync(
+			probesFor(loaded, session).pipe(
+				Effect.match({
+					onSuccess: (probes: Probes): Probes => probes,
+					onFailure: (): Probes => [],
+				}),
+			),
+		);
+
+	return {
+		probesIn,
+		probesBeside: (probe: Probe): Probes =>
+			Effect.runSync(
+				decodeSessionFromProbe(probe).pipe(
+					Effect.flatMap((session: Session) => probesFor(loaded, session)),
+					Effect.match({
+						onSuccess: (probes: Probes): Probes => probes,
+						onFailure: (): Probes => [],
+					}),
+				),
+			),
+		glossary: (): Glossary => sharedGlossary,
+	};
 };
-import { decodeRulebook } from "../../codecs/rulebook.ts";
-import type { Rules } from "../../domain/rules.ts";
-import type { YamlText } from "../../generated/client/yaml-text.g.ts";
-import type { WorkdirPath } from "../../generated/domain/workdir-path.g.ts";
-import { usageIn } from "./answer.ts";
-import { rulebookOf } from "./rule-files.ts";
 
-const textOf = (file: WorkdirPath): Promise<YamlText> =>
-	readFile(new URL(`../../${file}`, import.meta.url), "utf8");
-
-const rules: Rules = decodeRulebook(
-	rulebookOf(
-		{
-			rules: await textOf("rules/Rules.yaml"),
-			principles: await textOf("rules/Principles.yaml"),
-			definitions: await textOf("rules/Definitions.yaml"),
-			probes: await textOf("probes/probes.yaml"),
-		},
-		usageIn(document),
-	),
-);
-
-export { rules };
+export { rulesOver };

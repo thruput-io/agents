@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import type { Page } from "../tools/pr-review/src/domain/page.ts";
 import type { TargetUrl } from "../tools/pr-review/src/domain/target-url.ts";
 
@@ -17,6 +18,12 @@ const manualParse = (address: TargetUrl): void => {
 	const idx = String(coerced).indexOf("@");
 	// ruleid: no-primitive-leakage
 	String(idx).substring(0, 1);
+	// ruleid: no-primitive-leakage
+	const trimmed = String(idx).trim();
+	// ruleid: no-primitive-leakage
+	trimmed.replaceAll("a", "b");
+	// ruleid: no-primitive-leakage
+	Buffer.from(trimmed);
 };
 
 // ok: no-primitive-leakage

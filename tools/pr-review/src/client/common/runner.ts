@@ -1,7 +1,10 @@
 import { Effect } from "effect";
-import { notValid } from "../../codecs/failure-answer.ts";
-import type { PrintedLine } from "../../generated/client/printed-line.g.ts";
-import { type Answer, answerLine, failureAnswer } from "./answer.ts";
+import {
+	encodeStatusResponse,
+	notValid,
+} from "../../codecs/main/status-response.ts";
+import type { PrintedLine } from "../../generated/client/cli-io.g.ts";
+import { type Answer, answerLine } from "./answer.ts";
 import { type CommandLine, commandLineOf } from "./command-line.ts";
 import type { Arguments, CommandName } from "./parsing.ts";
 
@@ -21,25 +24,28 @@ const printed = (answer: Answer, exitCode: ExitCode): Printed => ({
 	exitCode,
 });
 
+const invalidAnswer = (): Effect.Effect<Answer, Answer> =>
+	encodeStatusResponse(Effect.fail(notValid()));
+
 const answered = (
 	commands: Commands,
 	{ name, commandArguments }: CommandLine,
 ): Effect.Effect<Answer, Answer> =>
 	Effect.fromNullishOr(commands[name]).pipe(
-		Effect.mapError((): Answer => failureAnswer(notValid())),
-		Effect.flatMap(
-			(command: Command): Effect.Effect<Answer, Answer> =>
+		Effect.matchEffect({
+			onSuccess: (command: Command): Effect.Effect<Answer, Answer> =>
 				command(commandArguments),
-		),
+			onFailure: invalidAnswer,
+		}),
 	);
 
 const run = (commands: Commands, given: Arguments): Effect.Effect<Printed> =>
 	commandLineOf(given).pipe(
-		Effect.mapError(failureAnswer),
-		Effect.flatMap(
-			(commandLine: CommandLine): Effect.Effect<Answer, Answer> =>
+		Effect.matchEffect({
+			onSuccess: (commandLine: CommandLine): Effect.Effect<Answer, Answer> =>
 				answered(commands, commandLine),
-		),
+			onFailure: invalidAnswer,
+		}),
 		Effect.match({
 			onSuccess: (answer: Answer): Printed => printed(answer, 0),
 			onFailure: (failure: Answer): Printed => printed(failure, 1),

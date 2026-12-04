@@ -1,20 +1,29 @@
-import type { Context as ContextShape } from "../generated/domain/context.g.ts";
+import { Effect } from "effect";
+import { NotValid } from "./not-valid.ts";
+
+const texts = new WeakMap<Context, string>();
 
 class Context {
-	private readonly task: ContextShape["task"];
-
-	private constructor(shape: ContextShape) {
-		this.task = shape.task;
+	private constructor() {
 		Object.freeze(this);
 	}
 
-	static of(shape: ContextShape): Context {
-		return new Context(shape);
-	}
-
-	static shapeOf(context: Context): ContextShape {
-		return { task: context.task };
+	static create(): Context {
+		return new Context();
 	}
 }
 
-export { Context };
+const contextCodec = {
+	decode: (text: string): Context => {
+		const context = Context.create();
+		texts.set(context, text);
+
+		return context;
+	},
+	encode: (context: Context): Effect.Effect<string, NotValid> =>
+		Effect.fromNullishOr(texts.get(context)).pipe(
+			Effect.mapError((): NotValid => NotValid.create()),
+		),
+};
+
+export { Context, contextCodec };

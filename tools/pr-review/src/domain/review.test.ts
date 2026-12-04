@@ -7,22 +7,22 @@ import type { Rule } from "../domain/rule.ts";
 import type { TargetUrl } from "../domain/target-url.ts";
 import type { Agent } from "./agent.ts";
 import type { Assignment } from "./assignment.ts";
-import type { Happened } from "./history.ts";
+import { History } from "./history.ts";
 import { HostError } from "./host-error.ts";
 import { NoReview } from "./no-review.ts";
 import { NotStarted } from "./not-started.ts";
 import { Posted } from "./posted.ts";
 import { Outcome, type Poster } from "./posting.ts";
-import { Review } from "./review.ts";
+import type { Recorded, Review } from "./review.ts";
 import {
 	acknowledgementSample,
 	probeSample,
 	ruleSample,
 	taskSample,
 	urlSample,
+	verdictSample,
 } from "./sample.test-support.ts";
 import type { Probes } from "./task.ts";
-import { Verdict } from "./verdict.ts";
 
 const url: TargetUrl = urlSample();
 const one: Probe = probeSample("probe-1");
@@ -32,27 +32,32 @@ const unused: Rule = ruleSample("Delete unused");
 const sent: Acknowledgement = acknowledgementSample();
 const probes: Probes = [taskSample(one, [purpose]), taskSample(two, [unused])];
 
-const reviewWith = (happened: readonly Happened[]): Review =>
-	Review.of(url, [], probes).after(happened);
+type Step = readonly [Probe, Recorded];
+
+const reviewWith = (steps: readonly Step[]): Review =>
+	steps
+		.reduce(
+			(history: History, [probe, recorded]: Step): History =>
+				history.after(probe, recorded),
+			History.of(url, [], []),
+		)
+		.reviewOf(probes);
 
 const started: Review = reviewWith([]);
 const judgedByOne: Review = reviewWith([
 	[one, sent],
-	[one, Verdict.on(purpose)],
+	[one, verdictSample(purpose)],
 ]);
-const completeEntries: readonly Happened[] = [
+const completeEntries: readonly Step[] = [
 	[one, sent],
-	[one, Verdict.on(purpose)],
+	[one, verdictSample(purpose)],
 	[two, sent],
-	[two, Verdict.on(unused)],
+	[two, verdictSample(unused)],
 ];
 const complete: Review = reviewWith(completeEntries);
 
 const accepting: Poster = {
-	postReport: (
-		_to: TargetUrl,
-		outcome: Outcome,
-	): Effect.Effect<Outcome, HostError> => Effect.succeed(outcome),
+	postReport: (_to: TargetUrl, outcome: Outcome) => Effect.succeed(outcome),
 };
 
 it("a probe of the review has an assignment", () => {
@@ -105,7 +110,7 @@ it("a complete review posts every verdict to its target URL", () => {
 	Effect.runSync(complete.posting(recording));
 
 	assert.deepEqual(received, [
-		[url, Outcome.of([Verdict.on(purpose), Verdict.on(unused)])],
+		[url, Outcome.of([verdictSample(purpose), verdictSample(unused)])],
 	]);
 });
 

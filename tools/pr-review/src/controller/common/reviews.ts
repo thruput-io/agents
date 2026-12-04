@@ -1,13 +1,16 @@
 import { Effect } from "effect";
-import type { Assignment } from "../../domain/assignment.ts";
-import type { History } from "../../domain/history.ts";
-import type { HistoryStore } from "../../domain/history-store.ts";
-import type { NoReview } from "../../domain/no-review.ts";
-import type { Probe } from "../../domain/probe.ts";
-import type { Recorded, Review } from "../../domain/review.ts";
-import type { ReviewStore } from "../../domain/review-store.ts";
-import type { Rules } from "../../domain/rules.ts";
-import type { Session } from "../../domain/session.ts";
+import type {
+	Assignment,
+	History,
+	HistoryStore,
+	NoReview,
+	Probe,
+	Recorded,
+	Review,
+	ReviewStore,
+	Rules,
+	Session,
+} from "../../domain/index.ts";
 
 const besideProbe =
 	(rules: Rules, probe: Probe) =>

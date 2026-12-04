@@ -1,20 +1,29 @@
-import type { Page as PageShape } from "../generated/domain/page.g.ts";
+import { Effect } from "effect";
+import { NotValid } from "./not-valid.ts";
+
+const texts = new WeakMap<Page, string>();
 
 class Page {
-	private readonly text: PageShape["text"];
-
-	private constructor(shape: PageShape) {
-		this.text = shape.text;
+	private constructor() {
 		Object.freeze(this);
 	}
 
-	static of(shape: PageShape): Page {
-		return new Page(shape);
-	}
-
-	static shapeOf(page: Page): PageShape {
-		return { text: page.text };
+	static create(): Page {
+		return new Page();
 	}
 }
 
-export { Page };
+const pageCodec = {
+	decode: (text: string): Page => {
+		const page = Page.create();
+		texts.set(page, text);
+
+		return page;
+	},
+	encode: (page: Page): Effect.Effect<string, NotValid> =>
+		Effect.fromNullishOr(texts.get(page)).pipe(
+			Effect.mapError((): NotValid => NotValid.create()),
+		),
+};
+
+export { Page, pageCodec };

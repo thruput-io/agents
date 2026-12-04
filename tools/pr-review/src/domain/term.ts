@@ -1,25 +1,19 @@
-import type { Term as TermShape } from "../generated/domain/term.g.ts";
-
 class Term {
-	private readonly slug: TermShape["slug"];
+	private readonly key: symbol;
 
-	private constructor(shape: TermShape) {
-		this.slug = shape.slug;
+	private constructor(key: symbol) {
+		this.key = key;
 		Object.freeze(this);
 	}
 
-	static of(shape: TermShape): Term {
-		return new Term(shape);
+	static of(key: symbol): Term {
+		return new Term(key);
 	}
 
-	static shapeOf(term: Term): TermShape {
-		return { slug: term.slug };
-	}
-
-	selectFrom<Item>(pairs: readonly (readonly [Term, Item])[]): readonly Item[] {
-		return pairs
-			.filter(([defined]) => defined.slug === this.slug)
-			.map(([, item]) => item);
+	selectFrom<Held>(entries: readonly (readonly [Term, Held])[]): Held[] {
+		return entries
+			.filter(([term]: readonly [Term, Held]) => term.key === this.key)
+			.map(([, held]: readonly [Term, Held]): Held => held);
 	}
 }
 

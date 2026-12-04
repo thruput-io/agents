@@ -1,28 +1,38 @@
-import type { Probe as ProbeShape } from "../generated/domain/probe.g.ts";
+import { Effect } from "effect";
+import { NotValid } from "./not-valid.ts";
+
+const handles = new WeakMap<Probe, string>();
 
 class Probe {
-	private readonly token: ProbeShape["token"];
+	private readonly key: symbol;
 
-	private constructor(shape: ProbeShape) {
-		this.token = shape.token;
+	private constructor(key: symbol) {
+		this.key = key;
 		Object.freeze(this);
 	}
 
-	static of(shape: ProbeShape): Probe {
-		return new Probe(shape);
+	static of(key: symbol): Probe {
+		return new Probe(key);
 	}
 
-	static shapeOf(probe: Probe): ProbeShape {
-		return { token: probe.token };
-	}
-
-	selectFrom<Item>(
-		pairs: readonly (readonly [Probe, Item])[],
-	): readonly Item[] {
-		return pairs
-			.filter(([owner]) => owner.token === this.token)
-			.map(([, item]) => item);
+	selectFrom<Held>(entries: readonly (readonly [Probe, Held])[]): Held[] {
+		return entries
+			.filter(([probe]: readonly [Probe, Held]) => probe.key === this.key)
+			.map(([, held]: readonly [Probe, Held]): Held => held);
 	}
 }
 
-export { Probe };
+const probeCodec = {
+	decode: (handle: string): Probe => {
+		const probe = Probe.of(Symbol.for(handle));
+		handles.set(probe, handle);
+
+		return probe;
+	},
+	encode: (probe: Probe): Effect.Effect<string, NotValid> =>
+		Effect.fromNullishOr(handles.get(probe)).pipe(
+			Effect.mapError((): NotValid => NotValid.create()),
+		),
+};
+
+export { Probe, probeCodec };

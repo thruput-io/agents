@@ -1,47 +1,52 @@
-import { Match } from "effect";
+import { Effect, Match } from "effect";
 import parseDiff from "parse-diff";
-import { decodePage, type PageText } from "../../codecs/domain-codecs.ts";
-import type { Page } from "../../domain/page.ts";
+import { decodePage, hostError } from "../../codecs/adapters/git-address.ts";
+import type { HostError, Page } from "../../domain/index.ts";
 
 const lineOf =
-	(path: PageText) =>
-	(change: parseDiff.Change): readonly PageText[] =>
+	(path: parseDiff.File["to"]) =>
+	(change: parseDiff.Change): readonly parseDiff.Change["content"][] =>
 		Match.value(change).pipe(
-			Match.when(
-				{ type: "add" },
-				({ ln, content }: parseDiff.AddChange): readonly PageText[] => [
-					`${path}:${ln}\t${content.slice(1)}`,
-				],
-			),
-			Match.when(
-				{ type: "normal" },
-				({ content }: parseDiff.NormalChange): readonly PageText[] => [
-					`\t${content.slice(1)}`,
-				],
-			),
-			Match.when({ type: "del" }, (): readonly PageText[] => []),
+			Match.when({ type: "add" }, ({ ln, content }: parseDiff.AddChange) => [
+				`${path}:${ln}\t${content.slice(1)}`,
+			]),
+			Match.when({ type: "normal" }, ({ content }: parseDiff.NormalChange) => [
+				`\t${content.slice(1)}`,
+			]),
+			Match.when({ type: "del" }, () => []),
 			Match.exhaustive,
 		);
 
-const pageTextOf = ({ to, chunks }: parseDiff.File): readonly PageText[] => {
+const pageOf = ({
+	to,
+	chunks,
+}: parseDiff.File): Effect.Effect<readonly Page[], HostError> => {
 	if (to === undefined) {
-		return [];
+		return Effect.succeed([]);
 	}
 
-	return [
-		chunks
-			.flatMap((chunk: parseDiff.Chunk): readonly PageText[] =>
-				chunk.changes.flatMap(lineOf(to)),
-			)
-			.join("\n"),
-	];
+	const text = chunks
+		.flatMap((chunk: parseDiff.Chunk) => chunk.changes)
+		.flatMap(lineOf(to))
+		.join("\n");
+
+	if (text.length === 0) {
+		return Effect.succeed([]);
+	}
+
+	return decodePage(text).pipe(
+		Effect.map((page: Page): readonly Page[] => [page]),
+		Effect.mapError(hostError),
+	);
 };
 
-const pagesOf = (diff: PageText): readonly Page[] =>
-	parseDiff(diff)
-		.filter(({ deleted }: parseDiff.File) => !deleted)
-		.flatMap(pageTextOf)
-		.filter((text: PageText) => text.length > 0)
-		.map((text: PageText): Page => decodePage(text));
+const pagesOf = (
+	diff: Parameters<typeof parseDiff>[0],
+): Effect.Effect<readonly Page[], HostError> =>
+	Effect.all(parseDiff(diff).map(pageOf)).pipe(
+		Effect.map((groups: readonly (readonly Page[])[]): readonly Page[] =>
+			groups.flat(),
+		),
+	);
 
 export { pagesOf };

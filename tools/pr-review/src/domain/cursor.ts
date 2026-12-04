@@ -1,42 +1,56 @@
+import { Effect } from "effect";
+import { Forward } from "./forward.ts";
+import { NoPage } from "./no-page.ts";
 import type { Page } from "./page.ts";
+import { PageView } from "./page-view.ts";
 
 class Cursor {
-	private readonly before: readonly Page[];
-	private readonly heldCurrent: readonly Page[];
-	private readonly after: readonly Page[];
+	private readonly index: readonly Forward[];
 
-	private constructor(
-		before: readonly Page[],
-		current: readonly Page[],
-		after: readonly Page[],
-	) {
-		this.before = before;
-		this.heldCurrent = current;
-		this.after = after;
+	private constructor(index: readonly Forward[]) {
+		this.index = index;
 		Object.freeze(this);
 	}
 
-	static of(pages: readonly Page[]): Cursor {
-		return new Cursor([], [], pages);
+	static start(): Cursor {
+		return new Cursor([]);
 	}
 
-	current(): Page | undefined {
-		return this.heldCurrent[0];
+	static at(steps: readonly Forward[]): Cursor {
+		return new Cursor(steps);
 	}
 
-	forward(): Cursor {
-		return new Cursor(
-			[...this.before, ...this.heldCurrent],
-			this.after.slice(0, 1),
-			this.after.slice(1),
+	steps(): readonly Forward[] {
+		return this.index;
+	}
+
+	pageIn(pages: readonly Page[]): Effect.Effect<PageView, NoPage> {
+		if (this.index.length === 0) {
+			return Effect.fail(NoPage.create());
+		}
+
+		return Effect.fromNullishOr(pages[this.index.length - 1]).pipe(
+			Effect.map(
+				(page: Page): PageView => PageView.of(page, this.index, pages),
+			),
+			Effect.mapError((): NoPage => NoPage.create()),
 		);
 	}
 
+	forward(pages: readonly Page[]): Cursor {
+		if (this.index.length > pages.length) {
+			return this;
+		}
+
+		return new Cursor([...this.index, Forward.create()]);
+	}
+
 	back(): Cursor {
-		return new Cursor(this.before.slice(0, -1), this.before.slice(-1), [
-			...this.heldCurrent,
-			...this.after,
-		]);
+		if (this.index.length === 0) {
+			return this;
+		}
+
+		return new Cursor(this.index.slice(0, -1));
 	}
 }
 

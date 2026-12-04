@@ -74,7 +74,7 @@
 			"includes": [
 				"src/**/*.test.ts",
 				"src/**/*.narrow-test.ts",
-				"src/**/*.integration-test.ts",
+				"integration-test/**/*.integration-test.ts",
 				"src/**/*.test-support.ts"
 			],
 			"linter": {

@@ -1,18 +1,20 @@
 import { Effect } from "effect";
-import type { Acknowledgement } from "../../domain/acknowledgement.ts";
-import type { Agent } from "../../domain/agent.ts";
-import type { Assignment } from "../../domain/assignment.ts";
-import type { Host } from "../../domain/host.ts";
-import type { Instructions } from "../../domain/instructions.ts";
-import type { NoReview } from "../../domain/no-review.ts";
-import type { NotAcknowledged } from "../../domain/not-acknowledged.ts";
-import type { NotAssigned } from "../../domain/not-assigned.ts";
-import type { Post } from "../../domain/post.ts";
-import type { Probe } from "../../domain/probe.ts";
-import type { Review } from "../../domain/review.ts";
-import type { ReviewStore } from "../../domain/review-store.ts";
-import type { Rule } from "../../domain/rule.ts";
-import type { Verdict } from "../../domain/verdict.ts";
+import type {
+	Acknowledgement,
+	Agent,
+	Assignment,
+	Host,
+	Instructions,
+	NoReview,
+	NotAcknowledged,
+	NotAssigned,
+	Post,
+	Probe,
+	Review,
+	ReviewStore,
+	Rule,
+	Verdict,
+} from "../../domain/index.ts";
 
 type Standing = Effect.Effect<readonly Rule[], NoReview | Instructions>;
 
@@ -65,12 +67,8 @@ class ProgressController {
 			Effect.flatMap(
 				(
 					assignment: Assignment,
-				): Effect.Effect<readonly Rule[], NotAcknowledged> =>
-					assignment.briefing().rules(),
-			),
-			Effect.flatMap(
-				(rules: readonly Rule[]): Effect.Effect<Verdict, NotAssigned> =>
-					verdict.among(rules),
+				): Effect.Effect<Verdict, NotAcknowledged | NotAssigned> =>
+					assignment.accept(verdict),
 			),
 			Effect.flatMap(
 				(assigned: Verdict): Effect.Effect<Review, NoReview> =>

@@ -1,42 +1,45 @@
 import { Effect } from "effect";
+import type { Id } from "../generated/domain/rules.g.ts";
+import type { Anchor } from "./anchor.ts";
+import type { Description } from "./description.ts";
 import { NotAssigned } from "./not-assigned.ts";
 import type { Rule } from "./rule.ts";
 
-class Verdict {
-	private readonly rule: Rule;
+interface VerdictCases<Result> {
+	violation: (rule: Id, anchor: Anchor, description: Description) => Result;
+	clean: (rule: Id) => Result;
+	notApplicable: (rule: Id) => Result;
+}
 
-	private constructor(rule: Rule) {
-		this.rule = rule;
-		Object.freeze(this);
+abstract class Verdict {
+	protected readonly ruleId: Id;
+
+	protected constructor(ruleId: Id) {
+		this.ruleId = ruleId;
 	}
 
-	static on(rule: Rule): Verdict {
-		return new Verdict(rule);
-	}
-
-	static ruleOf(verdict: Verdict): Rule {
-		return verdict.rule;
-	}
-
-	among(rules: readonly Rule[]): Effect.Effect<Verdict, NotAssigned> {
-		return Effect.fromNullishOr(this.rule.selectFrom(rules)[0]).pipe(
-			Effect.map((): Verdict => this),
-			Effect.mapError((): NotAssigned => NotAssigned.create()),
-		);
-	}
+	abstract fold<Result>(cases: VerdictCases<Result>): Result;
 
 	remainingFrom(rules: readonly Rule[]): readonly Rule[] {
-		return this.rule.excludeFrom(rules);
+		return rules.filter((rule: Rule) => rule.id !== this.ruleId);
 	}
 
 	recordIn(verdicts: readonly Verdict[]): readonly Verdict[] {
 		return [
-			...verdicts.filter(
-				(earlier) => earlier.rule.excludeFrom([this.rule]).length > 0,
-			),
+			...verdicts.filter((verdict: Verdict) => verdict.ruleId !== this.ruleId),
 			this,
 		];
 	}
+
+	among(rules: readonly Rule[]): Effect.Effect<Verdict, NotAssigned> {
+		return Effect.succeed(this).pipe(
+			Effect.filterOrFail(
+				() => rules.some((rule: Rule) => rule.id === this.ruleId),
+				(): NotAssigned => NotAssigned.create(),
+			),
+		);
+	}
 }
 
+export type { VerdictCases };
 export { Verdict };

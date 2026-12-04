@@ -1,123 +1,162 @@
 import { mkdir } from "node:fs/promises";
 import { Effect } from "effect";
-import { type SimpleGitOptions, simpleGit, type TaskOptions } from "simple-git";
-import { decodeChange } from "../../codecs/change.ts";
-import type { PageText } from "../../codecs/domain-codecs.ts";
-import { hostError, unknownFormat } from "../../codecs/failure-answer.ts";
 import {
-	cloneOptionsOf,
-	diffArgsOf,
-	encodeGitAddress,
-	type GitAddress,
-	listRemoteArgsOf,
-} from "../../codecs/git-address.ts";
+	type SimpleGit,
+	type SimpleGitOptions,
+	simpleGit,
+	type TaskOptions,
+} from "simple-git";
 import {
-	checkoutGitOptionsOf,
+	decodeChange,
 	decodeWorkdirSession,
-	encodeCheckoutSession,
-	type GitCheckout,
-} from "../../codecs/session.ts";
-import type { Change } from "../../domain/change.ts";
-import type { HandledUrl, Host } from "../../domain/host.ts";
-import type { HostError } from "../../domain/host-error.ts";
-import type { PackagedChange } from "../../domain/packaged-change.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
-import type { UnknownFormat } from "../../domain/unknown-format.ts";
-import type { Workdir } from "../../domain/workdir.ts";
+	encodeCheckoutOptions,
+	encodeGitCloneArgs,
+	encodeGitDiffArgs,
+	encodeGitRemoteArgs,
+	hostError,
+	workdirFailed,
+} from "../../codecs/adapters/git-address.ts";
+import type {
+	Change,
+	HandledUrl,
+	Host,
+	HostError,
+	Outcome,
+	PackagedChange,
+	Page,
+	Poster,
+	Session,
+	TargetUrl,
+	UnknownFormat,
+	Workdir,
+	WorkdirFailed,
+} from "../../domain/index.ts";
 import { pagesOf } from "./git-diff.ts";
 
-interface GitClient {
-	readonly listRemote: (args: TaskOptions) => Promise<PageText>;
-	readonly clone: (
-		repoPath: GitAddress["remote"],
-		localPath: GitCheckout["baseDir"],
-		options: TaskOptions,
-	) => Promise<PageText>;
-	readonly diff: (options: TaskOptions) => Promise<PageText>;
-}
+class GitHost implements Host {
+	private readonly git: (options: Partial<SimpleGitOptions>) => SimpleGit;
+	private readonly poster: Poster;
 
-type Git = (options: Partial<SimpleGitOptions>) => GitClient;
-
-class GitHost implements Pick<Host, "canHandle"> {
-	private readonly git: Git;
-
-	private constructor(git: Git) {
+	private constructor(
+		git: (options: Partial<SimpleGitOptions>) => SimpleGit,
+		poster: Poster,
+	) {
 		this.git = git;
+		this.poster = poster;
 		Object.freeze(this);
 	}
 
-	static create(): GitHost {
-		return new GitHost(simpleGit);
+	static create(poster: Poster): GitHost {
+		return new GitHost(simpleGit, poster);
 	}
 
-	static over(git: Git): GitHost {
-		return new GitHost(git);
+	static over(
+		git: (options: Partial<SimpleGitOptions>) => SimpleGit,
+		poster: Poster,
+	): GitHost {
+		return new GitHost(git, poster);
 	}
 
 	canHandle(url: TargetUrl): Effect.Effect<HandledUrl, UnknownFormat> {
-		return Effect.try({
-			try: (): GitAddress => encodeGitAddress(url),
-			catch: unknownFormat,
+		return Effect.all({
+			remoteArgs: encodeGitRemoteArgs(url),
+			cloneArgs: encodeGitCloneArgs(url),
+			diffArgs: encodeGitDiffArgs(url),
 		}).pipe(
 			Effect.map(
-				(address: GitAddress): HandledUrl => this.handled(url, address),
+				({ remoteArgs, cloneArgs, diffArgs }): HandledUrl =>
+					this.handled(url, remoteArgs, [cloneArgs, diffArgs]),
 			),
 		);
 	}
 
-	private handled(url: TargetUrl, address: GitAddress): HandledUrl {
+	postReport(
+		url: TargetUrl,
+		outcome: Outcome,
+	): Effect.Effect<Outcome, HostError> {
+		return this.poster.postReport(url, outcome);
+	}
+
+	private handled(
+		url: TargetUrl,
+		remoteArgs: TaskOptions,
+		checkoutArgs: readonly [
+			readonly [Parameters<SimpleGit["clone"]>[0], TaskOptions],
+			TaskOptions,
+		],
+	): HandledUrl {
 		return {
 			getChange: (): Effect.Effect<PackagedChange, HostError> =>
-				this.checked(address).pipe(
-					Effect.map((): PackagedChange => this.packaged(url, address)),
+				Effect.tryPromise({
+					try: () => this.git({}).listRemote(remoteArgs),
+					catch: hostError,
+				}).pipe(
+					Effect.map((): PackagedChange => this.packaged(url, checkoutArgs)),
 				),
 		};
 	}
 
-	private checked(address: GitAddress): Effect.Effect<PageText, HostError> {
-		return Effect.tryPromise({
-			try: (): Promise<PageText> =>
-				this.git({}).listRemote(listRemoteArgsOf(address)),
-			catch: hostError,
-		});
-	}
-
 	private diffIn(
-		checkout: GitCheckout,
-		address: GitAddress,
-	): Promise<PageText> {
-		return mkdir(checkout.baseDir, { recursive: true })
-			.then(
-				(): Promise<PageText> =>
-					this.git({}).clone(
-						address.remote,
-						checkout.baseDir,
-						cloneOptionsOf(address),
+		options: Partial<SimpleGitOptions>,
+		checkoutArgs: readonly [
+			readonly [Parameters<SimpleGit["clone"]>[0], TaskOptions],
+			TaskOptions,
+		],
+	): Effect.Effect<
+		Awaited<ReturnType<SimpleGit["diff"]>>,
+		HostError | WorkdirFailed
+	> {
+		const [[repoPath, cloneOptions], diffArgs] = checkoutArgs;
+
+		return Effect.fromNullishOr(options.baseDir).pipe(
+			Effect.mapError(workdirFailed),
+			Effect.flatMap((baseDir: string) =>
+				Effect.tryPromise({
+					try: () => mkdir(baseDir, { recursive: true }),
+					catch: workdirFailed,
+				}).pipe(
+					Effect.flatMap(() =>
+						Effect.tryPromise({
+							try: () => this.git({}).clone(repoPath, baseDir, cloneOptions),
+							catch: hostError,
+						}),
 					),
-			)
-			.then(
-				(): Promise<PageText> =>
-					this.git(checkoutGitOptionsOf(checkout)).diff(diffArgsOf(address)),
-			);
+				),
+			),
+			Effect.flatMap(() =>
+				Effect.tryPromise({
+					try: () => this.git(options).diff(diffArgs),
+					catch: hostError,
+				}),
+			),
+		);
 	}
 
-	private packaged(url: TargetUrl, address: GitAddress): PackagedChange {
+	private packaged(
+		url: TargetUrl,
+		checkoutArgs: readonly [
+			readonly [Parameters<SimpleGit["clone"]>[0], TaskOptions],
+			TaskOptions,
+		],
+	): PackagedChange {
 		return {
-			unpackTo: (workdir: Workdir): Effect.Effect<Change> => {
-				const session = decodeWorkdirSession(workdir);
-
-				return Effect.promise(
-					(): Promise<Change> =>
-						this.diffIn(encodeCheckoutSession(session), address).then(
-							(diff: PageText): Change =>
-								decodeChange({
-									url,
-									session,
-									pages: pagesOf(diff),
-								}),
+			unpackTo: (
+				workdir: Workdir,
+			): Effect.Effect<Change, HostError | WorkdirFailed> =>
+				decodeWorkdirSession(workdir).pipe(
+					Effect.flatMap((session: Session) =>
+						encodeCheckoutOptions(session).pipe(
+							Effect.flatMap((options: Partial<SimpleGitOptions>) =>
+								this.diffIn(options, checkoutArgs),
+							),
+							Effect.flatMap(pagesOf),
+							Effect.map(
+								(pages: readonly Page[]): Change =>
+									decodeChange(url, session, pages),
+							),
 						),
-				);
-			},
+					),
+				),
 		};
 	}
 }

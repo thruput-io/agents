@@ -4,61 +4,79 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import type { SimpleGitOptions, TaskOptions } from "simple-git";
-import { decodeTargetUrl } from "../../codecs/domain-codecs.ts";
-import { encodeCheckoutSession } from "../../codecs/session.ts";
+import {
+	type Response,
+	type SimpleGit,
+	type SimpleGitOptions,
+	type SimpleGitTaskCallback,
+	simpleGit,
+	type TaskOptions,
+} from "simple-git";
+import { encodeCheckoutOptions } from "../../codecs/adapters/git-address.ts";
 import { Change } from "../../domain/change.ts";
 import type { NotReviewable } from "../../domain/host.ts";
 import { HostError } from "../../domain/host-error.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
+import type { Outcome, Poster } from "../../domain/posting.ts";
+import { urlAt, workdirAt } from "../../domain/sample.test-support.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 import { UnknownFormat } from "../../domain/unknown-format.ts";
-import { Workdir } from "../../domain/workdir.ts";
+import type { Workdir } from "../../domain/workdir.ts";
 import { GitHost } from "./git-host.ts";
 
-type Options = Partial<SimpleGitOptions>;
-type Recorded = readonly (Options | TaskOptions | string)[];
-
-interface GitClient {
-	readonly listRemote: (args: TaskOptions) => Promise<string>;
-	readonly clone: (
-		repoPath: string,
-		localPath: string,
-		options: TaskOptions,
-	) => Promise<string>;
-	readonly diff: (options: TaskOptions) => Promise<string>;
-}
-
-type Git = (options: Options) => GitClient;
+type Recorded = readonly (Partial<SimpleGitOptions> | TaskOptions | string)[];
 
 const remote = "https://host.test/change.git";
-const url: TargetUrl = decodeTargetUrl(`${remote}@main..feature`);
+const url: TargetUrl = urlAt(`${remote}@main..feature`);
+const poster: Poster = {
+	postReport: (_url: TargetUrl, outcome: Outcome): Effect.Effect<Outcome> =>
+		Effect.succeed(outcome),
+};
 const emptyWorkdir = (): Workdir =>
-	Workdir.of({ path: mkdtempSync(join(tmpdir(), "unit-git-")) });
+	workdirAt(mkdtempSync(join(tmpdir(), "unit-git-")));
 
 const getChange = (
-	git: Git,
+	git: (options: Partial<SimpleGitOptions>) => SimpleGit,
 	given: TargetUrl,
 ): Effect.Effect<PackagedChange, NotReviewable> =>
-	GitHost.over(git)
+	GitHost.over(git, poster)
 		.canHandle(given)
 		.pipe(Effect.flatMap((handled) => handled.getChange()));
 
-const recordingGit = (asked: Recorded[]): Git => {
-	const record = (call: Recorded): Promise<string> => {
+const recordingGit = (
+	asked: Recorded[],
+): ((options: Partial<SimpleGitOptions>) => SimpleGit) => {
+	const base = simpleGit();
+	const record = (call: Recorded): Response<string> => {
 		asked.push(call);
 
-		return Promise.resolve("");
+		return Object.assign(Promise.resolve(""), base);
 	};
 
-	return (options: Options): GitClient => ({
-		listRemote: (args: TaskOptions): Promise<string> => record([args]),
+	return (options: Partial<SimpleGitOptions>): SimpleGit => ({
+		...base,
+		listRemote: (args?: TaskOptions): Response<string> => record([args ?? []]),
 		clone: (
-			repoPath: string,
-			localPath: string,
-			cloneOptions: TaskOptions,
-		): Promise<string> => record([repoPath, localPath, cloneOptions]),
-		diff: (args: TaskOptions): Promise<string> => record([options, args]),
+			...args: readonly [
+				string,
+				(string | TaskOptions | SimpleGitTaskCallback<string>)?,
+				(TaskOptions | SimpleGitTaskCallback<string>)?,
+			]
+		): Response<string> =>
+			record(
+				args.filter(
+					(
+						item:
+							| string
+							| TaskOptions
+							| SimpleGitTaskCallback<string>
+							| undefined,
+					): item is string | TaskOptions =>
+						item !== undefined && typeof item !== "function",
+				),
+			),
+		diff: (args?: TaskOptions): Response<string> =>
+			record([options, args ?? []]),
 	});
 };
 
@@ -69,7 +87,7 @@ it("get change checks the remote and unpacking clones into the repo directory an
 			Effect.flatMap((packaged) => packaged.unpackTo(emptyWorkdir())),
 		),
 	);
-	const { baseDir } = encodeCheckoutSession(change.inSession());
+	const { baseDir } = Effect.runSync(encodeCheckoutOptions(change.inSession()));
 
 	assert.deepEqual(asked, [
 		[[remote, "main", "feature"]],
@@ -89,9 +107,11 @@ it("get change answers a packaged change that unpacks to a change when git answe
 });
 
 it("get change fails with a host error when git fails", async () => {
-	const failing: Git = (options: Options): GitClient => ({
+	const base = simpleGit();
+	const failing = (options: Partial<SimpleGitOptions>): SimpleGit => ({
 		...recordingGit([])(options),
-		listRemote: (): Promise<string> => Promise.reject(new Error("no remote")),
+		listRemote: (): Response<string> =>
+			Object.assign(Promise.reject(new Error("no remote")), base),
 	});
 	const failed = await Effect.runPromise(Effect.flip(getChange(failing, url)));
 
@@ -102,10 +122,7 @@ it("can handle does not ask git about an address of an unknown format", async ()
 	const asked: Recorded[] = [];
 	const failed = await Effect.runPromise(
 		Effect.flip(
-			getChange(
-				recordingGit(asked),
-				decodeTargetUrl("https://host.test/change"),
-			),
+			getChange(recordingGit(asked), urlAt("https://host.test/change")),
 		),
 	);
 

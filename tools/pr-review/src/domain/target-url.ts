@@ -1,20 +1,29 @@
-import type { TargetUrl as TargetUrlShape } from "../generated/domain/target-url.g.ts";
+import { Effect } from "effect";
+import { NotValid } from "./not-valid.ts";
+
+const addresses = new WeakMap<TargetUrl, string>();
 
 class TargetUrl {
-	private readonly address: TargetUrlShape["address"];
-
-	private constructor(shape: TargetUrlShape) {
-		this.address = shape.address;
+	private constructor() {
 		Object.freeze(this);
 	}
 
-	static of(shape: TargetUrlShape): TargetUrl {
-		return new TargetUrl(shape);
-	}
-
-	static shapeOf(url: TargetUrl): TargetUrlShape {
-		return { address: url.address };
+	static create(): TargetUrl {
+		return new TargetUrl();
 	}
 }
 
-export { TargetUrl };
+const targetUrlCodec = {
+	decode: (address: string): TargetUrl => {
+		const url = TargetUrl.create();
+		addresses.set(url, address);
+
+		return url;
+	},
+	encode: (url: TargetUrl): Effect.Effect<string, NotValid> =>
+		Effect.fromNullishOr(addresses.get(url)).pipe(
+			Effect.mapError((): NotValid => NotValid.create()),
+		),
+};
+
+export { TargetUrl, targetUrlCodec };

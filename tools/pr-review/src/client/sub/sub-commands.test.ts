@@ -1,11 +1,28 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { decodeTask } from "../../codecs/sub/instructions-response.ts";
 import {
 	agent,
+	emptyStore,
 	host,
-	storeWithReview,
 } from "../../controller/common/stand-in.test-support.ts";
+import { BriefingController } from "../../controller/sub/briefing-controller.ts";
+import { PagingController } from "../../controller/sub/paging-controller.ts";
+import { ProgressController } from "../../controller/sub/progress-controller.ts";
+import { Change } from "../../domain/change.ts";
+import type { ReviewStore } from "../../domain/review-store.ts";
+import type { Rules } from "../../domain/rules.ts";
+import {
+	glossarySample,
+	pageOf,
+	probeSample,
+	ruleSample,
+	sessionAt,
+	urlAt,
+} from "../../domain/sample.test-support.ts";
+import type { Probes } from "../../domain/task.ts";
+import { answerLine } from "../common/answer.ts";
 import { type Commands, run } from "../common/runner.ts";
 import { subTool } from "./sub-commands.ts";
 
@@ -14,7 +31,43 @@ const sentence =
 const fourEmptyParts =
 	'{"workflow":["a step"],"context":"a task","usage":["a command"],"request":"a request"}\n';
 
-const tool = (): Commands => subTool(host, storeWithReview(), agent);
+const probe = probeSample("probe-1");
+const seededRules = [ruleSample("Stated purpose"), ruleSample("Delete unused")];
+const task = decodeTask({
+	probe,
+	workflow: ["a step"],
+	context: "a task",
+	usage: ["a command"],
+	request: "a request",
+	rules: seededRules,
+});
+const rules: Rules = {
+	probesIn: (): Probes => [task],
+	probesBeside: (): Probes => [task],
+	glossary: glossarySample,
+};
+
+const seededStore = (): ReviewStore => {
+	const store = emptyStore();
+	const session = sessionAt("/work");
+	const change = Change.of(urlAt("https://host.test/change"), session, [
+		pageOf("a page"),
+	]);
+
+	Effect.runSync(store.save(session, change.review(rules)));
+
+	return store;
+};
+
+const tool = (): Commands => {
+	const store = seededStore();
+
+	return subTool(
+		BriefingController.over(store, rules.glossary()),
+		PagingController.over(store),
+		ProgressController.over(host, store, agent),
+	);
+};
 
 const answerTo = (commands: Commands, line: readonly string[]): string =>
 	Effect.runSync(run(commands, line)).line;
@@ -25,7 +78,7 @@ it("instructions answers the four parts of the instructions", () => {
 
 it("rules before an acknowledgement is refused", () => {
 	assert.deepEqual(Effect.runSync(run(tool(), ["rules", "probe-1"])), {
-		line: '{"failure":"not-acknowledged"}\n',
+		line: answerLine({ failure: "notAcknowledged" }),
 		exitCode: 1,
 	});
 });
@@ -47,6 +100,8 @@ it("ack with other text answers the detailed instructions", () => {
 	);
 });
 
+const expectedRules = answerLine({ rules: seededRules });
+
 it("an acknowledged sub agent reads its rules, pages and definitions", () => {
 	const commands: Commands = tool();
 
@@ -62,15 +117,22 @@ it("an acknowledged sub agent reads its rules, pages and definitions", () => {
 		],
 		[
 			'{"remaining":["Stated purpose","Delete unused"]}\n',
-			'{"rules":["Stated purpose","Delete unused"]}\n',
-			'"a page"\n',
-			'{"failure":"no-page"}\n',
-			'"a page"\n',
+			expectedRules,
+			'{"page":1,"total":1,"content":"a page"}\n',
+			'{"failure":"noPage"}\n',
+			'{"page":1,"total":1,"content":"a page"}\n',
 			'"a definition"\n',
-			'{"failure":"not-defined"}\n',
+			'{"failure":"notDefined"}\n',
 		],
 	);
 });
+
+const violationReport =
+	'{"probe":"probe-1","rule":"Stated purpose","anchor":"a.ts:1","description":"Missing purpose"}';
+const cleanOther =
+	'{"probe":"probe-1","rule":"Another rule","verdict":"clean"}';
+const notApplicableUnused =
+	'{"probe":"probe-1","rule":"Delete unused","verdict":"N/A"}';
 
 it("reporting each rule leaves nothing, and another rule is refused", () => {
 	const commands: Commands = tool();
@@ -78,14 +140,14 @@ it("reporting each rule leaves nothing, and another rule is refused", () => {
 	assert.deepEqual(
 		[
 			answerTo(commands, ["ack", "probe-1", sentence]),
-			answerTo(commands, ["report", "probe-1", "Stated purpose"]),
-			answerTo(commands, ["report", "probe-1", "Another rule"]),
-			answerTo(commands, ["report", "probe-1", "Delete unused"]),
+			answerTo(commands, ["report", violationReport]),
+			answerTo(commands, ["report", cleanOther]),
+			answerTo(commands, ["report", notApplicableUnused]),
 		],
 		[
 			'{"remaining":["Stated purpose","Delete unused"]}\n',
 			'{"remaining":["Delete unused"]}\n',
-			'{"failure":"not-assigned"}\n',
+			'{"failure":"notAssigned"}\n',
 			'{"remaining":[]}\n',
 		],
 	);
@@ -93,7 +155,7 @@ it("reporting each rule leaves nothing, and another rule is refused", () => {
 
 it("a command without its probe is answered as not valid", () => {
 	assert.deepEqual(Effect.runSync(run(tool(), ["rules"])), {
-		line: '{"failure":"not-valid"}\n',
+		line: '{"failure":"notValid"}\n',
 		exitCode: 1,
 	});
 });

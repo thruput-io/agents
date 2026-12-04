@@ -1,17 +1,23 @@
 import { Effect } from "effect";
-import type { Agent } from "../../domain/agent.ts";
-import type { Change } from "../../domain/change.ts";
-import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
-import type { NoReview } from "../../domain/no-review.ts";
-import type { NotStarted } from "../../domain/not-started.ts";
-import type { PackagedChange } from "../../domain/packaged-change.ts";
-import type { Review } from "../../domain/review.ts";
-import type { ReviewStatus } from "../../domain/review-status.ts";
-import type { ReviewStore } from "../../domain/review-store.ts";
-import type { Rules } from "../../domain/rules.ts";
-import type { Session } from "../../domain/session.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
-import type { Workdir } from "../../domain/workdir.ts";
+import type {
+	Agent,
+	Change,
+	HandledUrl,
+	Host,
+	HostError,
+	NoReview,
+	NotReviewable,
+	NotStarted,
+	PackagedChange,
+	Review,
+	ReviewStatus,
+	ReviewStore,
+	Rules,
+	Session,
+	TargetUrl,
+	Workdir,
+	WorkdirFailed,
+} from "../../domain/index.ts";
 
 class MainController {
 	private readonly host: Host;
@@ -32,18 +38,20 @@ class MainController {
 		url: TargetUrl,
 		workdir: Workdir,
 		rules: Rules,
-	): Effect.Effect<Session, NotReviewable | NotStarted> {
+	): Effect.Effect<Session, NotReviewable | NotStarted | WorkdirFailed> {
 		return this.host.canHandle(url).pipe(
 			Effect.flatMap(
 				(handled: HandledUrl): Effect.Effect<PackagedChange, NotReviewable> =>
 					handled.getChange(),
 			),
 			Effect.flatMap(
-				(packaged: PackagedChange): Effect.Effect<Change> =>
+				(
+					packaged: PackagedChange,
+				): Effect.Effect<Change, HostError | WorkdirFailed> =>
 					packaged.unpackTo(workdir),
 			),
 			Effect.flatMap(
-				(change: Change): Effect.Effect<Session, NotStarted> =>
+				(change: Change): Effect.Effect<Session, NotStarted | WorkdirFailed> =>
 					this.started(change, rules),
 			),
 		);
@@ -52,7 +60,7 @@ class MainController {
 	private started(
 		change: Change,
 		rules: Rules,
-	): Effect.Effect<Session, NotStarted> {
+	): Effect.Effect<Session, NotStarted | WorkdirFailed> {
 		return this.store.save(change.inSession(), change.review(rules)).pipe(
 			Effect.flatMap(
 				(review: Review): Effect.Effect<Review, NotStarted> =>

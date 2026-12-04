@@ -1,15 +1,19 @@
 import { Effect } from "effect";
 import type { Agent } from "./agent.ts";
 import { Assignment, type Entry } from "./assignment.ts";
-import { HostError } from "./host-error.ts";
+import type { HostError } from "./host-error.ts";
+import type { NoPage } from "./no-page.ts";
 import { NoReview } from "./no-review.ts";
+import type { NotAcknowledged } from "./not-acknowledged.ts";
 import { NotDue } from "./not-due.ts";
 import type { NotStarted } from "./not-started.ts";
 import type { Page } from "./page.ts";
+import type { PageView } from "./page-view.ts";
 import type { Post } from "./post.ts";
 import { Posted } from "./posted.ts";
 import { Outcome, type Poster } from "./posting.ts";
 import type { Probe } from "./probe.ts";
+import type { ProbeSnapshot } from "./probe-progress.ts";
 import { ReviewStatus } from "./review-status.ts";
 import type { Rule } from "./rule.ts";
 import type { TargetUrl } from "./target-url.ts";
@@ -17,22 +21,9 @@ import type { Probes, Task } from "./task.ts";
 
 type Recorded = Entry | Post;
 
-type Happened = readonly [Probe, Recorded];
-
 type Assigned = readonly [Probe, Assignment];
 
-const isPost = (recorded: Recorded): recorded is Post =>
-	recorded instanceof Posted || recorded instanceof HostError;
-const isEntry = (recorded: Recorded): recorded is Entry => !isPost(recorded);
 const isPosted = (post: Post): post is Posted => post instanceof Posted;
-
-const entriesFor = (
-	probe: Probe,
-	happened: readonly Happened[],
-): readonly Entry[] => probe.selectFrom(happened).filter(isEntry);
-
-const postsIn = (happened: readonly Happened[]): readonly Post[] =>
-	happened.map(([, recorded]: Happened): Recorded => recorded).filter(isPost);
 
 const outcomeOf = (assigned: readonly Assigned[]): Outcome =>
 	Outcome.of(
@@ -41,21 +32,19 @@ const outcomeOf = (assigned: readonly Assigned[]): Outcome =>
 		),
 	);
 
-const assignedOf = (
-	pages: readonly Page[],
+const restoredAssignedOf = (
 	probes: Probes,
-	happened: readonly Happened[],
+	snapshots: readonly ProbeSnapshot[],
 ): readonly Assigned[] =>
-	probes.map(
-		(task: Task): Assigned => [
-			task.probe(),
-			entriesFor(task.probe(), happened).reduce(
-				(assignment: Assignment, entry: Entry): Assignment =>
-					assignment.after(entry),
-				Assignment.of(task, pages),
-			),
-		],
-	);
+	probes.map((task: Task): Assigned => {
+		const [found] = task.probe().selectFrom(snapshots);
+
+		if (found === undefined) {
+			return [task.probe(), Assignment.of(task)];
+		}
+
+		return [task.probe(), Assignment.restored(task, found)];
+	});
 
 class Review {
 	private readonly url: TargetUrl;
@@ -64,26 +53,39 @@ class Review {
 	private readonly assigned: readonly Assigned[];
 	private readonly posts: readonly Post[];
 
-	private constructor([url, pages, probes, happened]: readonly [
+	private constructor([url, pages, probes, assigned, posts]: readonly [
 		TargetUrl,
 		readonly Page[],
 		Probes,
-		readonly Happened[],
+		readonly Assigned[],
+		readonly Post[],
 	]) {
 		this.url = url;
 		this.pages = pages;
 		this.probes = probes;
-		this.assigned = assignedOf(pages, probes, happened);
-		this.posts = postsIn(happened);
+		this.assigned = assigned;
+		this.posts = posts;
 		Object.freeze(this);
 	}
 
 	static of(url: TargetUrl, pages: readonly Page[], probes: Probes): Review {
-		return new Review([url, pages, probes, []]);
+		return new Review([url, pages, probes, restoredAssignedOf(probes, []), []]);
 	}
 
-	after(happened: readonly Happened[]): Review {
-		return new Review([this.url, this.pages, this.probes, happened]);
+	static restored([url, pages, probes, posts, snapshots]: readonly [
+		TargetUrl,
+		readonly Page[],
+		Probes,
+		readonly Post[],
+		readonly ProbeSnapshot[],
+	]): Review {
+		return new Review([
+			url,
+			pages,
+			probes,
+			restoredAssignedOf(probes, snapshots),
+			posts,
+		]);
 	}
 
 	started<Kept>(
@@ -95,6 +97,19 @@ class Review {
 	assignmentOf(probe: Probe): Effect.Effect<Assignment, NoReview> {
 		return Effect.fromNullishOr(probe.selectFrom(this.assigned)[0]).pipe(
 			Effect.mapError((): NoReview => NoReview.create()),
+		);
+	}
+
+	pageOf(
+		probe: Probe,
+	): Effect.Effect<PageView, NoReview | NotAcknowledged | NoPage> {
+		return this.assignmentOf(probe).pipe(
+			Effect.flatMap(
+				(
+					assignment: Assignment,
+				): Effect.Effect<PageView, NotAcknowledged | NoPage> =>
+					assignment.pageIn(this.pages),
+			),
 		);
 	}
 

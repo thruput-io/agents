@@ -1,35 +1,29 @@
-import { accessSync, constants, mkdirSync } from "node:fs";
 import { Effect } from "effect";
-import type { Workdir as WorkdirShape } from "../generated/domain/workdir.g.ts";
-import { WorkdirFailed } from "./workdir-failed.ts";
+import { NotValid } from "./not-valid.ts";
+
+const paths = new WeakMap<Workdir, string>();
 
 class Workdir {
-	private readonly path: WorkdirShape["path"];
-
-	private constructor(shape: WorkdirShape) {
-		this.path = shape.path;
+	private constructor() {
 		Object.freeze(this);
 	}
 
-	static of(shape: WorkdirShape): Workdir {
-		return new Workdir(shape);
-	}
-
-	static create(shape: WorkdirShape): Effect.Effect<Workdir, WorkdirFailed> {
-		return Effect.try({
-			try: (): Workdir => {
-				mkdirSync(shape.path, { recursive: true });
-				accessSync(shape.path, constants.W_OK);
-
-				return new Workdir(shape);
-			},
-			catch: (): WorkdirFailed => WorkdirFailed.create(),
-		});
-	}
-
-	static shapeOf(workdir: Workdir): WorkdirShape {
-		return { path: workdir.path };
+	static create(): Workdir {
+		return new Workdir();
 	}
 }
 
-export { Workdir };
+const workdirCodec = {
+	decode: (path: string): Workdir => {
+		const workdir = Workdir.create();
+		paths.set(workdir, path);
+
+		return workdir;
+	},
+	encode: (workdir: Workdir): Effect.Effect<string, NotValid> =>
+		Effect.fromNullishOr(paths.get(workdir)).pipe(
+			Effect.mapError((): NotValid => NotValid.create()),
+		),
+};
+
+export { Workdir, workdirCodec };

@@ -1,6 +1,5 @@
 import { Effect } from "effect";
-import type { Agent } from "../../domain/agent.ts";
-import type { Host } from "../../domain/host.ts";
+import type { Agent, Host } from "../../domain/index.ts";
 
 type Stopping<Port> = {
 	readonly [Operation in keyof Port]: () => Effect.Effect<never>;

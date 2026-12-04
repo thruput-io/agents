@@ -13,10 +13,13 @@ import type { Post } from "../../domain/post.ts";
 import type { Outcome } from "../../domain/posting.ts";
 import type { Review } from "../../domain/review.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
-import { ruleSample, sessionSample } from "../../domain/sample.test-support.ts";
+import {
+	ruleSample,
+	sessionSample,
+	verdictSample,
+} from "../../domain/sample.test-support.ts";
 import type { Session } from "../../domain/session.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
-import { Verdict } from "../../domain/verdict.ts";
 import {
 	agent,
 	host,
@@ -64,7 +67,7 @@ it("report fails before the instructions are acknowledged", () => {
 		host,
 		storeWithReview(),
 		agent,
-	).report(probe, Verdict.on(purpose));
+	).report(probe, verdictSample(purpose));
 
 	assert.equal(
 		Effect.runSync(Effect.flip(answered)) instanceof NotAcknowledged,
@@ -80,7 +83,7 @@ it("report on a rule of the probe answers the rules still left", () => {
 	);
 	const answered = progress
 		.ack(probe, sent)
-		.pipe(Effect.flatMap(() => progress.report(probe, Verdict.on(purpose))));
+		.pipe(Effect.flatMap(() => progress.report(probe, verdictSample(purpose))));
 
 	assert.deepEqual(Effect.runSync(answered), [unused]);
 });
@@ -95,7 +98,7 @@ it("report on a rule that is not the probe's is refused", () => {
 		.ack(probe, sent)
 		.pipe(
 			Effect.flatMap(() =>
-				progress.report(probe, Verdict.on(ruleSample("Another rule"))),
+				progress.report(probe, verdictSample(ruleSample("Another rule"))),
 			),
 		);
 
@@ -126,9 +129,9 @@ it("the last report posts the review once and records it", () => {
 		agent,
 	);
 	const finished = progress.ack(probe, sent).pipe(
-		Effect.flatMap(() => progress.report(probe, Verdict.on(purpose))),
-		Effect.flatMap(() => progress.report(probe, Verdict.on(unused))),
-		Effect.flatMap(() => progress.report(probe, Verdict.on(unused))),
+		Effect.flatMap(() => progress.report(probe, verdictSample(purpose))),
+		Effect.flatMap(() => progress.report(probe, verdictSample(unused))),
+		Effect.flatMap(() => progress.report(probe, verdictSample(unused))),
 		Effect.flatMap(() => store.inWorkdir(workdir)),
 		Effect.map((review) => review.status().posts().length),
 	);
@@ -149,8 +152,8 @@ it("a failed post is recorded and the sub agent is still answered", () => {
 		agent,
 	);
 	const finished = progress.ack(probe, sent).pipe(
-		Effect.flatMap(() => progress.report(probe, Verdict.on(purpose))),
-		Effect.flatMap(() => progress.report(probe, Verdict.on(unused))),
+		Effect.flatMap(() => progress.report(probe, verdictSample(purpose))),
+		Effect.flatMap(() => progress.report(probe, verdictSample(unused))),
 		Effect.map((left) => left.length),
 		Effect.zip(Effect.suspend(() => postsIn(store))),
 	);
@@ -177,8 +180,8 @@ it("the last report terminates the sub agent that has nothing left", () => {
 
 	Effect.runSync(
 		progress.ack(probe, sent).pipe(
-			Effect.flatMap(() => progress.report(probe, Verdict.on(purpose))),
-			Effect.flatMap(() => progress.report(probe, Verdict.on(unused))),
+			Effect.flatMap(() => progress.report(probe, verdictSample(purpose))),
+			Effect.flatMap(() => progress.report(probe, verdictSample(unused))),
 		),
 	);
 

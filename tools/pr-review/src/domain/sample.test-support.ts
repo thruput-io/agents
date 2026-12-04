@@ -1,69 +1,97 @@
 import { Acknowledgement } from "./acknowledgement.ts";
 import { AcknowledgementRequest } from "./acknowledgement-request.ts";
+import { anchorCodec } from "./anchor.ts";
+import { Clean } from "./clean.ts";
 import { Context } from "./context.ts";
-import { CreatedDir } from "./created-dir.ts";
-import { Definition } from "./definition.ts";
+import { CreatedDir, createdDirCodec } from "./created-dir.ts";
+import { type Definition, definitionCodec } from "./definition.ts";
+import { descriptionCodec } from "./description.ts";
+import { Glossary } from "./glossary.ts";
 import { Instructions } from "./instructions.ts";
-import { Page } from "./page.ts";
-import { Probe } from "./probe.ts";
-import { Rule } from "./rule.ts";
+import { NotApplicable } from "./not-applicable.ts";
+import { Page, pageCodec } from "./page.ts";
+import { type Probe, probeCodec } from "./probe.ts";
+import type { Rule } from "./rule.ts";
 import { Session } from "./session.ts";
-import { TargetUrl } from "./target-url.ts";
+import { TargetUrl, targetUrlCodec } from "./target-url.ts";
 import { Task } from "./task.ts";
 import { Term } from "./term.ts";
 import { Usage } from "./usage.ts";
-import { Workdir } from "./workdir.ts";
+import type { Verdict } from "./verdict.ts";
+import { Violation } from "./violation.ts";
+import { Workdir, workdirCodec } from "./workdir.ts";
 import { Workflow } from "./workflow.ts";
 
 const instructionsSample = (): Instructions =>
 	Instructions.of([
-		Workflow.of({ steps: ["a step"] }),
-		Context.of({ task: "a task" }),
-		Usage.of({ commands: ["a command"] }),
-		AcknowledgementRequest.of({ text: "a request" }),
+		Workflow.create(),
+		Context.create(),
+		Usage.create(),
+		AcknowledgementRequest.create(),
 	]);
 
-const workdirSample = (): Workdir => Workdir.of({ path: "/work" });
-
-const createdSample = (): CreatedDir =>
-	CreatedDir.of({
-		id: "00000000-0000-4000-8000-000000000000",
-		path: "/work",
-	});
-
+const workdirSample = (): Workdir => Workdir.create();
+const workdirAt = (path: string): Workdir => workdirCodec.decode(path);
+const createdSample = (): CreatedDir => CreatedDir.create();
 const sessionSample = (): Session => Session.in(createdSample());
+const sessionAt = (directory: string): Session =>
+	Session.in(createdDirCodec.decode(directory));
 
-const ruleSample = (id: string): Rule => Rule.of({ id });
+const ruleSample = (id: string): Rule => ({
+	id,
+	body: `Body of ${id}.`,
+	parent: "Do One Thing",
+	marker: "MUST",
+	group: "Purpose",
+});
 
-const termSample = (slug: string): Term => Term.of({ slug });
+const verdictSample = (rule: Rule): Verdict => Clean.of(rule.id);
+const violationOf = (
+	rule: string,
+	anchor: string,
+	description: string,
+): Verdict =>
+	Violation.of(
+		rule,
+		anchorCodec.decode(anchor),
+		descriptionCodec.decode(description),
+	);
+const cleanOf = (rule: string): Verdict => Clean.of(rule);
+const notApplicableOf = (rule: string): Verdict => NotApplicable.of(rule);
 
-const probeSample = (token: string): Probe => Probe.of({ token });
+const termSample = (slug: string): Term => Term.of(Symbol.for(slug));
+const probeSample = (token: string): Probe => probeCodec.decode(token);
+const pageSample = (): Page => Page.create();
+const pageOf = (text: string): Page => pageCodec.decode(text);
+const urlSample = (): TargetUrl => TargetUrl.create();
+const urlAt = (address: string): TargetUrl => targetUrlCodec.decode(address);
+const acknowledgementSample = (): Acknowledgement => Acknowledgement.create();
+const definitionOf = (text: string): Definition => definitionCodec.decode(text);
 
-const pageSample = (): Page => Page.of({ text: "a page" });
-
-const urlSample = (): TargetUrl =>
-	TargetUrl.of({ address: "https://host.test/change" });
-
-const acknowledgementSample = (): Acknowledgement =>
-	Acknowledgement.of({
-		sentence:
-			"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
-	});
+const glossarySample = (): Glossary =>
+	Glossary.of([[termSample("ledger"), definitionOf("a definition")]]);
 
 const taskSample = (probe: Probe, rules: readonly Rule[]): Task =>
-	Task.of(probe, instructionsSample(), rules).withGlossary([
-		[termSample("ledger"), Definition.of({ text: "a definition" })],
-	]);
+	Task.of(probe, instructionsSample(), rules);
 
 export {
 	acknowledgementSample,
-	instructionsSample,
+	cleanOf,
+	definitionOf,
+	glossarySample,
+	notApplicableOf,
+	pageOf,
 	pageSample,
 	probeSample,
 	ruleSample,
+	sessionAt,
 	sessionSample,
 	taskSample,
 	termSample,
+	urlAt,
 	urlSample,
+	verdictSample,
+	violationOf,
+	workdirAt,
 	workdirSample,
 };

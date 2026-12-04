@@ -3,7 +3,7 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { NoPage } from "../../domain/no-page.ts";
 import { NotAcknowledged } from "../../domain/not-acknowledged.ts";
-import { Page } from "../../domain/page.ts";
+import { PageView } from "../../domain/page-view.ts";
 import type { ReviewStore } from "../../domain/review-store.ts";
 import {
 	back,
@@ -30,7 +30,7 @@ it("next fails before the instructions are acknowledged without advancing the pa
 	const firstPage = Effect.runSync(paging.next(probe, forward));
 
 	assert.equal(refused instanceof NotAcknowledged, true);
-	assert.equal(firstPage instanceof Page, true);
+	assert.equal(firstPage instanceof PageView, true);
 });
 
 it("next answers the first page", () => {
@@ -39,7 +39,7 @@ it("next answers the first page", () => {
 		forward,
 	);
 
-	assert.equal(Effect.runSync(answered) instanceof Page, true);
+	assert.equal(Effect.runSync(answered) instanceof PageView, true);
 });
 
 it("next past the last page answers no page", () => {
@@ -58,5 +58,5 @@ it("prev after next past the last page answers the last page again", () => {
 		Effect.flatMap(() => paging.prev(probe, back)),
 	);
 
-	assert.equal(Effect.runSync(answered) instanceof Page, true);
+	assert.equal(Effect.runSync(answered) instanceof PageView, true);
 });

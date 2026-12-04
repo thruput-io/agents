@@ -1,14 +1,15 @@
 import { Effect, Match } from "effect";
 import { Acknowledgement } from "./acknowledgement.ts";
 import { Back } from "./back.ts";
-import { Briefing } from "./briefing.ts";
 import { Forward } from "./forward.ts";
-import { Happened } from "./happened.ts";
 import type { Instructions } from "./instructions.ts";
 import { Ledger } from "./ledger.ts";
-import { NoPage } from "./no-page.ts";
+import type { NoPage } from "./no-page.ts";
 import type { NotAcknowledged } from "./not-acknowledged.ts";
+import type { NotAssigned } from "./not-assigned.ts";
 import type { Page } from "./page.ts";
+import type { PageView } from "./page-view.ts";
+import { ProbeProgress } from "./probe-progress.ts";
 import type { Rule } from "./rule.ts";
 import type { Task } from "./task.ts";
 import { Verdict } from "./verdict.ts";
@@ -23,35 +24,53 @@ const isBack = (entry: Entry): entry is Back => entry instanceof Back;
 
 class Assignment {
 	private readonly task: Task;
-	private readonly happened: Happened;
+	private readonly progress: ProbeProgress;
 
-	private constructor(task: Task, happened: Happened) {
+	private constructor(task: Task, progress: ProbeProgress) {
 		this.task = task;
-		this.happened = happened;
+		this.progress = progress;
 		Object.freeze(this);
 	}
 
-	static of(task: Task, pages: readonly Page[]): Assignment {
-		return new Assignment(task, Happened.empty(pages));
+	static of(task: Task): Assignment {
+		return new Assignment(task, ProbeProgress.unacknowledged());
 	}
 
-	briefing(): Briefing {
-		return Briefing.of(
-			this.task.instructions(),
-			this.acknowledged(),
-			this.acknowledged().pipe(
-				Effect.flatMap(
-					(): Effect.Effect<Page, NoPage> =>
-						Effect.fromNullishOr(this.happened.cursor().current()).pipe(
-							Effect.mapError((): NoPage => NoPage.create()),
-						),
-				),
+	static restored(task: Task, progress: ProbeProgress): Assignment {
+		return new Assignment(task, progress);
+	}
+
+	instructions(): Instructions {
+		return this.task.instructions();
+	}
+
+	acknowledged(): Effect.Effect<Assignment, NotAcknowledged> {
+		return this.progress.requireAcknowledged(this);
+	}
+
+	rules(): Effect.Effect<readonly Rule[], NotAcknowledged> {
+		return this.progress.requireAcknowledged(this.task.rules());
+	}
+
+	accept(
+		verdict: Verdict,
+	): Effect.Effect<Verdict, NotAcknowledged | NotAssigned> {
+		return this.rules().pipe(
+			Effect.flatMap(
+				(rules: readonly Rule[]): Effect.Effect<Verdict, NotAssigned> =>
+					verdict.among(rules),
 			),
-		).withGlossary(this.task.glossary());
+		);
+	}
+
+	pageIn(
+		pages: readonly Page[],
+	): Effect.Effect<PageView, NotAcknowledged | NoPage> {
+		return this.progress.pageIn(pages);
 	}
 
 	standing(): Effect.Effect<readonly Rule[], Instructions> {
-		return this.acknowledged().pipe(
+		return this.rules().pipe(
 			Effect.map((): readonly Rule[] => this.ledger().remaining()),
 			Effect.mapError((): Instructions => this.task.instructions()),
 		);
@@ -59,39 +78,38 @@ class Assignment {
 
 	ledger(): Ledger {
 		return Ledger.of(
-			this.happened
+			this.progress
 				.verdicts()
 				.reduce(
 					(rules: readonly Rule[], verdict: Verdict): readonly Rule[] =>
 						verdict.remainingFrom(rules),
 					this.task.rules(),
 				),
-			this.happened.verdicts(),
+			this.progress.verdicts(),
 		);
 	}
 
-	after(entry: Entry): Assignment {
+	after(entry: Entry, pages: readonly Page[]): Assignment {
 		return new Assignment(
 			this.task,
 			Match.value(entry).pipe(
 				Match.when(
 					isAcknowledgement,
-					(sent: Acknowledgement): Happened =>
-						this.happened.withAcknowledgement(sent),
+					(): ProbeProgress => this.progress.withAcknowledgement(),
 				),
 				Match.when(
 					isVerdict,
-					(verdict: Verdict): Happened => this.happened.withVerdict(verdict),
+					(verdict: Verdict): ProbeProgress =>
+						this.progress.withVerdict(verdict),
 				),
-				Match.when(isForward, (): Happened => this.happened.withForward()),
-				Match.when(isBack, (): Happened => this.happened.withBack()),
+				Match.when(
+					isForward,
+					(): ProbeProgress => this.progress.withForward(pages),
+				),
+				Match.when(isBack, (): ProbeProgress => this.progress.withBack()),
 				Match.exhaustive,
 			),
 		);
-	}
-
-	private acknowledged(): Effect.Effect<readonly Rule[], NotAcknowledged> {
-		return this.happened.requireAcknowledged(this.task.rules());
 	}
 }
 

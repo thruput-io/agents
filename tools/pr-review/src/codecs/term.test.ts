@@ -1,26 +1,33 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
+import { Effect } from "effect";
+import { NotValid } from "../domain/not-valid.ts";
 import { Term } from "../domain/term.ts";
-import { decodeTerm } from "./term.ts";
+import { decodeTermSlug } from "./sub/define-request.ts";
 
 it("a term is read as its lowercase hyphenated slug, with or without brackets", () => {
 	assert.deepEqual(
 		[
-			decodeTerm("[[No optionality]]"),
-			decodeTerm("No optionality"),
-			decodeTerm("  [[Make illegal states unrepresentable]]  "),
+			Effect.runSync(decodeTermSlug("[[No optionality]]")),
+			Effect.runSync(decodeTermSlug("No optionality")),
+			Effect.runSync(
+				decodeTermSlug("  [[Make illegal states unrepresentable]]  "),
+			),
 		],
 		[
-			Term.of({ slug: "no-optionality" }),
-			Term.of({ slug: "no-optionality" }),
-			Term.of({ slug: "make-illegal-states-unrepresentable" }),
+			Term.of(Symbol.for("no-optionality")),
+			Term.of(Symbol.for("no-optionality")),
+			Term.of(Symbol.for("make-illegal-states-unrepresentable")),
 		],
 	);
 });
 
 it("a term with no letters or digits is not decoded", () => {
-	assert.throws(() => decodeTerm(""));
-	assert.throws(() => decodeTerm("   "));
-	assert.throws(() => decodeTerm("[[]]"));
-	assert.throws(() => decodeTerm("---"));
+	assert.deepEqual(
+		["", "   ", "[[]]", "---"].map(
+			(raw: string): boolean =>
+				Effect.runSync(Effect.flip(decodeTermSlug(raw))) instanceof NotValid,
+		),
+		[true, true, true, true],
+	);
 });

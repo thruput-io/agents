@@ -2,153 +2,153 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { projectFiles } from "archunit";
 import {
+	ACTORS,
+	COMPOSITION_ROOTS,
 	dependsOnlyOn,
+	globOf,
+	ISOLATED_WORLDS,
+	PRODUCTION_LAYERS as LAYERS,
 	neverDependsOn,
 	othersNeverDependOn,
 	TSCONFIG_PATH,
 } from "./architecture.ts";
 
-const MOCK_HOST = "{src/mock-server/**,src/generated/mock-server/**}";
-const INTEGRATION_TESTS =
-	"{src/integration-test/**,src/generated/integration-test/**}";
-
 const GENERATED_FILE = /\.g\.ts$/u;
 const NARROW_TEST = /\.narrow-test\.ts$/u;
 const TEST_SUPPORT = /\.test-support\.ts$/u;
 const TEST = /\.(?:test|test-support|narrow-test)\.ts$/u;
+const NON_INDEX_DOMAIN_IMPORT = /from\s+["'](?:\.\.\/)+domain\/(?!index\.ts)/u;
 const DOMAIN_VALUE_IMPORT =
 	/import\s+(?!type\b)[^;]*?from\s+["'](?:\.\.\/)+domain\//u;
+const DOMAIN_CODEC_IMPORT = /Codec\b/u;
 const ZOD_PARSE_CALL = /(?<!JSON)\.(?:parse|safeParse)\(/gu;
+const EXEMPT_FROM_OPAQUE = /\.(?:test|test-support|narrow-test)\.ts$/u;
+const EXEMPT_FROM_NO_PARSE =
+	/(?:parsing\.ts$|\.(?:test|test-support|narrow-test)\.ts$)/u;
 
-const ENTRY_POINTS =
-	"{src/client/main/review-tool.ts,src/client/sub/review-tool-probe.ts}";
-
-const THREE_PARSE_FILES =
-	"{src/client/common/parsing.ts,src/client/common/rule-files.ts,src/persistence/disk/review-file.ts}";
-
-it("only the entry points depend on adapters or persistence", async () => {
+it("only the composition roots depend on adapters or persistence", async () => {
+	const infrastructure = globOf(LAYERS.adapters.all, LAYERS.persistence.all);
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath("src/client/**", { except: { inPath: ENTRY_POINTS } })
+		.inPath(LAYERS.client.all, { except: { inPath: COMPOSITION_ROOTS } })
 		.shouldNot()
 		.dependOnFiles()
-		.inPath("{src/adapters/**,src/persistence/**}")
+		.inPath(infrastructure)
 		.check({ allowEmptyTests: true });
 
 	assert.deepEqual(violations, []);
 });
 
-const EXEMPT_FROM_OPAQUE =
-	/(?:not-yet-implemented|\.(?:test|test-support|narrow-test)\.ts$)/u;
-const EXEMPT_FROM_NO_PARSE =
-	/(?:parsing\.ts$|rule-files\.ts$|review-file\.ts$|\.(?:test|test-support|narrow-test)\.ts$)/u;
-
-it("only the domain and the codecs import values from the domain", async () => {
+it("outside domain and codecs, production code imports domain interfaces only from domain/index.ts", async () => {
+	const opaqueConsumers = globOf(
+		LAYERS.controller.all,
+		LAYERS.client.all,
+		LAYERS.adapters.all,
+		LAYERS.persistence.all,
+	);
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath(
-			"{src/controller/**,src/client/**,src/adapters/**,src/persistence/**}",
-			{
-				except: {
-					inPath: EXEMPT_FROM_OPAQUE,
-				},
-			},
-		)
+		.inPath(opaqueConsumers, { except: { inPath: EXEMPT_FROM_OPAQUE } })
 		.should()
 		.adhereTo(
 			(file: { readonly content: string }): boolean =>
-				!DOMAIN_VALUE_IMPORT.test(file.content),
-			"Outside domain and codecs, domain objects are opaque: use import type only",
+				!(
+					DOMAIN_VALUE_IMPORT.test(file.content) ||
+					NON_INDEX_DOMAIN_IMPORT.test(file.content)
+				),
+			"Outside domain and codecs, import domain interfaces only via import type from domain/index.ts",
 		)
 		.check({ allowEmptyTests: true });
 
 	assert.deepEqual(violations, []);
 });
 
-it("zod parse is called only in the three raw input files, once each", async () => {
-	const forbidden = await projectFiles(TSCONFIG_PATH)
-		.inPath(
-			"{src/domain/**,src/controller/**,src/codecs/**,src/client/**,src/adapters/**,src/persistence/**}",
-			{
-				except: {
-					inPath: EXEMPT_FROM_NO_PARSE,
-				},
-			},
+const importsDomainCodec = (content: string): boolean =>
+	content
+		.split("\n")
+		.some(
+			(line: string) =>
+				line.startsWith("import") && DOMAIN_CODEC_IMPORT.test(line),
+		);
+
+it("domain implementations never import another domain object's codec bridge", async () => {
+	const violations = await projectFiles(TSCONFIG_PATH)
+		.inPath(LAYERS.domain.source, { except: { inPath: EXEMPT_FROM_OPAQUE } })
+		.should()
+		.adhereTo(
+			(file: { readonly content: string }): boolean =>
+				!importsDomainCodec(file.content),
+			"Only codecs may import *Codec bridges from domain modules",
 		)
+		.check({ allowEmptyTests: true });
+
+	assert.deepEqual(violations, []);
+});
+
+it("zod parse is called only in parsing.ts, once", async () => {
+	const layers = globOf(
+		LAYERS.domain.source,
+		LAYERS.controller.all,
+		LAYERS.codecs.all,
+		LAYERS.client.all,
+		LAYERS.adapters.all,
+		LAYERS.persistence.all,
+	);
+	const forbidden = await projectFiles(TSCONFIG_PATH)
+		.inPath(layers, { except: { inPath: EXEMPT_FROM_NO_PARSE } })
 		.should()
 		.adhereTo(
 			(file: { readonly content: string }): boolean =>
 				!ZOD_PARSE_CALL.test(file.content),
-			"zod.parse is allowed only in the three raw input files",
+			"zod.parse is allowed only in parsing.ts",
 		)
 		.check({ allowEmptyTests: true });
-
 	const allowed = await projectFiles(TSCONFIG_PATH)
-		.inPath(THREE_PARSE_FILES)
+		.inPath(LAYERS.client.parsing)
 		.should()
 		.adhereTo(
 			(file: { readonly content: string }): boolean =>
 				Array.from(file.content.matchAll(ZOD_PARSE_CALL)).length === 1,
-			"Each raw input file may call zod.parse at most once",
+			"parsing.ts may call zod.parse at most once",
 		)
 		.check({ allowEmptyTests: true });
 
 	assert.deepEqual([...forbidden, ...allowed], []);
 });
 
-it("nothing depends on an entry point", async () => {
-	assert.deepEqual(await othersNeverDependOn(ENTRY_POINTS), []);
+it("nothing depends on a composition root", async () => {
+	assert.deepEqual(await othersNeverDependOn(COMPOSITION_ROOTS), []);
 });
 
-it("the main controller never depends on the sub controller", async () => {
-	assert.deepEqual(
-		await neverDependsOn("src/controller/main/**", "src/controller/sub/**"),
-		[],
-	);
+it("main and sub controllers are mutually isolated", async () => {
+	const checks = await Promise.all([
+		neverDependsOn(ACTORS.main.controller, ACTORS.sub.controller),
+		neverDependsOn(ACTORS.sub.controller, ACTORS.main.controller),
+	]);
+	assert.deepEqual(checks.flat(), []);
 });
 
-it("the sub controller never depends on the main controller", async () => {
-	assert.deepEqual(
-		await neverDependsOn("src/controller/sub/**", "src/controller/main/**"),
-		[],
-	);
-});
-
-it("the main client never depends on the sub client or the sub controller", async () => {
-	assert.deepEqual(
-		await neverDependsOn(
-			"src/client/main/**",
-			"{src/client/sub/**,src/controller/sub/**}",
+it("main and sub clients are mutually isolated", async () => {
+	const checks = await Promise.all([
+		neverDependsOn(
+			ACTORS.main.client,
+			globOf(ACTORS.sub.client, ACTORS.sub.controller),
 		),
-		[],
-	);
-});
-
-it("the sub client never depends on the main client or the main controller", async () => {
-	assert.deepEqual(
-		await neverDependsOn(
-			"src/client/sub/**",
-			"{src/client/main/**,src/controller/main/**}",
+		neverDependsOn(
+			ACTORS.sub.client,
+			globOf(ACTORS.main.client, ACTORS.main.controller),
 		),
-		[],
-	);
+	]);
+	assert.deepEqual(checks.flat(), []);
 });
 
-it("the mock host depends only on itself and its generated mirror", async () => {
-	assert.deepEqual(await dependsOnlyOn("src/mock-server/**", MOCK_HOST), []);
-});
-
-it("no other folder depends on the mock host or its generated mirror", async () => {
-	assert.deepEqual(await othersNeverDependOn(MOCK_HOST), []);
-});
-
-it("the integration tests depend only on themselves and their generated mirror", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn("src/integration-test/**", INTEGRATION_TESTS),
-		[],
-	);
-});
-
-it("no other folder depends on the integration tests or their generated mirror", async () => {
-	assert.deepEqual(await othersNeverDependOn(INTEGRATION_TESTS), []);
+it("mock-server and integration-test are isolated worlds outside src", async () => {
+	const { mockServer, integrationTest } = ISOLATED_WORLDS;
+	const checks = await Promise.all([
+		dependsOnlyOn(mockServer, mockServer),
+		othersNeverDependOn(mockServer),
+		dependsOnlyOn(integrationTest, integrationTest),
+		othersNeverDependOn(integrationTest),
+	]);
+	assert.deepEqual(checks.flat(), []);
 });
 
 it("generated files exist only in the generated folder", async () => {
@@ -165,10 +165,9 @@ it("generated files exist only in the generated folder", async () => {
 });
 
 it("narrow tests exist only beside adapters and persistence", async () => {
+	const infrastructure = globOf(LAYERS.adapters.all, LAYERS.persistence.all);
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath(NARROW_TEST, {
-			except: { inPath: "{src/adapters/**,src/persistence/**}" },
-		})
+		.inPath(NARROW_TEST, { except: { inPath: infrastructure } })
 		.should()
 		.adhereTo(
 			(): boolean => false,

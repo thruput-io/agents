@@ -3,74 +3,79 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
+import { Effect } from "effect";
+import { NoReview } from "../../domain/no-review.ts";
+import { WorkdirFailed } from "../../domain/workdir-failed.ts";
 import { reviewFileAt } from "./review-file.ts";
 
-const SESSION = "00000000-0000-4000-8000-000000000000";
-
-const emptyPlace = (): {
-	readonly session: string;
-	readonly directory: string;
-} => ({
-	session: SESSION,
-	directory: mkdtempSync(join(tmpdir(), "narrow-disk-")),
-});
-
-const below = (place: {
-	readonly session: string;
-	readonly directory: string;
-}): { readonly session: string; readonly directory: string } => ({
-	session: SESSION,
-	directory: join(place.directory, SESSION),
-});
+const emptyDir = (): string => mkdtempSync(join(tmpdir(), "narrow-disk-"));
 
 const start = {
 	url: "https://host.test/change",
 	pages: ["a.ts:1\tconst a = 1;"],
 };
 
-const turned = { probe: "probe", recorded: "forward" as const };
+const probeProgress = {
+	probe: "probe",
+	progress: {
+		acknowledged: true as const,
+		pageIndex: 1,
+		ledger: [
+			{
+				rule: "Stated purpose",
+				anchor: "a.ts:1",
+				description: "Missing stated purpose",
+			},
+		],
+	},
+};
 
-it("what is written and appended is read back from the ledger folder with one file per probe", async () => {
-	const place = emptyPlace();
+it("what is written for start, probe and posting is read back from the ledger folder with one file per probe", async () => {
+	const dir = emptyDir();
 
-	await reviewFileAt(place).write(start);
-	assert.equal(
-		existsSync(join(place.directory, "ledger", "probe.jsonl")),
-		false,
-	);
-	await reviewFileAt(place).append(turned);
-	assert.equal(
-		existsSync(join(place.directory, "ledger", "probe.jsonl")),
-		true,
-	);
+	await Effect.runPromise(reviewFileAt(dir).writeStart(start, "pending"));
+	assert.equal(existsSync(join(dir, "ledger", "probe-probe.json")), false);
+	await Effect.runPromise(reviewFileAt(dir).writeProbe(probeProgress));
+	await Effect.runPromise(reviewFileAt(dir).writePosting("posted"));
+	assert.equal(existsSync(join(dir, "ledger", "probe-probe.json")), true);
 
-	assert.deepEqual(await reviewFileAt(place).read(), {
+	assert.deepEqual(await Effect.runPromise(reviewFileAt(dir).read()), {
 		start,
-		recordings: [turned],
+		posting: "posted",
+		probes: [probeProgress],
 	});
 });
 
 it("an empty directory has nothing to read", async () => {
-	await assert.rejects(reviewFileAt(emptyPlace()).read(), { code: "ENOENT" });
+	const failed = await Effect.runPromise(
+		Effect.flip(reviewFileAt(emptyDir()).read()),
+	);
+
+	assert.equal(failed instanceof NoReview, true);
 });
 
 it("writing creates the directory of the place when it does not exist yet", async () => {
-	const place = below(emptyPlace());
+	const dir = join(emptyDir(), "nested");
 
-	await reviewFileAt(place).write(start);
+	await Effect.runPromise(reviewFileAt(dir).writeStart(start, "pending"));
 
-	assert.deepEqual(await reviewFileAt(place).read(), {
+	assert.deepEqual(await Effect.runPromise(reviewFileAt(dir).read()), {
 		start,
-		recordings: [],
+		posting: "pending",
+		probes: [],
 	});
 });
 
 it("a file cannot be written where a file is in the way", async () => {
-	const place = below(emptyPlace());
+	const blocker = join(emptyDir(), "blocker");
 
-	writeFileSync(place.directory, "a file");
+	writeFileSync(blocker, "a file");
 
-	await assert.rejects(reviewFileAt(below(place)).write(start), {
-		code: "ENOTDIR",
-	});
+	const failed = await Effect.runPromise(
+		Effect.flip(
+			reviewFileAt(join(blocker, "nested")).writeStart(start, "pending"),
+		),
+	);
+
+	assert.equal(failed instanceof WorkdirFailed, true);
 });

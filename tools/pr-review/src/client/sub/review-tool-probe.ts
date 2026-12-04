@@ -6,20 +6,37 @@ import {
 	notYetImplementedHost,
 } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
 import { reviewStoreOver } from "../../controller/common/reviews.ts";
+import { BriefingController } from "../../controller/sub/briefing-controller.ts";
+import { PagingController } from "../../controller/sub/paging-controller.ts";
+import { ProgressController } from "../../controller/sub/progress-controller.ts";
+import type { Rules } from "../../domain/index.ts";
 import { diskStoreOver } from "../../persistence/disk/disk-store.ts";
 import { reviewFileAt } from "../../persistence/disk/review-file.ts";
-import { rules } from "../common/rules.ts";
+import { loadRules } from "../common/load-rules.ts";
 import { type Printed, run } from "../common/runner.ts";
 import { subTool } from "./sub-commands.ts";
 
 const printed: Printed = await Effect.runPromise(
-	run(
-		subTool(
-			notYetImplementedHost,
-			reviewStoreOver(diskStoreOver(reviewFileAt), rules),
-			notYetImplementedAgent,
-		),
-		process.argv.slice(2),
+	loadRules().pipe(
+		Effect.matchEffect({
+			onSuccess: (rules: Rules): Effect.Effect<Printed> => {
+				const store = reviewStoreOver(diskStoreOver(reviewFileAt), rules);
+
+				return run(
+					subTool(
+						BriefingController.over(store, rules.glossary()),
+						PagingController.over(store),
+						ProgressController.over(
+							notYetImplementedHost,
+							store,
+							notYetImplementedAgent,
+						),
+					),
+					process.argv.slice(2),
+				);
+			},
+			onFailure: (): Effect.Effect<Printed> => run({}, []),
+		}),
 	),
 );
 

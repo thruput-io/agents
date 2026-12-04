@@ -1,20 +1,29 @@
-import type { AcknowledgementRequest as AcknowledgementRequestShape } from "../generated/domain/acknowledgement-request.g.ts";
+import { Effect } from "effect";
+import { NotValid } from "./not-valid.ts";
+
+const texts = new WeakMap<AcknowledgementRequest, string>();
 
 class AcknowledgementRequest {
-	private readonly text: AcknowledgementRequestShape["text"];
-
-	private constructor(shape: AcknowledgementRequestShape) {
-		this.text = shape.text;
+	private constructor() {
 		Object.freeze(this);
 	}
 
-	static of(shape: AcknowledgementRequestShape): AcknowledgementRequest {
-		return new AcknowledgementRequest(shape);
-	}
-
-	static shapeOf(request: AcknowledgementRequest): AcknowledgementRequestShape {
-		return { text: request.text };
+	static create(): AcknowledgementRequest {
+		return new AcknowledgementRequest();
 	}
 }
 
-export { AcknowledgementRequest };
+const acknowledgementRequestCodec = {
+	decode: (text: string): AcknowledgementRequest => {
+		const request = AcknowledgementRequest.create();
+		texts.set(request, text);
+
+		return request;
+	},
+	encode: (request: AcknowledgementRequest): Effect.Effect<string, NotValid> =>
+		Effect.fromNullishOr(texts.get(request)).pipe(
+			Effect.mapError((): NotValid => NotValid.create()),
+		),
+};
+
+export { AcknowledgementRequest, acknowledgementRequestCodec };

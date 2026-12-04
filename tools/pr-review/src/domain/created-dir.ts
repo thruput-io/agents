@@ -1,22 +1,29 @@
-import type { CreatedDir as CreatedDirShape } from "../generated/domain/created-dir.g.ts";
+import { Effect } from "effect";
+import { NotValid } from "./not-valid.ts";
+
+const directories = new WeakMap<CreatedDir, string>();
 
 class CreatedDir {
-	private readonly id: CreatedDirShape["id"];
-	private readonly path: CreatedDirShape["path"];
-
-	private constructor(shape: CreatedDirShape) {
-		this.id = shape.id;
-		this.path = shape.path;
+	private constructor() {
 		Object.freeze(this);
 	}
 
-	static of(shape: CreatedDirShape): CreatedDir {
-		return new CreatedDir(shape);
-	}
-
-	static shapeOf(dir: CreatedDir): CreatedDirShape {
-		return { id: dir.id, path: dir.path };
+	static create(): CreatedDir {
+		return new CreatedDir();
 	}
 }
 
-export { CreatedDir };
+const createdDirCodec = {
+	decode: (path: string): CreatedDir => {
+		const dir = CreatedDir.create();
+		directories.set(dir, path);
+
+		return dir;
+	},
+	encode: (dir: CreatedDir): Effect.Effect<string, NotValid> =>
+		Effect.fromNullishOr(directories.get(dir)).pipe(
+			Effect.mapError((): NotValid => NotValid.create()),
+		),
+};
+
+export { CreatedDir, createdDirCodec };

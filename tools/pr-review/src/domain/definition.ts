@@ -1,20 +1,29 @@
-import type { Definition as DefinitionShape } from "../generated/domain/definition.g.ts";
+import { Effect } from "effect";
+import { NotValid } from "./not-valid.ts";
+
+const texts = new WeakMap<Definition, string>();
 
 class Definition {
-	private readonly text: DefinitionShape["text"];
-
-	private constructor(shape: DefinitionShape) {
-		this.text = shape.text;
+	private constructor() {
 		Object.freeze(this);
 	}
 
-	static of(shape: DefinitionShape): Definition {
-		return new Definition(shape);
-	}
-
-	static shapeOf(definition: Definition): DefinitionShape {
-		return { text: definition.text };
+	static create(): Definition {
+		return new Definition();
 	}
 }
 
-export { Definition };
+const definitionCodec = {
+	decode: (text: string): Definition => {
+		const definition = Definition.create();
+		texts.set(definition, text);
+
+		return definition;
+	},
+	encode: (definition: Definition): Effect.Effect<string, NotValid> =>
+		Effect.fromNullishOr(texts.get(definition)).pipe(
+			Effect.mapError((): NotValid => NotValid.create()),
+		),
+};
+
+export { Definition, definitionCodec };

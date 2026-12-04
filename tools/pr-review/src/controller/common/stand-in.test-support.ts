@@ -5,7 +5,7 @@ import type { Assignment } from "../../domain/assignment.ts";
 import { Back } from "../../domain/back.ts";
 import { Change } from "../../domain/change.ts";
 import { Forward } from "../../domain/forward.ts";
-import { type Happened, History } from "../../domain/history.ts";
+import { History } from "../../domain/history.ts";
 import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
 import type { HostError } from "../../domain/host-error.ts";
 import { NoReview } from "../../domain/no-review.ts";
@@ -19,6 +19,7 @@ import type { Rule } from "../../domain/rule.ts";
 import type { Rules } from "../../domain/rules.ts";
 import {
 	acknowledgementSample,
+	glossarySample,
 	pageSample,
 	probeSample,
 	ruleSample,
@@ -41,6 +42,7 @@ const change: Change = Change.of(urlSample(), session, [pageSample()]);
 const rules: Rules = {
 	probesIn: (): Probes => [taskSample(probe, [purpose, unused])],
 	probesBeside: (): Probes => [taskSample(probe, [purpose, unused])],
+	glossary: glossarySample,
 };
 
 const host: Host = {
@@ -70,6 +72,8 @@ interface SavedStart {
 	readonly probes: Probes;
 }
 
+type Step = readonly [Probe, Recorded];
+
 const startOf = (review: Review): SavedStart =>
 	review.started(
 		(url: TargetUrl, pages: readonly Page[], probes: Probes): SavedStart => ({
@@ -81,21 +85,27 @@ const startOf = (review: Review): SavedStart =>
 
 const currentReview = (
 	starts: readonly SavedStart[],
-	happened: readonly Happened[],
+	steps: readonly Step[],
 ): Effect.Effect<Review, NoReview> =>
 	Effect.fromNullishOr(starts.at(-1)).pipe(
 		Effect.map(
 			({ url, pages, probes }: SavedStart): Review =>
-				History.of(url, pages, happened).reviewOf(probes),
+				steps
+					.reduce(
+						(history: History, [holder, recorded]: Step): History =>
+							history.after(holder, recorded),
+						History.of(url, pages, []),
+					)
+					.reviewOf(probes),
 		),
 		Effect.mapError((): NoReview => NoReview.create()),
 	);
 
 const emptyStore = (): ReviewStore => {
 	const starts: SavedStart[] = [];
-	const happened: Happened[] = [];
+	const steps: Step[] = [];
 	const current = (): Effect.Effect<Review, NoReview> =>
-		currentReview(starts, happened);
+		currentReview(starts, steps);
 
 	return {
 		save: (_workdir: Session, review: Review): Effect.Effect<Review> =>
@@ -114,7 +124,7 @@ const emptyStore = (): ReviewStore => {
 			recorded: Recorded,
 		): Effect.Effect<Review, NoReview> =>
 			Effect.sync((): void => {
-				happened.push([holder, recorded]);
+				steps.push([holder, recorded]);
 			}).pipe(Effect.flatMap(current)),
 	};
 };

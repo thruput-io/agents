@@ -13,6 +13,7 @@ import type { Outcome } from "../../domain/posting.ts";
 import type { Rule } from "../../domain/rule.ts";
 import type { Rules } from "../../domain/rules.ts";
 import {
+	glossarySample,
 	probeSample,
 	ruleSample,
 	sessionSample,
@@ -36,6 +37,7 @@ const probes: Probes = [taskSample(probeSample("probe-1"), [purpose])];
 const rules: Rules = {
 	probesIn: (): Probes => probes,
 	probesBeside: (): Probes => probes,
+	glossary: glossarySample,
 };
 
 const host: Host = {

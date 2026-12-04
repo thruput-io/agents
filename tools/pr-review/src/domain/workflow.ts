@@ -1,20 +1,30 @@
-import type { Workflow as WorkflowShape } from "../generated/domain/workflow.g.ts";
+import { Effect } from "effect";
+import { NotValid } from "./not-valid.ts";
+
+const stepLists = new WeakMap<Workflow, readonly string[]>();
 
 class Workflow {
-	private readonly steps: WorkflowShape["steps"];
-
-	private constructor(shape: WorkflowShape) {
-		this.steps = shape.steps;
+	private constructor() {
 		Object.freeze(this);
 	}
 
-	static of(shape: WorkflowShape): Workflow {
-		return new Workflow(shape);
-	}
-
-	static shapeOf(workflow: Workflow): WorkflowShape {
-		return { steps: workflow.steps };
+	static create(): Workflow {
+		return new Workflow();
 	}
 }
 
-export { Workflow };
+const workflowCodec = {
+	decode: (steps: readonly string[]): Workflow => {
+		const workflow = Workflow.create();
+		stepLists.set(workflow, [...steps]);
+
+		return workflow;
+	},
+	encode: (workflow: Workflow): Effect.Effect<string[], NotValid> =>
+		Effect.fromNullishOr(stepLists.get(workflow)).pipe(
+			Effect.map((steps: readonly string[]): string[] => [...steps]),
+			Effect.mapError((): NotValid => NotValid.create()),
+		),
+};
+
+export { Workflow, workflowCodec };

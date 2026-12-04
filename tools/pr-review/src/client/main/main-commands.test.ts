@@ -4,36 +4,64 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { rulebookSample } from "../../codecs/rulebook.test-support.ts";
-import { decodeRulebook } from "../../codecs/rulebook.ts";
-import { sessionAt } from "../../codecs/session.test-support.ts";
-import { encodeAskedSession } from "../../codecs/session.ts";
 import {
 	agent,
 	emptyStore,
-	host,
 } from "../../controller/common/stand-in.test-support.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
+import { Change } from "../../domain/change.ts";
+import { createdDirCodec } from "../../domain/created-dir.ts";
+import type { HandledUrl, Host, NotReviewable } from "../../domain/host.ts";
+import type { HostError } from "../../domain/host-error.ts";
+import type { PackagedChange } from "../../domain/packaged-change.ts";
+import type { Outcome } from "../../domain/posting.ts";
+import { pageOf, sessionAt, urlAt } from "../../domain/sample.test-support.ts";
+import { Session } from "../../domain/session.ts";
+import type { TargetUrl } from "../../domain/target-url.ts";
+import { rulebookSample } from "../common/rulebook.test-support.ts";
+import { rulesOver } from "../common/rules.ts";
 import { type Commands, type Printed, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
+
+const savedSession = sessionAt("/work");
+const change: Change = Change.of(
+	urlAt("https://host.test/change"),
+	savedSession,
+	[pageOf("a page")],
+);
+
+const host: Host = {
+	canHandle: (): Effect.Effect<HandledUrl> =>
+		Effect.succeed({
+			getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
+				Effect.succeed({
+					unpackTo: (): Effect.Effect<Change> => Effect.succeed(change),
+				}),
+		}),
+	postReport: (
+		_to: TargetUrl,
+		outcome: Outcome,
+	): Effect.Effect<Outcome, HostError> => Effect.succeed(outcome),
+};
 
 const tool = (): Commands =>
 	mainTool(
 		MainController.over(host, emptyStore(), agent),
-		decodeRulebook(rulebookSample),
+		rulesOver(rulebookSample),
 	);
 
 const emptyWorkdir = (): string => mkdtempSync(join(tmpdir(), "main-cmd-"));
 
-const { session } = encodeAskedSession(sessionAt("/work"));
+const session = Effect.runSync(
+	createdDirCodec.encode(Session.directoryOf(savedSession)),
+);
 
 const standingIn = ({
 	line,
 	exitCode,
 }: Printed): readonly (boolean | number)[] => [
 	line.includes('"Stated purpose"'),
-	line.includes('"posted":true'),
-	line.includes('"postFailed":true'),
+	line.includes('"posting":"pending"'),
 	exitCode,
 ];
 
@@ -42,7 +70,7 @@ it("prepare answers how the new review stands", () => {
 		run(tool(), ["prepare", "https://host.test/change", emptyWorkdir()]),
 	);
 
-	assert.deepEqual(standingIn(printed), [true, false, false, 0]);
+	assert.deepEqual(standingIn(printed), [true, true, 0]);
 });
 
 it("prepare without a workdir is answered as not valid", () => {
@@ -51,7 +79,7 @@ it("prepare without a workdir is answered as not valid", () => {
 	);
 
 	assert.deepEqual(printed, {
-		line: '{"failure":"not-valid"}\n',
+		line: '{"failure":"notValid"}\n',
 		exitCode: 1,
 	});
 });
@@ -59,10 +87,15 @@ it("prepare without a workdir is answered as not valid", () => {
 it("status of a session without a review is answered as no review", () => {
 	assert.deepEqual(
 		Effect.runSync(
-			run(tool(), ["status", encodeAskedSession(sessionAt("/work")).session]),
+			run(tool(), [
+				"status",
+				Effect.runSync(
+					createdDirCodec.encode(Session.directoryOf(sessionAt("/work"))),
+				),
+			]),
 		),
 		{
-			line: '{"failure":"no-review"}\n',
+			line: '{"failure":"noReview"}\n',
 			exitCode: 1,
 		},
 	);
@@ -77,7 +110,7 @@ it("status after prepare answers how the review stands", () => {
 
 	assert.deepEqual(
 		standingIn(Effect.runSync(run(commands, ["status", session]))),
-		[true, false, false, 0],
+		[true, true, 0],
 	);
 });
 

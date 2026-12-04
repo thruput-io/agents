@@ -2,31 +2,24 @@ import { Effect } from "effect";
 import document from "../../../schemas/review-tool-probe.openapi.json" with {
 	type: "json",
 };
-import {
-	encodeInstructionsAnswer,
-	encodeRulesAnswer,
-	encodeStandingAnswer,
-} from "../../codecs/answer.ts";
-import { encodeDefinition, encodePage } from "../../codecs/domain-codecs.ts";
-import { BriefingController } from "../../controller/sub/briefing-controller.ts";
-import { PagingController } from "../../controller/sub/paging-controller.ts";
-import { ProgressController } from "../../controller/sub/progress-controller.ts";
-import type { Acknowledgement } from "../../domain/acknowledgement.ts";
-import type { Agent } from "../../domain/agent.ts";
-import type { Definition } from "../../domain/definition.ts";
-import type { Host } from "../../domain/host.ts";
-import type { Instructions } from "../../domain/instructions.ts";
-import type { NoReview } from "../../domain/no-review.ts";
-import type { Page } from "../../domain/page.ts";
-import type { Probe } from "../../domain/probe.ts";
-import type { ReviewStore } from "../../domain/review-store.ts";
-import type { Rule } from "../../domain/rule.ts";
-import {
-	type Answer,
-	failureAnswer,
-	helpAnswer,
-	notReadyAnswer,
-} from "../common/answer.ts";
+import { encodeAckResponse } from "../../codecs/sub/ack-response.ts";
+import { encodeDefineResponse } from "../../codecs/sub/define-response.ts";
+import { encodeInstructionsResponse } from "../../codecs/sub/instructions-response.ts";
+import { encodeNextResponse } from "../../codecs/sub/next-response.ts";
+import { encodePrevResponse } from "../../codecs/sub/prev-response.ts";
+import { encodeReportResponse } from "../../codecs/sub/report-response.ts";
+import { encodeRulesResponse } from "../../codecs/sub/rules-response.ts";
+import type { BriefingController } from "../../controller/sub/briefing-controller.ts";
+import type { PagingController } from "../../controller/sub/paging-controller.ts";
+import type { ProgressController } from "../../controller/sub/progress-controller.ts";
+import type {
+	Acknowledgement,
+	Instructions,
+	NoReview,
+	Probe,
+	Rule,
+} from "../../domain/index.ts";
+import { type Answer, helpAnswer } from "../common/answer.ts";
 import {
 	type Arguments,
 	ackCommandOf,
@@ -44,74 +37,72 @@ type Standing = Effect.Effect<readonly Rule[], NoReview | Instructions>;
 
 const briefingCommands = (briefing: BriefingController): Commands => ({
 	instructions: (commandArguments: Arguments): Answered =>
-		instructionsCommandOf(commandArguments).pipe(
-			Effect.flatMap((probe: Probe) => briefing.instructions(probe)),
-			Effect.map((instructions: Instructions) =>
-				encodeInstructionsAnswer(instructions),
+		encodeInstructionsResponse(
+			instructionsCommandOf(commandArguments).pipe(
+				Effect.flatMap((probe: Probe) => briefing.instructions(probe)),
 			),
-			Effect.mapError(failureAnswer),
 		),
 	rules: (commandArguments: Arguments): Answered =>
-		rulesCommandOf(commandArguments).pipe(
-			Effect.flatMap((probe: Probe) => briefing.rules(probe)),
-			Effect.map((rules: readonly Rule[]) => encodeRulesAnswer(rules)),
-			Effect.mapError(failureAnswer),
+		encodeRulesResponse(
+			rulesCommandOf(commandArguments).pipe(
+				Effect.flatMap((probe: Probe) => briefing.rules(probe)),
+			),
 		),
 	define: (commandArguments: Arguments): Answered =>
-		defineCommandOf(commandArguments).pipe(
-			Effect.flatMap(({ probe, term }) => briefing.define(probe, term)),
-			Effect.map((definition: Definition) => encodeDefinition(definition)),
-			Effect.mapError(failureAnswer),
+		encodeDefineResponse(
+			defineCommandOf(commandArguments).pipe(
+				Effect.flatMap(({ probe, term }) => briefing.define(probe, term)),
+			),
 		),
 });
 
 const pagingCommands = (paging: PagingController): Commands => ({
 	next: (commandArguments: Arguments): Answered =>
-		nextCommandOf(commandArguments).pipe(
-			Effect.flatMap(({ probe, turn }) => paging.next(probe, turn)),
-			Effect.map((page: Page) => encodePage(page)),
-			Effect.mapError(failureAnswer),
+		encodeNextResponse(
+			nextCommandOf(commandArguments).pipe(
+				Effect.flatMap(({ probe, turn }) => paging.next(probe, turn)),
+			),
 		),
 	prev: (commandArguments: Arguments): Answered =>
-		prevCommandOf(commandArguments).pipe(
-			Effect.flatMap(({ probe, turn }) => paging.prev(probe, turn)),
-			Effect.map((page: Page) => encodePage(page)),
-			Effect.mapError(failureAnswer),
+		encodePrevResponse(
+			prevCommandOf(commandArguments).pipe(
+				Effect.flatMap(({ probe, turn }) => paging.prev(probe, turn)),
+			),
 		),
 });
 
 const progressCommands = (progress: ProgressController): Commands => ({
 	ack: (commandArguments: Arguments): Answered =>
-		ackCommandOf(commandArguments).pipe(
-			Effect.flatMap(
-				({ probe, sent }): Standing =>
-					sent.pipe(
-						Effect.matchEffect({
-							onSuccess: (acknowledgement: Acknowledgement): Standing =>
-								progress.ack(probe, acknowledgement),
-							onFailure: (): Standing => progress.standing(probe),
-						}),
-					),
+		encodeAckResponse(
+			ackCommandOf(commandArguments).pipe(
+				Effect.flatMap(
+					({ probe, sent }): Standing =>
+						sent.pipe(
+							Effect.matchEffect({
+								onSuccess: (acknowledgement: Acknowledgement): Standing =>
+									progress.ack(probe, acknowledgement),
+								onFailure: (): Standing => progress.standing(probe),
+							}),
+						),
+				),
 			),
-			Effect.map((remaining: readonly Rule[]) =>
-				encodeStandingAnswer(remaining),
-			),
-			Effect.mapError(notReadyAnswer),
 		),
 	report: (commandArguments: Arguments): Answered =>
-		reportCommandOf(commandArguments).pipe(
-			Effect.flatMap(({ probe, verdict }) => progress.report(probe, verdict)),
-			Effect.map((remaining: readonly Rule[]) =>
-				encodeStandingAnswer(remaining),
+		encodeReportResponse(
+			reportCommandOf(commandArguments).pipe(
+				Effect.flatMap(({ probe, verdict }) => progress.report(probe, verdict)),
 			),
-			Effect.mapError(notReadyAnswer),
 		),
 });
 
-const subTool = (host: Host, store: ReviewStore, agent: Agent): Commands => ({
-	...briefingCommands(BriefingController.over(store)),
-	...pagingCommands(PagingController.over(store)),
-	...progressCommands(ProgressController.over(host, store, agent)),
+const subTool = (
+	briefing: BriefingController,
+	paging: PagingController,
+	progress: ProgressController,
+): Commands => ({
+	...briefingCommands(briefing),
+	...pagingCommands(paging),
+	...progressCommands(progress),
 	"-h": (): Answered => Effect.succeed(helpAnswer(document)),
 });
 

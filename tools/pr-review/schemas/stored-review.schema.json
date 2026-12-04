@@ -1,0 +1,225 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "StoredReview",
+	"description": "What the store holds for a review: start metadata, posting state, and probe progress",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"start": {
+			"$ref": "#/$defs/StoredStart"
+		},
+		"posting": {
+			"$ref": "#/$defs/PostingState"
+		},
+		"probes": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/StoredProbeProgress"
+			}
+		}
+	},
+	"required": ["start", "posting", "probes"],
+	"$defs": {
+		"TargetAddress": {
+			"description": "The address of the change to review",
+			"type": "string",
+			"minLength": 1
+		},
+		"PageText": {
+			"description": "One page of the surface",
+			"type": "string",
+			"minLength": 1
+		},
+		"ProbeHandle": {
+			"description": "What a sub agent holds for its part of a review",
+			"type": "string",
+			"minLength": 1
+		},
+		"SessionId": {
+			"description": "What identifies the review",
+			"type": "string",
+			"format": "uuid"
+		},
+		"WorkdirPath": {
+			"description": "The path of the directory a review is kept in",
+			"type": "string",
+			"minLength": 1
+		},
+		"RuleId": {
+			"description": "One rule a change is judged against, by its id",
+			"type": "string",
+			"minLength": 1
+		},
+		"Anchor": {
+			"description": "Where on the surface a violation is reported",
+			"type": "string",
+			"minLength": 1
+		},
+		"ViolationDescription": {
+			"description": "What the code does wrong for a reported violation",
+			"type": "string",
+			"minLength": 1
+		},
+		"PageIndex": {
+			"description": "Zero-based index of the current page for a probe",
+			"type": "integer",
+			"minimum": 0
+		},
+		"PostingState": {
+			"description": "Whether posting the review is pending, posted, or failed",
+			"type": "string",
+			"enum": ["pending", "posted", "failed"]
+		},
+		"LedgerEntry": {
+			"description": "One judged rule in the ledger: a violation with anchor and description, clean, or N/A",
+			"oneOf": [
+				{
+					"description": "A violation found for the rule",
+					"type": "object",
+					"properties": {
+						"rule": {
+							"$ref": "#/$defs/RuleId"
+						},
+						"anchor": {
+							"$ref": "#/$defs/Anchor"
+						},
+						"description": {
+							"$ref": "#/$defs/ViolationDescription"
+						}
+					},
+					"required": ["rule", "anchor", "description"],
+					"additionalProperties": false
+				},
+				{
+					"description": "The rule passed with no violation",
+					"type": "object",
+					"properties": {
+						"rule": {
+							"$ref": "#/$defs/RuleId"
+						},
+						"verdict": {
+							"const": "clean"
+						}
+					},
+					"required": ["rule", "verdict"],
+					"additionalProperties": false
+				},
+				{
+					"description": "The rule does not apply to this change",
+					"type": "object",
+					"properties": {
+						"rule": {
+							"$ref": "#/$defs/RuleId"
+						},
+						"verdict": {
+							"const": "N/A"
+						}
+					},
+					"required": ["rule", "verdict"],
+					"additionalProperties": false
+				}
+			]
+		},
+		"StoredStart": {
+			"description": "What a review was started from",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"url": {
+					"$ref": "#/$defs/TargetAddress"
+				},
+				"pages": {
+					"description": "The pages of the surface",
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/PageText"
+					}
+				}
+			},
+			"required": ["url", "pages"]
+		},
+		"StoredProbeState": {
+			"description": "Stored progress for one probe: unacknowledged, or acknowledged with page index and ledger",
+			"oneOf": [
+				{
+					"description": "The probe has not yet acknowledged its instructions",
+					"type": "object",
+					"properties": {
+						"acknowledged": {
+							"const": false
+						}
+					},
+					"required": ["acknowledged"],
+					"additionalProperties": false
+				},
+				{
+					"description": "The probe has acknowledged its instructions and holds its page index and ledger",
+					"type": "object",
+					"properties": {
+						"acknowledged": {
+							"const": true
+						},
+						"pageIndex": {
+							"$ref": "#/$defs/PageIndex"
+						},
+						"ledger": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/LedgerEntry"
+							}
+						}
+					},
+					"required": ["acknowledged", "pageIndex", "ledger"],
+					"additionalProperties": false
+				}
+			]
+		},
+		"StoredProbeProgress": {
+			"description": "Stored state for one probe handle",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"probe": {
+					"$ref": "#/$defs/ProbeHandle"
+				},
+				"progress": {
+					"$ref": "#/$defs/StoredProbeState"
+				}
+			},
+			"required": ["probe", "progress"]
+		},
+		"StoredPlace": {
+			"description": "Where the file of a review is kept",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"session": {
+					"$ref": "#/$defs/SessionId"
+				},
+				"directory": {
+					"$ref": "#/$defs/WorkdirPath"
+				}
+			},
+			"required": ["session", "directory"]
+		},
+		"StoredProbe": {
+			"description": "What the session of a sub agent holds: its part of a review, and where that review is kept",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"name": {
+					"$ref": "#/$defs/ProbeName"
+				},
+				"place": {
+					"$ref": "#/$defs/StoredPlace"
+				}
+			},
+			"required": ["name", "place"]
+		},
+		"ProbeName": {
+			"description": "The name of the part of the review",
+			"type": "string",
+			"minLength": 1
+		}
+	}
+}

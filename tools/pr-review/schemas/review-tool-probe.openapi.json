@@ -32,7 +32,14 @@
 						}
 					},
 					"default": {
-						"$ref": "#/components/responses/Failed"
+						"description": "Why instructions failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LookupFailure"
+								}
+							}
+						}
 					}
 				}
 			}
@@ -63,7 +70,21 @@
 						}
 					},
 					"default": {
-						"$ref": "#/components/responses/NotReady"
+						"description": "The detailed instructions when the sub agent has not acknowledged them, or why ack failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"oneOf": [
+										{
+											"$ref": "#/components/schemas/Instructions"
+										},
+										{
+											"$ref": "#/components/schemas/LookupFailure"
+										}
+									]
+								}
+							}
+						}
 					}
 				}
 			}
@@ -71,7 +92,7 @@
 		"/rules": {
 			"put": {
 				"operationId": "rules",
-				"description": "rules <probe>: answers the rules of the probe.",
+				"description": "rules <probe>: answers the rules of the probe as defined by the governance schema.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -94,7 +115,14 @@
 						}
 					},
 					"default": {
-						"$ref": "#/components/responses/Failed"
+						"description": "Why rules failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GatedFailure"
+								}
+							}
+						}
 					}
 				}
 			}
@@ -102,7 +130,7 @@
 		"/define": {
 			"put": {
 				"operationId": "define",
-				"description": "define <probe> <term>: answers the definition of the term.",
+				"description": "define <probe> <term>: answers the governance entry for the term.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -119,13 +147,20 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "domain.openapi.json#/components/schemas/DefinitionText"
+									"$ref": "#/components/schemas/DefinitionText"
 								}
 							}
 						}
 					},
 					"default": {
-						"$ref": "#/components/responses/Failed"
+						"description": "Why define failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DefineFailure"
+								}
+							}
+						}
 					}
 				}
 			}
@@ -133,7 +168,7 @@
 		"/next": {
 			"put": {
 				"operationId": "next",
-				"description": "next <probe>: answers the next page of the surface.",
+				"description": "next <probe>: answers the next page of the surface as { page, total, content }.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -146,17 +181,24 @@
 				},
 				"responses": {
 					"200": {
-						"description": "The next page of the surface",
+						"description": "The next page of the surface with its 1-based page number and total page count",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "domain.openapi.json#/components/schemas/PageText"
+									"$ref": "#/components/schemas/PageView"
 								}
 							}
 						}
 					},
 					"default": {
-						"$ref": "#/components/responses/Failed"
+						"description": "Why next failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageFailure"
+								}
+							}
+						}
 					}
 				}
 			}
@@ -164,7 +206,7 @@
 		"/prev": {
 			"put": {
 				"operationId": "prev",
-				"description": "prev <probe>: answers the previous page of the surface.",
+				"description": "prev <probe>: answers the previous page of the surface as { page, total, content }.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -177,17 +219,24 @@
 				},
 				"responses": {
 					"200": {
-						"description": "The previous page of the surface",
+						"description": "The previous page of the surface with its 1-based page number and total page count",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "domain.openapi.json#/components/schemas/PageText"
+									"$ref": "#/components/schemas/PageView"
 								}
 							}
 						}
 					},
 					"default": {
-						"$ref": "#/components/responses/Failed"
+						"description": "Why prev failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageFailure"
+								}
+							}
+						}
 					}
 				}
 			}
@@ -195,13 +244,13 @@
 		"/report": {
 			"put": {
 				"operationId": "report",
-				"description": "report <probe> <rule>: records that the rule is judged and answers the rules still to judge.",
+				"description": "report '<json>': records one rule verdict and answers remaining rule ids. Pass one JSON object matching one of: {\"probe\":\"<probe>\",\"rule\":\"<rule-id>\",\"anchor\":\"<path:line>\",\"description\":\"<what is wrong>\"} | {\"probe\":\"<probe>\",\"rule\":\"<rule-id>\",\"verdict\":\"clean\"} | {\"probe\":\"<probe>\",\"rule\":\"<rule-id>\",\"verdict\":\"N/A\"}.",
 				"requestBody": {
 					"required": true,
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/ReportArguments"
+								"$ref": "#/components/schemas/CommandReport"
 							}
 						}
 					}
@@ -218,49 +267,165 @@
 						}
 					},
 					"default": {
-						"$ref": "#/components/responses/NotReady"
+						"description": "The detailed instructions when the sub agent has not acknowledged them, or why report failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"oneOf": [
+										{
+											"$ref": "#/components/schemas/Instructions"
+										},
+										{
+											"$ref": "#/components/schemas/ReportFailure"
+										}
+									]
+								}
+							}
+						}
 					}
 				}
 			}
 		}
 	},
 	"components": {
-		"responses": {
-			"Failed": {
-				"description": "Why the command failed",
-				"content": {
-					"application/json": {
-						"schema": {
-							"$ref": "failures.schema.json"
-						}
-					}
-				}
-			},
-			"NotReady": {
-				"description": "The detailed instructions when the sub agent has not acknowledged them, or why the command failed",
-				"content": {
-					"application/json": {
-						"schema": {
-							"anyOf": [
-								{
-									"$ref": "#/components/schemas/Instructions"
-								},
-								{
-									"$ref": "failures.schema.json"
-								}
-							]
-						}
-					}
-				}
-			}
-		},
 		"schemas": {
+			"ProbeHandle": {
+				"description": "What a sub agent holds for its part of a review",
+				"type": "string",
+				"minLength": 1
+			},
+			"RuleId": {
+				"description": "One rule a change is judged against, by its id",
+				"type": "string",
+				"minLength": 1
+			},
+			"Anchor": {
+				"description": "Where on the surface a violation is reported",
+				"type": "string",
+				"minLength": 1
+			},
+			"ViolationDescription": {
+				"description": "What the code does wrong for a reported violation",
+				"type": "string",
+				"minLength": 1
+			},
+			"DefinitionText": {
+				"description": "What a term means",
+				"type": "string",
+				"minLength": 1
+			},
+			"PageText": {
+				"description": "One page of the surface",
+				"type": "string",
+				"minLength": 1
+			},
+			"PageView": {
+				"description": "One page of the surface together with its 1-based page number and total page count",
+				"type": "object",
+				"properties": {
+					"page": {
+						"description": "1-based index of this page",
+						"type": "integer",
+						"minimum": 1
+					},
+					"total": {
+						"description": "Total number of pages in the surface",
+						"type": "integer",
+						"minimum": 1
+					},
+					"content": {
+						"$ref": "#/components/schemas/PageText"
+					}
+				},
+				"required": ["page", "total", "content"],
+				"additionalProperties": false
+			},
+			"WorkflowStep": {
+				"description": "One step a sub agent follows",
+				"type": "string",
+				"minLength": 1
+			},
+			"ProbeTask": {
+				"description": "What a probe does, said to the probe itself",
+				"type": "string",
+				"minLength": 1
+			},
+			"UsageLine": {
+				"description": "How one command of the review tool is called and what it answers",
+				"type": "string",
+				"minLength": 1
+			},
+			"AcknowledgementRequestText": {
+				"description": "What a sub agent sends back to show it read its instructions",
+				"type": "string",
+				"minLength": 1
+			},
+			"LookupFailure": {
+				"description": "Why a probe lookup failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "noReview"]
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"GatedFailure": {
+				"description": "Why an acknowledgement-gated command failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "noReview", "notAcknowledged"]
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"DefineFailure": {
+				"description": "Why define failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "noReview", "notDefined"]
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"PageFailure": {
+				"description": "Why paging failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "noReview", "notAcknowledged", "noPage"]
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"ReportFailure": {
+				"description": "Why report failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "noReview", "notAcknowledged", "notAssigned"]
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
 			"ProbeArguments": {
 				"description": "What a command that takes only the probe is given",
 				"type": "object",
 				"properties": {
 					"probe": {
-						"$ref": "domain.openapi.json#/components/schemas/ProbeToken"
+						"$ref": "#/components/schemas/ProbeHandle"
 					}
 				},
 				"required": ["probe"]
@@ -270,7 +435,7 @@
 				"type": "object",
 				"properties": {
 					"probe": {
-						"$ref": "domain.openapi.json#/components/schemas/ProbeToken"
+						"$ref": "#/components/schemas/ProbeHandle"
 					},
 					"acknowledgement": {
 						"$ref": "#/components/schemas/SentAcknowledgement"
@@ -283,7 +448,7 @@
 				"type": "object",
 				"properties": {
 					"probe": {
-						"$ref": "domain.openapi.json#/components/schemas/ProbeToken"
+						"$ref": "#/components/schemas/ProbeHandle"
 					},
 					"term": {
 						"$ref": "#/components/schemas/AskedTerm"
@@ -291,29 +456,71 @@
 				},
 				"required": ["probe", "term"]
 			},
-			"ReportArguments": {
-				"description": "What report is given, in the order written on the command line",
-				"type": "object",
-				"properties": {
-					"probe": {
-						"$ref": "domain.openapi.json#/components/schemas/ProbeToken"
+			"CommandReport": {
+				"description": "What report is given: a violation (rule, anchor, description), clean, or N/A",
+				"oneOf": [
+					{
+						"description": "Report a violation on a rule",
+						"type": "object",
+						"properties": {
+							"probe": {
+								"$ref": "#/components/schemas/ProbeHandle"
+							},
+							"rule": {
+								"$ref": "#/components/schemas/RuleId"
+							},
+							"anchor": {
+								"$ref": "#/components/schemas/Anchor"
+							},
+							"description": {
+								"$ref": "#/components/schemas/ViolationDescription"
+							}
+						},
+						"required": ["probe", "rule", "anchor", "description"],
+						"additionalProperties": false
 					},
-					"rule": {
-						"$ref": "domain.openapi.json#/components/schemas/RuleId"
+					{
+						"description": "Report that a rule passed with no violation",
+						"type": "object",
+						"properties": {
+							"probe": {
+								"$ref": "#/components/schemas/ProbeHandle"
+							},
+							"rule": {
+								"$ref": "#/components/schemas/RuleId"
+							},
+							"verdict": {
+								"const": "clean"
+							}
+						},
+						"required": ["probe", "rule", "verdict"],
+						"additionalProperties": false
+					},
+					{
+						"description": "Report that a rule is not applicable",
+						"type": "object",
+						"properties": {
+							"probe": {
+								"$ref": "#/components/schemas/ProbeHandle"
+							},
+							"rule": {
+								"$ref": "#/components/schemas/RuleId"
+							},
+							"verdict": {
+								"const": "N/A"
+							}
+						},
+						"required": ["probe", "rule", "verdict"],
+						"additionalProperties": false
 					}
-				},
-				"required": ["probe", "rule"]
+				]
 			},
 			"Rules": {
-				"description": "The rules of a probe",
+				"description": "The rules of a probe, using the governance rule shape as-is",
 				"type": "object",
 				"properties": {
 					"rules": {
-						"description": "The rules of the probe, by their ids",
-						"type": "array",
-						"items": {
-							"$ref": "domain.openapi.json#/components/schemas/RuleId"
-						}
+						"$ref": "rules.g.schema.json#/properties/rules"
 					}
 				},
 				"required": ["rules"]
@@ -326,7 +533,7 @@
 						"description": "The rules not yet judged, by their ids",
 						"type": "array",
 						"items": {
-							"$ref": "domain.openapi.json#/components/schemas/RuleId"
+							"$ref": "#/components/schemas/RuleId"
 						}
 					}
 				},
@@ -340,30 +547,33 @@
 						"description": "The steps to follow, in order",
 						"type": "array",
 						"items": {
-							"$ref": "domain.openapi.json#/components/schemas/WorkflowStep"
+							"$ref": "#/components/schemas/WorkflowStep"
 						}
 					},
 					"context": {
-						"$ref": "domain.openapi.json#/components/schemas/ProbeTask"
+						"$ref": "#/components/schemas/ProbeTask"
 					},
 					"usage": {
 						"description": "How each command is called",
 						"type": "array",
 						"items": {
-							"$ref": "domain.openapi.json#/components/schemas/UsageLine"
+							"$ref": "#/components/schemas/UsageLine"
 						}
 					},
 					"request": {
-						"$ref": "domain.openapi.json#/components/schemas/AcknowledgementRequestText"
+						"$ref": "#/components/schemas/AcknowledgementRequestText"
 					}
 				},
-				"required": ["workflow", "context", "usage", "request"]
+				"required": ["workflow", "context", "usage", "request"],
+				"additionalProperties": false
 			},
 			"SentAcknowledgement": {
+				"description": "The text a sub agent sent to acknowledge its instructions",
 				"type": "string",
 				"minLength": 1
 			},
 			"AskedTerm": {
+				"description": "The term a sub agent asked to define, as written on the command line",
 				"type": "string",
 				"minLength": 1
 			}

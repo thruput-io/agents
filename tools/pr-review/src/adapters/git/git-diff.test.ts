@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
-import { decodePage } from "../../codecs/domain-codecs.ts";
+import { Effect } from "effect";
+import { type Page, pageCodec } from "../../domain/page.ts";
+import { pageOf } from "../../domain/sample.test-support.ts";
 import { pagesOf } from "./git-diff.ts";
 
 const diff = [
@@ -28,8 +30,21 @@ const diff = [
 ].join("\n");
 
 it("a diff gives a page per changed file, with the place of each added line", () => {
-	assert.deepEqual(pagesOf(diff), [
-		decodePage("\tfirst\nsrc/one.ts:2\tnew\nsrc/one.ts:3\tadded"),
-		decodePage("two.ts:11\televen"),
-	]);
+	const actual = Effect.runSync(
+		pagesOf(diff).pipe(
+			Effect.flatMap((pages: readonly Page[]) =>
+				Effect.all(pages.map(pageCodec.encode)),
+			),
+		),
+	);
+	const expected = Effect.runSync(
+		Effect.all([
+			pageCodec.encode(
+				pageOf("\tfirst\nsrc/one.ts:2\tnew\nsrc/one.ts:3\tadded"),
+			),
+			pageCodec.encode(pageOf("two.ts:11\televen")),
+		]),
+	);
+
+	assert.deepEqual(actual, expected);
 });

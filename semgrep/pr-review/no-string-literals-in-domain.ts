@@ -2,14 +2,18 @@ import type { Rule as RuleShape } from "../tools/pr-review/src/generated/domain/
 
 class Sample {
 	// ok: no-string-literals-in-domain
-	private readonly id: RuleShape["id"];
+	private readonly shape: RuleShape;
 
 	private constructor(shape: RuleShape) {
-		this.id = shape.id;
+		this.shape = shape;
 	}
 
 	static of(shape: RuleShape): Sample {
 		return new Sample(shape);
+	}
+
+	id(): RuleShape {
+		return this.shape;
 	}
 
 	label(): string {
@@ -19,7 +23,7 @@ class Sample {
 
 	template(): string {
 		// ruleid: no-string-literals-in-domain
-		return `value:${this.id}`;
+		return `value:${this.shape.id}`;
 	}
 }
 

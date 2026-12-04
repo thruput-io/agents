@@ -8,29 +8,32 @@ import {
 } from "../../adapters/not-yet-implemented/not-yet-implemented.ts";
 import { reviewStoreOver } from "../../controller/common/reviews.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
+import type { Rules } from "../../domain/index.ts";
 import { diskStoreOver } from "../../persistence/disk/disk-store.ts";
 import { reviewFileAt } from "../../persistence/disk/review-file.ts";
-import { rules } from "../common/rules.ts";
+import { loadRules } from "../common/load-rules.ts";
 import { type Printed, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
 
-const gitHost = GitHost.create();
+const gitHost = GitHost.create(notYetImplementedHost);
 
 const printed: Printed = await Effect.runPromise(
-	run(
-		mainTool(
-			MainController.over(
-				{
-					...notYetImplementedHost,
-					canHandle: (url: TargetUrl) => gitHost.canHandle(url),
-				},
-				reviewStoreOver(diskStoreOver(reviewFileAt), rules),
-				notYetImplementedAgent,
-			),
-			rules,
-		),
-		process.argv.slice(2),
+	loadRules().pipe(
+		Effect.matchEffect({
+			onSuccess: (rules: Rules): Effect.Effect<Printed> =>
+				run(
+					mainTool(
+						MainController.over(
+							gitHost,
+							reviewStoreOver(diskStoreOver(reviewFileAt), rules),
+							notYetImplementedAgent,
+						),
+						rules,
+					),
+					process.argv.slice(2),
+				),
+			onFailure: (): Effect.Effect<Printed> => run({}, []),
+		}),
 	),
 );
 

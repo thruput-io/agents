@@ -6,6 +6,7 @@ import type { PackagedChange } from "./packaged-change.ts";
 import type { Rule } from "./rule.ts";
 import type { Rules } from "./rules.ts";
 import {
+	glossarySample,
 	probeSample,
 	ruleSample,
 	sessionSample,
@@ -51,6 +52,7 @@ it("a change starts a review with the probes of the session it holds", () => {
 			return probes;
 		},
 		probesBeside: (): Probes => [],
+		glossary: glossarySample,
 	};
 	const review = Change.of(urlSample(), session, []).review(rules);
 

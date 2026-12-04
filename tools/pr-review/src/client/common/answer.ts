@@ -1,37 +1,34 @@
+import { EOL } from "node:os";
 import { z } from "zod";
+import type {
+	PrintedLine,
+	UsageLine,
+} from "../../generated/client/cli-io.g.ts";
 import {
-	type Defined,
-	encodeNotReadyAnswer,
-	type NotReady,
-	type Paged,
-	type Rules,
-	type Standing,
-	type Told,
-} from "../../codecs/answer.ts";
-import {
-	encodeFailureAnswer,
-	type Failure,
-	type Refusal,
-} from "../../codecs/failure-answer.ts";
-import type { Status } from "../../codecs/status-answer.ts";
-import type { Instructions } from "../../domain/instructions.ts";
-import type { PrintedLine } from "../../generated/client/printed-line.g.ts";
-import {
+	Prepare200Response,
 	PrepareDefaultResponse,
-	Status200Response,
+	StatusDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
 import {
 	Ack200Response,
 	AckDefaultResponse,
 	Define200Response,
+	DefineDefaultResponse,
 	Instructions200Response,
+	InstructionsDefaultResponse,
+	Next200Response,
+	NextDefaultResponse,
+	ReportDefaultResponse,
 	Rules200Response,
+	RulesDefaultResponse,
 } from "../../generated/client/review-tool-probe.g.ts";
-import { UsageLine } from "../../generated/domain/usage-line.g.ts";
 
 const Help = z.object({
-	description: UsageLine,
-	commands: z.record(UsageLine, UsageLine),
+	description: Instructions200Response.shape.usage.element,
+	commands: z.record(
+		Instructions200Response.shape.usage.element,
+		Instructions200Response.shape.usage.element,
+	),
 });
 
 interface HelpAnswer {
@@ -51,33 +48,36 @@ interface ClientDocument {
 	>;
 }
 
-type Answer =
-	| Status
-	| Rules
-	| Standing
-	| Told
-	| Defined
-	| Paged
-	| Refusal
-	| NotReady
-	| HelpAnswer;
-
 const AnswerShape = z.union([
-	Status200Response,
-	Rules200Response,
-	Ack200Response,
-	Instructions200Response,
-	Define200Response,
+	Prepare200Response,
 	PrepareDefaultResponse,
+	StatusDefaultResponse,
+	Instructions200Response,
+	InstructionsDefaultResponse,
+	Ack200Response,
 	AckDefaultResponse,
+	Rules200Response,
+	RulesDefaultResponse,
+	Define200Response,
+	DefineDefaultResponse,
+	Next200Response,
+	NextDefaultResponse,
+	ReportDefaultResponse,
 	Help,
 ]);
 
-const AnswerJson = z.codec(UsageLine, AnswerShape, {
-	decode: (text: PrintedLine): z.input<typeof AnswerShape> => JSON.parse(text),
-	encode: (value: z.input<typeof AnswerShape>): PrintedLine =>
-		JSON.stringify(value),
-});
+type Answer = z.infer<typeof AnswerShape>;
+
+const AnswerJson = z.codec(
+	Instructions200Response.shape.usage.element,
+	AnswerShape,
+	{
+		decode: (text: PrintedLine): z.input<typeof AnswerShape> =>
+			JSON.parse(text),
+		encode: (value: z.input<typeof AnswerShape>): PrintedLine =>
+			JSON.stringify(value),
+	},
+);
 
 const operationsIn = ({ paths }: ClientDocument): readonly Described[] =>
 	Object.values(paths).flatMap((methods): readonly Described[] =>
@@ -99,14 +99,8 @@ const helpAnswer = (document: ClientDocument): HelpAnswer => ({
 	),
 });
 
-const failureAnswer = (failure: Failure): Refusal =>
-	encodeFailureAnswer(failure);
-
-const notReadyAnswer = (refused: Instructions | Failure): NotReady =>
-	encodeNotReadyAnswer(refused);
-
 const answerLine = (answer: Answer): PrintedLine =>
-	`${AnswerJson.encode(answer)}\n`;
+	AnswerJson.encode(answer).concat(EOL);
 
 export type { Answer };
-export { answerLine, failureAnswer, helpAnswer, notReadyAnswer, usageIn };
+export { answerLine, helpAnswer, usageIn };

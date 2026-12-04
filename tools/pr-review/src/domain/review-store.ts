@@ -4,9 +4,13 @@ import type { Session } from "../domain/session.ts";
 import type { Assignment } from "./assignment.ts";
 import type { NoReview } from "./no-review.ts";
 import type { Recorded, Review } from "./review.ts";
+import type { WorkdirFailed } from "./workdir-failed.ts";
 
 interface ReviewStore {
-	save: (workdir: Session, review: Review) => Effect.Effect<Review>;
+	save: (
+		workdir: Session,
+		review: Review,
+	) => Effect.Effect<Review, WorkdirFailed>;
 	inWorkdir: (workdir: Session) => Effect.Effect<Review, NoReview>;
 	ofProbe: (probe: Probe) => Effect.Effect<Assignment, NoReview>;
 	append: (probe: Probe, recorded: Recorded) => Effect.Effect<Review, NoReview>;

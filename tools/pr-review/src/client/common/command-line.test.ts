@@ -4,20 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import {
-	decodeAcknowledgement,
-	decodeVerdict,
-	encodeProbe,
-	encodeTargetUrl,
-} from "../../codecs/domain-codecs.ts";
-import { sessionAt } from "../../codecs/session.test-support.ts";
-import {
-	decodeWorkdirSession,
-	encodeAskedSession,
-	encodePlaceSession,
-} from "../../codecs/session.ts";
-import { decodeTerm } from "../../codecs/term.ts";
+import { decodeTermSlug } from "../../codecs/sub/define-request.ts";
+import { Acknowledgement } from "../../domain/acknowledgement.ts";
+import { createdDirCodec } from "../../domain/created-dir.ts";
 import { NotValid } from "../../domain/not-valid.ts";
+import { probeCodec } from "../../domain/probe.ts";
+import {
+	cleanOf,
+	notApplicableOf,
+	sessionAt,
+	violationOf,
+} from "../../domain/sample.test-support.ts";
+import { Session } from "../../domain/session.ts";
+import { targetUrlCodec } from "../../domain/target-url.ts";
+import { workdirCodec } from "../../domain/workdir.ts";
 import { WorkdirFailed } from "../../domain/workdir-failed.ts";
 import {
 	ackCommandOf,
@@ -51,13 +51,12 @@ it("the arguments of prepare give the target URL and the workdir", () => {
 		prepareCommandOf(["https://host.test/change", chosen]),
 	);
 
-	const { session, directory } = encodePlaceSession(
-		decodeWorkdirSession(command.workdir),
-	);
-
 	assert.deepEqual(
-		[encodeTargetUrl(command.url), directory],
-		["https://host.test/change", `${chosen}/${session}`],
+		[
+			Effect.runSync(targetUrlCodec.encode(command.url)),
+			Effect.runSync(workdirCodec.encode(command.workdir)),
+		],
+		["https://host.test/change", chosen],
 	);
 });
 
@@ -84,11 +83,15 @@ it("an empty target URL is not valid", () => {
 });
 
 it("the session given to status leads to where its review is kept", () => {
-	const workdir = Effect.runSync(
-		statusCommandOf([encodeAskedSession(sessionAt("/work")).session]),
+	const token = Effect.runSync(
+		createdDirCodec.encode(Session.directoryOf(sessionAt("/work"))),
 	);
+	const workdir = Effect.runSync(statusCommandOf([token]));
 
-	assert.equal(encodePlaceSession(workdir).directory, "/work");
+	assert.equal(
+		Effect.runSync(createdDirCodec.encode(Session.directoryOf(workdir))),
+		"/work",
+	);
 });
 
 it("a session that cannot be read is not valid", () => {
@@ -100,7 +103,7 @@ it("a session that cannot be read is not valid", () => {
 it("the argument of a probe command gives the probe", () => {
 	const probe = Effect.runSync(rulesCommandOf(["probe-1"]));
 
-	assert.equal(encodeProbe(probe), "probe-1");
+	assert.equal(Effect.runSync(probeCodec.encode(probe)), "probe-1");
 });
 
 it("a probe command without its probe is not valid", () => {
@@ -113,8 +116,8 @@ it("the arguments of define give the probe and the term", () => {
 	const command = Effect.runSync(defineCommandOf(["probe-1", "[[Ledger]]"]));
 
 	assert.deepEqual(
-		[encodeProbe(command.probe), command.term],
-		["probe-1", decodeTerm("ledger")],
+		[Effect.runSync(probeCodec.encode(command.probe)), command.term],
+		["probe-1", Effect.runSync(decodeTermSlug("ledger"))],
 	);
 });
 
@@ -122,7 +125,7 @@ it("the sentence of ack is an acknowledgement", () => {
 	const command = Effect.runSync(ackCommandOf(["probe-1", sentence]));
 	const sent = Effect.runSync(command.sent);
 
-	assert.deepEqual(sent, decodeAcknowledgement(sentence));
+	assert.deepEqual(sent, Acknowledgement.create());
 });
 
 it("any other text of ack is no acknowledgement", () => {
@@ -132,13 +135,41 @@ it("any other text of ack is no acknowledgement", () => {
 	assert.equal(refused instanceof NotValid, true);
 });
 
-it("the arguments of report give the probe and a verdict on the rule", () => {
-	const command = Effect.runSync(
-		reportCommandOf(["probe-1", "Stated purpose"]),
+it("report decodes violation CommandReport JSON into Probe and Verdict", () => {
+	const payload =
+		'{"probe":"probe-1","rule":"Stated purpose","anchor":"a.ts:1","description":"Missing purpose"}';
+	const command = Effect.runSync(reportCommandOf([payload]));
+
+	assert.deepEqual(
+		[Effect.runSync(probeCodec.encode(command.probe)), command.verdict],
+		["probe-1", violationOf("Stated purpose", "a.ts:1", "Missing purpose")],
+	);
+});
+
+it("report decodes clean and N/A CommandReport JSON into Probe and Verdict", () => {
+	const clean = Effect.runSync(
+		reportCommandOf([
+			'{"probe":"probe-1","rule":"Delete unused","verdict":"clean"}',
+		]),
+	);
+	const notApplicable = Effect.runSync(
+		reportCommandOf(['{"probe":"probe-1","rule":"Available","verdict":"N/A"}']),
 	);
 
 	assert.deepEqual(
-		[encodeProbe(command.probe), command.verdict],
-		["probe-1", decodeVerdict("Stated purpose")],
+		[clean.verdict, notApplicable.verdict],
+		[cleanOf("Delete unused"), notApplicableOf("Available")],
+	);
+});
+
+it("report with invalid JSON or wrong shape is not valid", () => {
+	assert.equal(
+		Effect.runSync(Effect.flip(reportCommandOf(["not-json"]))) instanceof
+			NotValid,
+		true,
+	);
+	assert.equal(
+		Effect.runSync(Effect.flip(reportCommandOf([]))) instanceof NotValid,
+		true,
 	);
 });

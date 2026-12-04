@@ -2,25 +2,35 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { projectFiles } from "archunit";
 import {
-	CODECS,
+	COMPOSITION_ROOTS,
 	DOMAIN,
 	dependsOnlyOn,
+	globOf,
+	ISOLATED_WORLDS,
+	PRODUCTION_LAYERS as LAYERS,
+	SRC_LAYOUT,
 	TSCONFIG_PATH,
 } from "./architecture.ts";
-
-const LAYOUT =
-	"{src/client/main/**,src/client/sub/**,src/client/common/**,src/controller/main/**,src/controller/sub/**,src/controller/common/**,src/domain/**,src/codecs/**,src/adapters/github/**,src/adapters/azure/**,src/adapters/git/**,src/persistence/memory/**,src/persistence/disk/**,src/adapters/not-yet-implemented/**,src/generated/domain/**,src/generated/client/**,src/generated/adapters/**,src/generated/persistence/**,src/generated/mock-server/**,src/generated/integration-test/**,src/integration-test/**,src/mock-server/**,src/architecture.ts,src/architecture.test.ts,src/architecture-separation.test.ts}";
 
 const UNKNOWN_TYPE =
 	/(?:[:<,|&(=]|=>|\bas|\bextends|\bkeyof)\s*unknown\b(?!-)/u;
 
-it("every file in src lives in a folder of the layout", async () => {
+const ALL_SOURCE_FILES = globOf(
+	"src/**",
+	"scripts/**",
+	ISOLATED_WORLDS.integrationTest,
+	ISOLATED_WORLDS.mockServer,
+);
+
+const ADAPTER_CODECS = [LAYERS.codecs.adapters, LAYERS.domain.source] as const;
+
+it("every file in src lives in a declared production layer or guardrail", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath("src/**", { except: { inPath: LAYOUT } })
+		.inPath("src/**", { except: { inPath: SRC_LAYOUT } })
 		.should()
 		.adhereTo(
 			(): boolean => false,
-			"The file is outside the folders of the layout",
+			"The file is outside the declared src layout",
 		)
 		.check({ allowEmptyTests: true });
 
@@ -39,7 +49,7 @@ it("src has no circular dependencies", async () => {
 
 it("no file uses the type unknown", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath("{src/**,scripts/**}")
+		.inPath(ALL_SOURCE_FILES)
 		.should()
 		.adhereTo(
 			(file: { readonly content: string }): boolean =>
@@ -52,109 +62,97 @@ it("no file uses the type unknown", async () => {
 });
 
 it("the domain depends only on the domain and its generated mirror", async () => {
-	assert.deepEqual(await dependsOnlyOn("src/domain/**", `{${DOMAIN}}`), []);
+	const allowed = globOf(...DOMAIN);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.domain.source, allowed), []);
 });
 
 it("the generated domain depends only on itself", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn("src/generated/domain/**", "src/generated/domain/**"),
-		[],
-	);
+	const { generated } = LAYERS.domain;
+	assert.deepEqual(await dependsOnlyOn(generated, generated), []);
 });
 
 it("the controller depends only on the controller and the domain", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn("src/controller/**", `{src/controller/**,${DOMAIN}}`),
-		[],
-	);
+	const allowed = globOf(LAYERS.controller.all, ...DOMAIN);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.controller.all, allowed), []);
 });
 
-it("the codecs depend only on the codecs, the domain and generated boundary contracts", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn(
-			"src/codecs/**",
-			`{${CODECS},src/generated/client/**,src/generated/persistence/**}`,
-		),
-		[],
+it("the codecs depend only on the codecs, the domain, schemas and generated boundary contracts", async () => {
+	const allowed = globOf(
+		LAYERS.codecs.all,
+		...DOMAIN,
+		"schemas/**",
+		LAYERS.client.generated,
+		LAYERS.persistence.generated,
 	);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.codecs.all, allowed), []);
 });
 
-const CLIENT_ENTRY_POINTS =
-	"{src/client/main/review-tool.ts,src/client/sub/review-tool-probe.ts}";
-
-it("the client depends only on itself, its generated contracts, the controller, the codecs and the domain", async () => {
+it("the client depends only on itself, its generated contracts, the controller, client codecs and the domain", async () => {
+	const allowed = globOf(
+		LAYERS.client.all,
+		LAYERS.client.generated,
+		LAYERS.controller.all,
+		LAYERS.codecs.main,
+		LAYERS.codecs.sub,
+		...DOMAIN,
+	);
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath("src/client/**", { except: { inPath: CLIENT_ENTRY_POINTS } })
+		.inPath(LAYERS.client.all, { except: { inPath: COMPOSITION_ROOTS } })
 		.shouldNot()
 		.dependOnFiles()
-		.inPath("src/**", {
-			except: {
-				inPath: `{src/client/**,src/generated/client/**,src/controller/**,${CODECS}}`,
-			},
-		})
+		.inPath("src/**", { except: { inPath: allowed } })
 		.check({ allowEmptyTests: true });
 
 	assert.deepEqual(violations, []);
 });
 
-const ADAPTER_CODECS = "src/codecs/**,src/domain/**";
-
-it("the github adapter depends only on itself, its generated client and the codecs", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn(
-			"src/adapters/github/**",
-			`{src/adapters/github/**,src/generated/adapters/github/**,${ADAPTER_CODECS}}`,
-		),
-		[],
+it("the github adapter depends only on itself, its generated client and adapter codecs", async () => {
+	const allowed = globOf(
+		LAYERS.adapters.github,
+		LAYERS.adapters.generatedGithub,
+		...ADAPTER_CODECS,
 	);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.github, allowed), []);
 });
 
-it("the azure adapter depends only on itself, its generated client and the codecs", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn(
-			"src/adapters/azure/**",
-			`{src/adapters/azure/**,src/generated/adapters/azure/**,${ADAPTER_CODECS}}`,
-		),
-		[],
+it("the azure adapter depends only on itself, its generated client and adapter codecs", async () => {
+	const allowed = globOf(
+		LAYERS.adapters.azure,
+		LAYERS.adapters.generatedAzure,
+		...ADAPTER_CODECS,
 	);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.azure, allowed), []);
 });
 
-it("the git adapter depends only on itself and the codecs", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn(
-			"src/adapters/git/**",
-			`{src/adapters/git/**,${ADAPTER_CODECS}}`,
-		),
-		[],
-	);
+it("the git adapter depends only on itself and adapter codecs", async () => {
+	const allowed = globOf(LAYERS.adapters.git, ...ADAPTER_CODECS);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.git, allowed), []);
 });
 
-it("the memory store depends only on itself and the codecs", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn(
-			"src/persistence/memory/**",
-			`{src/persistence/memory/**,${CODECS}}`,
-		),
-		[],
+it("the memory store depends only on itself and persistence codecs", async () => {
+	const allowed = globOf(
+		LAYERS.persistence.memory,
+		LAYERS.codecs.persistence,
+		...DOMAIN,
 	);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.persistence.memory, allowed), []);
 });
 
-it("the disk store depends only on itself, its generated contracts and the codecs", async () => {
-	assert.deepEqual(
-		await dependsOnlyOn(
-			"src/persistence/disk/**",
-			`{src/persistence/disk/**,src/generated/persistence/**,${CODECS}}`,
-		),
-		[],
+it("the disk store depends only on itself, schemas, its generated contracts and persistence codecs", async () => {
+	const allowed = globOf(
+		LAYERS.persistence.disk,
+		"schemas/**",
+		LAYERS.persistence.generated,
+		LAYERS.codecs.persistence,
+		...DOMAIN,
 	);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.persistence.disk, allowed), []);
 });
 
 it("the not yet implemented adapters depend only on themselves and the domain", async () => {
+	const allowed = globOf(LAYERS.adapters.notYetImplemented, ...DOMAIN);
 	assert.deepEqual(
-		await dependsOnlyOn(
-			"src/adapters/not-yet-implemented/**",
-			`{src/adapters/not-yet-implemented/**,${DOMAIN}}`,
-		),
+		await dependsOnlyOn(LAYERS.adapters.notYetImplemented, allowed),
 		[],
 	);
 });

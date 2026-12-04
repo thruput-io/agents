@@ -1,20 +1,11 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
+import { Effect } from "effect";
+import { NotValid } from "../../domain/not-valid.ts";
 import { rulebookOf } from "./rule-files.ts";
 
-const texts = {
-	rules:
-		"rules:\n- id: Stated purpose\n  marker: MUST\n  group: Purpose\n  parent: Do One Thing\n  body: State the [[Purpose]].\n",
-	principles:
-		"principles:\n- id: Do One Thing\n  parent: One owner\n  body: One thing.\n",
-	definitions:
-		"definitions:\n- id: Ledger\n  specification: What is recorded.\n",
-	probes:
-		"acknowledgementRequest: Send the sentence\nkinds:\n  rules:\n    task: Probe it\nprobes:\n  - name: purpose\n    group: Purpose\n    kind: rules\n",
-};
-
-it("the rule files and the probes file are read into one rule data with how the commands are called", () => {
-	assert.deepEqual(rulebookOf(texts, ["a command"]), {
+const documents = {
+	rules: {
 		rules: [
 			{
 				id: "Stated purpose",
@@ -24,24 +15,68 @@ it("the rule files and the probes file are read into one rule data with how the 
 				body: "State the [[Purpose]].",
 			},
 		],
+	},
+	principles: {
 		principles: [
 			{ id: "Do One Thing", parent: "One owner", body: "One thing." },
 		],
+	},
+	rationales: {
+		rationales: [
+			{
+				id: "One owner",
+				parent: "Easy to Change",
+				body: "One concern per module.",
+			},
+		],
+	},
+	definitions: {
 		definitions: [{ id: "Ledger", specification: "What is recorded." }],
-		assigned: {
-			acknowledgementRequest: "Send the sentence",
-			kinds: { rules: { task: "Probe it" } },
-			probes: [{ name: "purpose", group: "Purpose", kind: "rules" }],
-		},
+	},
+	probes: {
+		acknowledgementRequest: "Send the sentence",
+		acknowledgementSentence:
+			"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
+		workflow: ["Step one"],
+		probes: [
+			{
+				name: "purpose",
+				group: "Purpose",
+				surface: "diff",
+				permissions: ["review-tool"],
+				workflow: ["Page with next"],
+				task: "Probe it",
+			},
+		],
+	},
+};
+
+it("the rule files and the probes file are read into one rule data with how the commands are called", () => {
+	assert.deepEqual(Effect.runSync(rulebookOf(documents, ["a command"])), {
+		rules: documents.rules.rules,
+		principles: documents.principles.principles,
+		rationales: documents.rationales.rationales,
+		definitions: documents.definitions.definitions,
+		assigned: documents.probes,
 		usage: ["a command"],
 	});
 });
 
 it("a probes file with a probe name that is not lower case words is refused", () => {
-	assert.throws((): object =>
-		rulebookOf(
-			{ ...texts, probes: texts.probes.replace("purpose", "Purpose 1") },
-			[],
+	const failed = Effect.runSync(
+		Effect.flip(
+			rulebookOf(
+				{
+					...documents,
+					probes: {
+						...documents.probes,
+						probes: [{ ...documents.probes.probes[0], name: "Purpose 1" }],
+					},
+				},
+				[],
+			),
 		),
 	);
+
+	assert.equal(failed instanceof NotValid, true);
 });

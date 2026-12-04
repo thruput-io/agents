@@ -48,8 +48,6 @@ large or not in a state to review, the host failed, or a sub agent could not be 
 <skill>/dist/bin/review-tool.mjs status <session>
 ```
 
-Run `status` until it answers that the review is complete. The sub agents report one [[Verdict]] per [[Rule]]; when the
-last one is in, the tool builds the outcome and posts the review to the host in code. `status` also shows a review that
-is complete but could not be posted, with the host's failure.
+Run `status` until `remaining` is empty and `posting` is `"posted"` or `"failed"`, waiting 15–30 seconds between checks rather than polling in a tight loop. The sub agents report one [[Verdict]] per [[Rule]]; when the last one is in, the tool builds the outcome and posts the review to the host in code. `status` also shows a review that is complete but could not be posted (`"failed"`).
 
 Report what `status` answers to the user.

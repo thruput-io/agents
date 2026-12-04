@@ -1,0 +1,81 @@
+import { Buffer } from "node:buffer";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+
+interface Ran {
+	readonly exitCode: number | null;
+	readonly printed: string;
+	readonly complained: string;
+}
+
+interface PreparedSession {
+	readonly sessionId: string;
+	readonly sessionDir: string;
+	readonly sessionToken: string;
+}
+
+const FailureOutput = z.object({ failure: z.string() });
+const RemainingOutput = z.object({ remaining: z.array(z.string()) });
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const mainBin = join(root, "skills/pr-review/dist/bin/review-tool.mjs");
+const probeBin = join(root, "skills/pr-review/dist/bin/review-tool-probe.mjs");
+const served = "http://localhost:8617/first-review.git@main..first-review";
+const ackSentence =
+	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
+
+const runBin = (bin: string, args: readonly string[]): Ran => {
+	const { status, stdout, stderr } = spawnSync(
+		process.execPath,
+		[bin, ...args],
+		{
+			encoding: "utf8",
+		},
+	);
+
+	return { exitCode: status, printed: stdout, complained: stderr };
+};
+
+const prepareSession = (): PreparedSession => {
+	const workdir = mkdtempSync(join(tmpdir(), "integration-lifecycle-"));
+	runBin(mainBin, ["prepare", served, workdir]);
+	const sessionId = z.string().parse(readdirSync(workdir)[0]);
+
+	const sessionDir = join(workdir, sessionId);
+	const sessionToken = sessionDir;
+
+	return { sessionId, sessionDir, sessionToken };
+};
+
+const probeHandleFor = (
+	name: string,
+	{ sessionDir }: PreparedSession,
+): string => Buffer.from(`${name}\n${sessionDir}`).toString("base64url");
+
+const ackedProbe = (
+	name: string,
+): { readonly session: PreparedSession; readonly probe: string } => {
+	const session = prepareSession();
+	const probe = probeHandleFor(name, session);
+	RemainingOutput.parse(
+		JSON.parse(runBin(probeBin, ["ack", probe, ackSentence]).printed),
+	);
+
+	return { session, probe };
+};
+
+export {
+	ackedProbe,
+	FailureOutput,
+	mainBin,
+	prepareSession,
+	probeBin,
+	probeHandleFor,
+	RemainingOutput,
+	runBin,
+};
