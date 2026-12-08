@@ -67,6 +67,7 @@
     },
     "CitedDefinition": {
       "description": "Prose that cites at least one declared definition id. Accepts any prose on its own; the build binds the dynamic anchor to the pattern of every declared definition id",
+      "type": "string",
       "$dynamicAnchor": "CitedDefinition"
     },
     "RuleId": {

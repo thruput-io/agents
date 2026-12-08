@@ -21,10 +21,12 @@ cat <<JSON
     },
     "References": {
       "\$dynamicAnchor": "References",
+      "type": "string",
       "pattern": "^[^\\\\[]*(?:(?:\\\\[\\\\[(?:$alternation)\\\\]\\\\]|\\\\[[^\\\\[])[^\\\\[]*)*\\\\[?\$"
     },
     "CitedDefinition": {
       "\$dynamicAnchor": "CitedDefinition",
+      "type": "string",
       "pattern": "\\\\[\\\\[(?:$definition_alternation)\\\\]\\\\]"
     }
   },
