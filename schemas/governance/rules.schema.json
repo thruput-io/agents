@@ -61,6 +61,7 @@
     },
     "DefinedProse": {
       "description": "Markdown text citing at least one glossary definition in [[Id]] brackets",
+      "type": "string",
       "$ref": "definitions.schema.json#/$defs/Prose",
       "$dynamicRef": "#CitedDefinition",
       "pattern": "^[^\\[]*(?:\\[[^\\[][^\\[]*)*\\[\\[[^\\[\\]]*[^\\[\\]\\s][^\\[\\]]*\\]\\][^\\[]*(?:(?:\\[\\[[^\\[\\]]*[^\\[\\]\\s][^\\[\\]]*\\]\\]|\\[[^\\[])[^\\[]*)*\\[?$"
