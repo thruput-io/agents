@@ -18,7 +18,12 @@
   "$defs": {
     "Principle": {
       "description": "One principle",
-      "$ref": "entry.schema.json#/$defs/Entry",
+      "type": "object",
+      "required": [
+        "id",
+        "body",
+        "parent"
+      ],
       "properties": {
         "id": {
           "$ref": "#/$defs/PrincipleId"

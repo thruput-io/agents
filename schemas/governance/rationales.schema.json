@@ -18,10 +18,18 @@
   "$defs": {
     "Rationale": {
       "description": "One rationale",
-      "$ref": "entry.schema.json#/$defs/Entry",
+      "type": "object",
+      "required": [
+        "id",
+        "body",
+        "parent"
+      ],
       "properties": {
         "id": {
           "$ref": "#/$defs/RationaleId"
+        },
+        "body": {
+          "$ref": "definitions.schema.json#/$defs/Prose"
         },
         "parent": {
           "$ref": "axioms.schema.json#/$defs/AxiomId"

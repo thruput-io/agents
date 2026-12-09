@@ -19,7 +19,7 @@
   "$defs": {
     "Rule": {
       "description": "One rule",
-      "$ref": "entry.schema.json#/$defs/Entry",
+      "type": "object",
       "required": [
         "id",
         "body",
@@ -62,7 +62,7 @@
     "DefinedProse": {
       "description": "Markdown text citing at least one glossary definition in [[Id]] brackets",
       "type": "string",
-      "$ref": "definitions.schema.json#/$defs/Prose",
+      "minLength": 1,
       "$dynamicRef": "#CitedDefinition",
       "pattern": "^[^\\[]*(?:\\[[^\\[][^\\[]*)*\\[\\[[^\\[\\]]*[^\\[\\]\\s][^\\[\\]]*\\]\\][^\\[]*(?:(?:\\[\\[[^\\[\\]]*[^\\[\\]\\s][^\\[\\]]*\\]\\]|\\[[^\\[])[^\\[]*)*\\[?$"
     },
