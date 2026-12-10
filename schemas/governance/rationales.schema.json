@@ -18,18 +18,25 @@
   "$defs": {
     "Rationale": {
       "description": "One rationale",
-      "$ref": "entry.schema.json#/$defs/Entry",
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/RationaleId"
+      "allOf": [
+        {
+          "$ref": "entry.schema.json#/$defs/Entry"
         },
-        "parent": {
-          "$ref": "axioms.schema.json#/$defs/AxiomId"
-        },
-        "solutions": {
-          "$ref": "#/$defs/Solutions"
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RationaleId"
+            },
+            "parent": {
+              "$ref": "axioms.schema.json#/$defs/AxiomId"
+            },
+            "solutions": {
+              "$ref": "#/$defs/Solutions"
+            }
+          }
         }
-      }
+      ]
     },
     "Solutions": {
       "description": "Ways to apply the rationale. Each says how, never restates a principle, and is phrased positively",

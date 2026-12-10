@@ -18,18 +18,25 @@
   "$defs": {
     "Principle": {
       "description": "One principle",
-      "$ref": "entry.schema.json#/$defs/Entry",
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/PrincipleId"
+      "allOf": [
+        {
+          "$ref": "entry.schema.json#/$defs/Entry"
         },
-        "body": {
-          "$ref": "definitions.schema.json#/$defs/Prose"
-        },
-        "parent": {
-          "$ref": "rationales.schema.json#/$defs/RationaleId"
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/PrincipleId"
+            },
+            "body": {
+              "$ref": "definitions.schema.json#/$defs/Prose"
+            },
+            "parent": {
+              "$ref": "rationales.schema.json#/$defs/RationaleId"
+            }
+          }
         }
-      }
+      ]
     },
     "PrincipleId": {
       "$ref": "id.schema.json"
