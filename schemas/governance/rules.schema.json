@@ -19,37 +19,44 @@
   "$defs": {
     "Rule": {
       "description": "One rule",
-      "$ref": "entry.schema.json#/$defs/Entry",
-      "required": [
-        "id",
-        "body",
-        "parent",
-        "marker",
-        "group"
-      ],
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/RuleId"
+      "allOf": [
+        {
+          "$ref": "entry.schema.json#/$defs/Entry"
         },
-        "body": {
-          "$ref": "#/$defs/DefinedProse"
-        },
-        "parent": {
-          "$ref": "principles.schema.json#/$defs/PrincipleId"
-        },
-        "marker": {
-          "enum": [
-            "MUST",
-            "MUST NOT"
-          ]
-        },
-        "group": {
-          "$ref": "#/$defs/Group"
-        },
-        "smells": {
-          "$ref": "#/$defs/Smells"
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "body",
+            "parent",
+            "marker",
+            "group"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RuleId"
+            },
+            "body": {
+              "$ref": "#/$defs/DefinedProse"
+            },
+            "parent": {
+              "$ref": "principles.schema.json#/$defs/PrincipleId"
+            },
+            "marker": {
+              "enum": [
+                "MUST",
+                "MUST NOT"
+              ]
+            },
+            "group": {
+              "$ref": "#/$defs/Group"
+            },
+            "smells": {
+              "$ref": "#/$defs/Smells"
+            }
+          }
         }
-      }
+      ]
     },
     "Smells": {
       "description": "Code smells that indicate this rule is being violated",
@@ -61,10 +68,16 @@
     },
     "DefinedProse": {
       "description": "Markdown text citing at least one glossary definition in [[Id]] brackets",
-      "type": "string",
-      "$ref": "definitions.schema.json#/$defs/Prose",
-      "$dynamicRef": "#CitedDefinition",
-      "pattern": "^[^\\[]*(?:\\[[^\\[][^\\[]*)*\\[\\[[^\\[\\]]*[^\\[\\]\\s][^\\[\\]]*\\]\\][^\\[]*(?:(?:\\[\\[[^\\[\\]]*[^\\[\\]\\s][^\\[\\]]*\\]\\]|\\[[^\\[])[^\\[]*)*\\[?$"
+      "allOf": [
+        {
+          "$ref": "definitions.schema.json#/$defs/Prose"
+        },
+        {
+          "type": "string",
+          "$dynamicRef": "#CitedDefinition",
+          "pattern": "^[^\\[]*(?:\\[[^\\[][^\\[]*)*\\[\\[[^\\[\\]]*[^\\[\\]\\s][^\\[\\]]*\\]\\][^\\[]*(?:(?:\\[\\[[^\\[\\]]*[^\\[\\]\\s][^\\[\\]]*\\]\\]|\\[[^\\[])[^\\[]*)*\\[?$"
+        }
+      ]
     },
     "CitedDefinition": {
       "description": "Prose that cites at least one declared definition id. Accepts any prose on its own; the build binds the dynamic anchor to the pattern of every declared definition id",
