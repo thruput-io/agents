@@ -80,6 +80,7 @@
     },
     "References": {
       "description": "Prose whose every [[Id]] names a declared id. Accepts any prose on its own; the build binds the dynamic anchor to the pattern of every declared id",
+      "type": "string",
       "$dynamicAnchor": "References"
     }
   },

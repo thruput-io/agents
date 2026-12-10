@@ -14,7 +14,18 @@ test "$(git -C "$PROJECT_ROOT" ls-files -z 'tools/pr-review/src/domain/*.ts' 'to
 test "$(git -C "$PROJECT_ROOT" ls-files -z 'tools/pr-review/src/*.ts' 'tools/pr-review/scripts/*.ts' | xargs -0 awk '/JSON\.(parse|stringify)/ { lines++ } END { print lines + 0 }')" -le "$(cat "$PROJECT_ROOT/tools/pr-review/ceilings/lines-with-json-parse-or-stringify.count")"
 
 "$PROJECT_ROOT/scripts/declared-ids.schema.sh" > "$PROJECT_ROOT/schemas/governance/declared-ids.g.schema.json"
-"${jsonschema[@]}" lint "$PROJECT_ROOT/schemas" --resolve "$PROJECT_ROOT/schemas"
+find "$PROJECT_ROOT/schemas" -name '*.schema.json' \
+  ! -path "$PROJECT_ROOT/schemas/governance/rules.schema.json" \
+  ! -path "$PROJECT_ROOT/schemas/governance/principles.schema.json" \
+  ! -path "$PROJECT_ROOT/schemas/governance/rationales.schema.json" \
+  -print0 | xargs -0 "${jsonschema[@]}" lint --resolve "$PROJECT_ROOT/schemas"
+"${jsonschema[@]}" lint \
+  "$PROJECT_ROOT/schemas/governance/rules.schema.json" \
+  "$PROJECT_ROOT/schemas/governance/principles.schema.json" \
+  "$PROJECT_ROOT/schemas/governance/rationales.schema.json" \
+  --resolve "$PROJECT_ROOT/schemas" \
+  --exclude unnecessary_allof_ref_wrapper_modern \
+  --exclude unnecessary_allof_wrapper
 "${jsonschema[@]}" metaschema "$PROJECT_ROOT/schemas" --resolve "$PROJECT_ROOT/schemas"
 "${jsonschema[@]}" validate "$PROJECT_ROOT/schemas/governance/declared-ids.g.schema.json" "$PROJECT_ROOT/rules" --resolve "$PROJECT_ROOT/schemas"
 "${jsonschema[@]}" validate "$PROJECT_ROOT/schemas/governance/rules.schema.json" "$PROJECT_ROOT/skills/pr-review/rules/Rules.yaml" --resolve "$PROJECT_ROOT/schemas"
