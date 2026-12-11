@@ -28,7 +28,6 @@ const PRODUCTION_LAYERS = {
 		all: "src/codecs/**",
 		main: "src/codecs/main/**",
 		sub: "src/codecs/sub/**",
-		persistence: "src/codecs/persistence/**",
 		adapters: "src/codecs/adapters/**",
 		tests: ["src/codecs/*.test.ts", "src/codecs/*.test-support.ts"],
 	},
@@ -46,7 +45,7 @@ const PRODUCTION_LAYERS = {
 		github: "src/adapters/github/**",
 		azure: "src/adapters/azure/**",
 		git: "src/adapters/git/**",
-		notYetImplemented: "src/adapters/not-yet-implemented/**",
+		stubs: "src/adapters/not-yet-implemented/**",
 		generated: "src/generated/adapters/**",
 		generatedGithub: "src/generated/adapters/github/**",
 		generatedAzure: "src/generated/adapters/azure/**",
@@ -55,7 +54,6 @@ const PRODUCTION_LAYERS = {
 		all: "src/persistence/**",
 		disk: "src/persistence/disk/**",
 		memory: "src/persistence/memory/**",
-		generated: "src/generated/persistence/**",
 	},
 } as const;
 
@@ -88,12 +86,6 @@ const GUARDRAILS = [
 	"src/architecture-codecs.test.ts",
 ] as const;
 
-const ALLOWED_PERSISTENCE_CODECS = [
-	"session-place.ts",
-	"stored-ledger.ts",
-	"stored-review.ts",
-] as const;
-
 const ALLOWED_ADAPTER_CODECS = ["git-address.ts"] as const;
 
 const SRC_LAYOUT = globOf(
@@ -104,7 +96,6 @@ const SRC_LAYOUT = globOf(
 	PRODUCTION_LAYERS.controller.sub,
 	PRODUCTION_LAYERS.codecs.main,
 	PRODUCTION_LAYERS.codecs.sub,
-	PRODUCTION_LAYERS.codecs.persistence,
 	PRODUCTION_LAYERS.codecs.adapters,
 	...PRODUCTION_LAYERS.codecs.tests,
 	PRODUCTION_LAYERS.client.common,
@@ -115,11 +106,9 @@ const SRC_LAYOUT = globOf(
 	PRODUCTION_LAYERS.adapters.github,
 	PRODUCTION_LAYERS.adapters.azure,
 	PRODUCTION_LAYERS.adapters.git,
-	PRODUCTION_LAYERS.adapters.notYetImplemented,
+	PRODUCTION_LAYERS.adapters.stubs,
 	PRODUCTION_LAYERS.adapters.generated,
-	PRODUCTION_LAYERS.persistence.disk,
-	PRODUCTION_LAYERS.persistence.memory,
-	PRODUCTION_LAYERS.persistence.generated,
+	PRODUCTION_LAYERS.persistence.all,
 	...GUARDRAILS,
 );
 
@@ -179,7 +168,6 @@ const actualCodecFiles = (relativeDir: string): readonly string[] =>
 export {
 	ACTORS,
 	ALLOWED_ADAPTER_CODECS,
-	ALLOWED_PERSISTENCE_CODECS,
 	actualCodecFiles,
 	COMPOSITION_ROOTS,
 	DOMAIN,

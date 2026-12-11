@@ -1,14 +1,15 @@
 import slugify from "@sindresorhus/slugify";
 import { Effect } from "effect";
 import type { z } from "zod";
-import { NotValid } from "../../domain/not-valid.ts";
-import { Probe } from "../../domain/probe.ts";
+import { NotValid } from "../../domain/errors.ts";
 import { Term } from "../../domain/term.ts";
 import { DefineBody } from "../../generated/client/review-tool-probe.g.ts";
+import type { ProbeId } from "../../generated/domain/domain.g.ts";
+import { decode as decodeProbe } from "./instructions-request.ts";
 
-const invalid = (): NotValid => NotValid.create();
+const invalid = (): NotValid => NotValid;
 
-const decodeTermSlug = (
+const termSlug = (
 	raw: z.output<typeof DefineBody.shape.term>,
 ): Effect.Effect<Term, NotValid> =>
 	Effect.try({
@@ -16,17 +17,20 @@ const decodeTermSlug = (
 		catch: invalid,
 	}).pipe(Effect.map((slug): Term => Term.of(Symbol.for(slug))));
 
-const decodeDefineRequest = (
-	raw: z.output<typeof DefineBody>,
-): Effect.Effect<{ readonly probe: Probe; readonly term: Term }, NotValid> => {
-	const { probe, term } = DefineBody.decode(raw);
-
-	return decodeTermSlug(term).pipe(
-		Effect.map((decoded: Term) => ({
-			probe: Probe.of(probe),
-			term: decoded,
-		})),
+const decode = (
+	raw: Effect.Effect<z.output<typeof DefineBody>, Error>,
+): Effect.Effect<readonly [readonly [ProbeId, string], Term], NotValid> =>
+	raw.pipe(
+		Effect.mapError(invalid),
+		Effect.flatMap((parsed: z.output<typeof DefineBody>) =>
+			Effect.try({
+				try: () => DefineBody.decode(parsed),
+				catch: invalid,
+			}),
+		),
+		Effect.flatMap(({ probe, term }) =>
+			Effect.all([decodeProbe(Effect.succeed({ probe })), termSlug(term)]),
+		),
 	);
-};
 
-export { decodeDefineRequest, decodeTermSlug };
+export { decode };

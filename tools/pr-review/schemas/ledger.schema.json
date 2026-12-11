@@ -1,0 +1,141 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Ledger",
+	"description": "What ledger.json holds: every judged rule with its verdict",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"ruleGroup": {
+			"$ref": "#/$defs/LedgerRuleGroup"
+		},
+		"verdicts": {
+			"description": "The judged rules, in the order they were judged",
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/Verdict"
+			}
+		}
+	},
+	"required": ["ruleGroup", "verdicts"],
+	"$defs": {
+		"LedgerRuleGroup": {
+			"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/Group"
+		},
+		"LedgerRuleId": {
+			"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/RuleId"
+		},
+		"LineNumber": {
+			"description": "A 1-based line number in a file",
+			"type": "integer",
+			"minimum": 1
+		},
+		"LedgerAnchor": {
+			"description": "Where a violation is: one line of a file, or the file as a whole",
+			"oneOf": [
+				{
+					"$ref": "#/$defs/LineAnchor"
+				},
+				{
+					"$ref": "#/$defs/FileAnchor"
+				}
+			]
+		},
+		"Violation": {
+			"description": "A violation found for the rule",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"ruleId": {
+					"$ref": "#/$defs/LedgerRuleId"
+				},
+				"type": {
+					"const": "violation"
+				},
+				"description": {
+					"$ref": "#/$defs/ViolationDescription"
+				},
+				"anchor": {
+					"$ref": "#/$defs/LedgerAnchor"
+				}
+			},
+			"required": ["ruleId", "type", "description", "anchor"]
+		},
+		"Clean": {
+			"description": "The rule passed with no violation",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"ruleId": {
+					"$ref": "#/$defs/LedgerRuleId"
+				},
+				"type": {
+					"const": "clean"
+				}
+			},
+			"required": ["ruleId", "type"]
+		},
+		"NotApplicable": {
+			"description": "The rule does not apply to this change",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"ruleId": {
+					"$ref": "#/$defs/LedgerRuleId"
+				},
+				"type": {
+					"const": "notApplicable"
+				}
+			},
+			"required": ["ruleId", "type"]
+		},
+		"Verdict": {
+			"description": "One judged rule in the ledger: a violation with description and anchor, clean, or not applicable",
+			"oneOf": [
+				{
+					"$ref": "#/$defs/Violation"
+				},
+				{
+					"$ref": "#/$defs/Clean"
+				},
+				{
+					"$ref": "#/$defs/NotApplicable"
+				}
+			]
+		},
+		"FilePath": {
+			"description": "Repository-relative POSIX path of a file",
+			"type": "string",
+			"pattern": "^[^/\\r\\n\\u0000][^\\r\\n\\u0000]*$"
+		},
+		"ViolationDescription": {
+			"description": "What the code does wrong for a violation",
+			"$ref": "https://thruput.se/agents/schemas/governance/definitions.schema.json#/$defs/Prose"
+		},
+		"LineAnchor": {
+			"description": "A violation anchored to one line of a file",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"file": {
+					"$ref": "#/$defs/FilePath"
+				},
+				"line": {
+					"$ref": "#/$defs/LineNumber"
+				}
+			},
+			"required": ["file", "line"]
+		},
+		"FileAnchor": {
+			"description": "A violation anchored to a file as a whole",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"file": {
+					"$ref": "#/$defs/FilePath"
+				},
+				"line": false
+			},
+			"required": ["file"]
+		}
+	}
+}

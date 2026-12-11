@@ -1,44 +1,30 @@
-import { Effect, Match } from "effect";
+import { Effect } from "effect";
 import type { z } from "zod";
-import { Definition } from "../../domain/definition.ts";
-import { NoReview } from "../../domain/no-review.ts";
-import { NotDefined } from "../../domain/not-defined.ts";
-import { NotValid } from "../../domain/not-valid.ts";
+import type { DefineErrorResponse } from "../../domain/errors.ts";
 import {
 	Define200Response,
 	DefineDefaultResponse,
+	type DefinitionText,
 } from "../../generated/client/review-tool-probe.g.ts";
 
-const decodeDefinitionText = (
-	raw: z.output<typeof Define200Response>,
-): Definition => Definition.of(Define200Response.decode(raw));
-
-const encodeDefineResponse = (
-	result: Effect.Effect<Definition, NotValid | NoReview | NotDefined>,
+const encode = (
+	result: Effect.Effect<DefinitionText, DefineErrorResponse>,
 ): Effect.Effect<
 	z.infer<typeof Define200Response>,
 	z.infer<typeof DefineDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map((definition: Definition) =>
-			Define200Response.encode(definition.text),
+		Effect.map((definition: DefinitionText) =>
+			Define200Response.encode(definition),
 		),
-		Effect.mapError((failure: NotValid | NoReview | NotDefined) =>
-			DefineDefaultResponse.encode(
-				Match.value(failure).pipe(
-					Match.when(NotValid.is, () => ({
-						failure: DefineDefaultResponse.shape.failure.enum.notValid,
-					})),
-					Match.when(NoReview.is, () => ({
-						failure: DefineDefaultResponse.shape.failure.enum.noReview,
-					})),
-					Match.when(NotDefined.is, () => ({
-						failure: DefineDefaultResponse.shape.failure.enum.notDefined,
-					})),
-					Match.exhaustive,
-				),
-			),
+		Effect.mapError((failure: DefineErrorResponse) =>
+			DefineDefaultResponse.encode({
+				failure: failure.match({
+					notValid: () => DefineDefaultResponse.shape.failure.enum.notValid,
+					notDefined: () => DefineDefaultResponse.shape.failure.enum.notDefined,
+				}),
+			}),
 		),
 	);
 
-export { decodeDefinitionText, encodeDefineResponse };
+export { encode };

@@ -1,68 +1,83 @@
 import { Effect } from "effect";
 import type {
-	Assignment,
-	Definition,
-	Glossary,
 	Instructions,
-	NoReview,
 	NotAcknowledged,
 	NotDefined,
+	Persistence,
 	Probe,
-	ReviewStore,
+	ProbesFile,
 	Rule,
 	Term,
+	ValidatedWorkdir,
+	Workdir,
 } from "../../domain/index.ts";
 
 class BriefingController {
-	private readonly store: ReviewStore;
-	private readonly glossary: Glossary;
+	private readonly workdirOf: (directory: string) => Workdir;
+	private readonly persistence: Persistence;
+	private readonly usage: readonly string[];
 
-	private constructor(store: ReviewStore, glossary: Glossary) {
-		this.store = store;
-		this.glossary = glossary;
+	private constructor(
+		workdirOf: (directory: string) => Workdir,
+		persistence: Persistence,
+		usage: readonly string[],
+	) {
+		this.workdirOf = workdirOf;
+		this.persistence = persistence;
+		this.usage = usage;
 	}
 
-	static over(store: ReviewStore, glossary: Glossary): BriefingController {
-		return new BriefingController(store, glossary);
+	static over(
+		workdirOf: (directory: string) => Workdir,
+		persistence: Persistence,
+		usage: readonly string[],
+	): BriefingController {
+		return new BriefingController(workdirOf, persistence, usage);
 	}
 
-	instructions(probe: Probe): Effect.Effect<Instructions, NoReview> {
-		return this.store
-			.ofProbe(probe)
+	instructions([probe, directory]: readonly [
+		Probe,
+		string,
+	]): Effect.Effect<Instructions> {
+		return Effect.all([
+			this.workdirOf(directory).ensure().pipe(Effect.orDie),
+			Effect.promise(() => this.persistence.readProbes()),
+		]).pipe(
+			Effect.map(([workdir, probes]: readonly [ValidatedWorkdir, ProbesFile]) =>
+				workdir.probe(probe).instructions(probes, this.usage),
+			),
+		);
+	}
+
+	rules([probe, directory]: readonly [Probe, string]): Effect.Effect<
+		readonly Rule[],
+		NotAcknowledged
+	> {
+		return this.workdirOf(directory)
+			.ensure()
 			.pipe(
-				Effect.map(
-					(assignment: Assignment): Instructions => assignment.instructions(),
+				Effect.orDie,
+				Effect.flatMap((workdir: ValidatedWorkdir) =>
+					workdir.probe(probe).ledger().acknowledged(),
+				),
+				Effect.flatMap(() =>
+					Effect.promise(() => this.persistence.readRules()),
+				),
+				Effect.map((rules) =>
+					rules.rules.filter((rule) => rule.group === probe),
 				),
 			);
 	}
 
-	rules(
-		probe: Probe,
-	): Effect.Effect<readonly Rule[], NoReview | NotAcknowledged> {
-		return this.store
-			.ofProbe(probe)
-			.pipe(
-				Effect.flatMap(
-					(
-						assignment: Assignment,
-					): Effect.Effect<readonly Rule[], NotAcknowledged> =>
-						assignment.rules(),
-				),
-			);
-	}
-
-	define(
-		probe: Probe,
-		term: Term,
-	): Effect.Effect<Definition, NoReview | NotDefined> {
-		return this.store
-			.ofProbe(probe)
-			.pipe(
-				Effect.flatMap(
-					(): Effect.Effect<Definition, NotDefined> =>
-						this.glossary.definitionOf(term),
-				),
-			);
+	define(term: Term): Effect.Effect<string, NotDefined> {
+		return Effect.promise(() =>
+			Promise.all([
+				this.persistence.readRules(),
+				this.persistence.readPrinciples(),
+				this.persistence.readRationales(),
+				this.persistence.readDefinitions(),
+			]),
+		).pipe(Effect.flatMap((sources) => term.definitionIn(sources)));
 	}
 }
 

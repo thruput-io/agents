@@ -1,8 +1,8 @@
 class Archive {
-	private readonly heldBytes: Uint8Array;
+	private readonly bytes: Uint8Array;
 
 	private constructor(bytes: Uint8Array) {
-		this.heldBytes = bytes;
+		this.bytes = bytes;
 		Object.freeze(this);
 	}
 
@@ -11,7 +11,7 @@ class Archive {
 	}
 
 	readBytes<Result>(read: (bytes: Uint8Array) => Result): Result {
-		return read(this.heldBytes);
+		return read(this.bytes);
 	}
 }
 

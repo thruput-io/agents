@@ -107,5 +107,10 @@ const zipLocalRepoRange = async (
 	return [baseZip, headZip];
 };
 
+const localGitClient = {
+	checkRepo: checkLocalRepo,
+	zipRange: zipLocalRepoRange,
+} as const;
+
 export type { RefName, RepoDir };
-export { checkLocalRepo, zipLocalRepoRange };
+export { checkLocalRepo, localGitClient, zipLocalRepoRange };

@@ -165,23 +165,23 @@
 				}
 			}
 		},
-		"/next": {
+		"/page": {
 			"put": {
-				"operationId": "next",
-				"description": "next <probe>: answers the next page of the surface as { page, total, content }.",
+				"operationId": "page",
+				"description": "page <probe> <page>: answers that page of the surface as { page, total, path, hunks }, where total is the last page.",
 				"requestBody": {
 					"required": true,
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/ProbeArguments"
+								"$ref": "#/components/schemas/PageArguments"
 							}
 						}
 					}
 				},
 				"responses": {
 					"200": {
-						"description": "The next page of the surface with its 1-based page number and total page count",
+						"description": "The asked page of the surface with its 1-based page number and total page count",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -191,45 +191,7 @@
 						}
 					},
 					"default": {
-						"description": "Why next failed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/PageFailure"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/prev": {
-			"put": {
-				"operationId": "prev",
-				"description": "prev <probe>: answers the previous page of the surface as { page, total, content }.",
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/ProbeArguments"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "The previous page of the surface with its 1-based page number and total page count",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/PageView"
-								}
-							}
-						}
-					},
-					"default": {
-						"description": "Why prev failed",
+						"description": "Why page failed",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -314,13 +276,87 @@
 				"type": "string",
 				"minLength": 1
 			},
-			"PageText": {
-				"description": "One page of the surface",
+			"FilePath": {
+				"description": "Repository-relative POSIX path of a file on the surface",
 				"type": "string",
-				"minLength": 1
+				"pattern": "^[^/\\r\\n\\u0000][^\\r\\n\\u0000]*$"
+			},
+			"SurfaceLine": {
+				"description": "One line on the diff surface with its explicit anchor(s)",
+				"oneOf": [
+					{
+						"description": "A line added on the head side",
+						"type": "object",
+						"properties": {
+							"kind": {
+								"const": "added"
+							},
+							"anchor": {
+								"$ref": "#/components/schemas/Anchor"
+							},
+							"text": {
+								"type": "string"
+							}
+						},
+						"required": ["kind", "anchor", "text"],
+						"additionalProperties": false
+					},
+					{
+						"description": "A line removed from the base side",
+						"type": "object",
+						"properties": {
+							"kind": {
+								"const": "removed"
+							},
+							"anchor": {
+								"$ref": "#/components/schemas/Anchor"
+							},
+							"text": {
+								"type": "string"
+							}
+						},
+						"required": ["kind", "anchor", "text"],
+						"additionalProperties": false
+					},
+					{
+						"description": "An unchanged context line present on both base and head sides",
+						"type": "object",
+						"properties": {
+							"kind": {
+								"const": "context"
+							},
+							"baseAnchor": {
+								"$ref": "#/components/schemas/Anchor"
+							},
+							"headAnchor": {
+								"$ref": "#/components/schemas/Anchor"
+							},
+							"text": {
+								"type": "string"
+							}
+						},
+						"required": ["kind", "baseAnchor", "headAnchor", "text"],
+						"additionalProperties": false
+					}
+				]
+			},
+			"SurfaceHunk": {
+				"description": "One contiguous hunk of anchored lines on the surface",
+				"type": "object",
+				"properties": {
+					"lines": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"$ref": "#/components/schemas/SurfaceLine"
+						}
+					}
+				},
+				"required": ["lines"],
+				"additionalProperties": false
 			},
 			"PageView": {
-				"description": "One page of the surface together with its 1-based page number and total page count",
+				"description": "One page of the surface together with its 1-based page number, total page count, file path, and anchored hunks",
 				"type": "object",
 				"properties": {
 					"page": {
@@ -333,11 +369,18 @@
 						"type": "integer",
 						"minimum": 1
 					},
-					"content": {
-						"$ref": "#/components/schemas/PageText"
+					"path": {
+						"$ref": "#/components/schemas/FilePath"
+					},
+					"hunks": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"$ref": "#/components/schemas/SurfaceHunk"
+						}
 					}
 				},
-				"required": ["page", "total", "content"],
+				"required": ["page", "total", "path", "hunks"],
 				"additionalProperties": false
 			},
 			"WorkflowStep": {
@@ -366,7 +409,7 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": ["notValid", "noReview"]
+						"enum": ["notValid"]
 					}
 				},
 				"required": ["failure"],
@@ -378,7 +421,7 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": ["notValid", "noReview", "notAcknowledged"]
+						"enum": ["notValid", "notAcknowledged"]
 					}
 				},
 				"required": ["failure"],
@@ -390,7 +433,7 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": ["notValid", "noReview", "notDefined"]
+						"enum": ["notValid", "notDefined"]
 					}
 				},
 				"required": ["failure"],
@@ -402,7 +445,7 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": ["notValid", "noReview", "notAcknowledged", "noPage"]
+						"enum": ["notValid", "notAcknowledged", "noPage"]
 					}
 				},
 				"required": ["failure"],
@@ -414,7 +457,7 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": ["notValid", "noReview", "notAcknowledged", "notAssigned"]
+						"enum": ["notValid", "notAcknowledged", "notAssigned"]
 					}
 				},
 				"required": ["failure"],
@@ -455,6 +498,19 @@
 					}
 				},
 				"required": ["probe", "term"]
+			},
+			"PageArguments": {
+				"description": "What page is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "#/components/schemas/ProbeHandle"
+					},
+					"page": {
+						"$ref": "#/components/schemas/AskedPage"
+					}
+				},
+				"required": ["probe", "page"]
 			},
 			"CommandReport": {
 				"description": "What report is given: a violation (rule, anchor, description), clean, or N/A",
@@ -520,7 +576,7 @@
 				"type": "object",
 				"properties": {
 					"rules": {
-						"$ref": "rules.g.schema.json#/properties/rules"
+						"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/properties/rules"
 					}
 				},
 				"required": ["rules"]
@@ -576,6 +632,17 @@
 				"description": "The term a sub agent asked to define, as written on the command line",
 				"type": "string",
 				"minLength": 1
+			},
+			"AskedPage": {
+				"description": "The 1-based page number asked for, as written on the command line",
+				"type": "string",
+				"pattern": "^[1-9][0-9]*$"
+			},
+			"References": {
+				"$ref": "https://thruput.se/agents/schemas/governance/definitions.schema.json#/$defs/References"
+			},
+			"CitedDefinition": {
+				"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/CitedDefinition"
 			}
 		}
 	}

@@ -1,13 +1,17 @@
 class Anchor {
-	readonly location: string;
+	private readonly value: string;
 
 	private constructor(location: string) {
-		this.location = location;
+		this.value = location;
 		Object.freeze(this);
 	}
 
 	static of(location: string): Anchor {
 		return new Anchor(location);
+	}
+
+	location(): string {
+		return this.value;
 	}
 }
 

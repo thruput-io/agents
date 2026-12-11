@@ -1,14 +1,9 @@
-class Workdir {
-	readonly path: string;
+import type { Effect } from "effect";
+import type { WorkdirFailed } from "./errors.ts";
+import type { ValidatedWorkdir } from "./validated-workdir.ts";
 
-	private constructor(path: string) {
-		this.path = path;
-		Object.freeze(this);
-	}
-
-	static of(path: string): Workdir {
-		return new Workdir(path);
-	}
+interface Workdir {
+	ensure: () => Effect.Effect<ValidatedWorkdir, WorkdirFailed>;
 }
 
-export { Workdir };
+export type { Workdir };

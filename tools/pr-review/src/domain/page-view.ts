@@ -2,39 +2,39 @@ import type { Forward } from "./forward.ts";
 import type { Page } from "./page.ts";
 
 class PageView {
-	private readonly heldPage: Page;
-	private readonly heldSteps: readonly Forward[];
-	private readonly heldPages: readonly Page[];
+	private readonly current: Page;
+	private readonly position: readonly Forward[];
+	private readonly count: readonly Forward[];
 
 	private constructor(
 		page: Page,
 		steps: readonly Forward[],
-		pages: readonly Page[],
+		total: readonly Forward[],
 	) {
-		this.heldPage = page;
-		this.heldSteps = steps;
-		this.heldPages = pages;
+		this.current = page;
+		this.position = steps;
+		this.count = total;
 		Object.freeze(this);
 	}
 
 	static of(
 		page: Page,
 		steps: readonly Forward[],
-		pages: readonly Page[],
+		total: readonly Forward[],
 	): PageView {
-		return new PageView(page, steps, pages);
+		return new PageView(page, steps, total);
 	}
 
 	page(): Page {
-		return this.heldPage;
+		return this.current;
 	}
 
 	steps(): readonly Forward[] {
-		return this.heldSteps;
+		return this.position;
 	}
 
-	pages(): readonly Page[] {
-		return this.heldPages;
+	total(): readonly Forward[] {
+		return this.count;
 	}
 }
 

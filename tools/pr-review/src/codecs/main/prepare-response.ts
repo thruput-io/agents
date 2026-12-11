@@ -1,82 +1,49 @@
 import { Effect } from "effect";
 import type { z } from "zod";
-import { HostError } from "../../domain/host-error.ts";
-import { HostFailure } from "../../domain/host-failure.ts";
-import type { Post } from "../../domain/post.ts";
-import { Posted } from "../../domain/posted.ts";
-import type { ReviewStatus } from "../../domain/review-status.ts";
-import type { Rule } from "../../domain/rule.ts";
-import { Session } from "../../domain/session.ts";
-import type { SessionFailure } from "../../domain/session-failure.ts";
+import type { PrepareErrorResponse } from "../../domain/errors.ts";
 import {
 	Prepare200Response,
 	PrepareDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
-
-const ruleIdsOf = (
-	status: ReviewStatus,
-): z.infer<typeof Prepare200Response.shape.remaining> =>
-	status.remaining().map((rule: Rule) => rule.id);
-
-const postingOf = (
-	posts: readonly Post[],
-): z.infer<typeof Prepare200Response.shape.posting> => {
-	const states = Prepare200Response.shape.posting.enum;
-
-	if (posts.some((post: Post) => post instanceof Posted)) {
-		return states.posted;
-	}
-
-	if (posts.some((post: Post) => post instanceof HostError)) {
-		return states.failed;
-	}
-
-	return states.pending;
-};
+import type { Rule } from "../../generated/domain/domain.g.ts";
 
 const failureCode = (
-	failure: HostFailure | SessionFailure,
+	failure: PrepareErrorResponse,
 ): z.infer<typeof PrepareDefaultResponse.shape.failure> => {
 	const codes = PrepareDefaultResponse.shape.failure.enum;
 
-	if (failure instanceof HostFailure) {
-		return failure.match({
-			unknownFormat: () => codes.unknownFormat,
-			alreadyReviewed: () => codes.alreadyReviewed,
-			tooLarge: () => codes.tooLarge,
-			refused: () => codes.refused,
-			hostError: () => codes.hostError,
-		});
-	}
-
 	return failure.match({
+		unknownFormat: () => codes.unknownFormat,
+		alreadyReviewed: () => codes.alreadyReviewed,
+		tooLarge: () => codes.tooLarge,
+		refused: () => codes.refused,
+		hostError: () => codes.hostError,
 		notValid: () => codes.notValid,
-		noReview: () => codes.noReview,
 		workdirFailed: () => codes.workdirFailed,
 		notStarted: () => codes.notStarted,
 	});
 };
 
-const encodePrepareResponse = (
+const encode = (
 	result: Effect.Effect<
-		{ readonly session: Session; readonly status: ReviewStatus },
-		HostFailure | SessionFailure
+		readonly [string, readonly Rule[]],
+		PrepareErrorResponse
 	>,
 ): Effect.Effect<
 	z.infer<typeof Prepare200Response>,
 	z.infer<typeof PrepareDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map(({ session, status }) =>
+		Effect.map(([session, remaining]: readonly [string, readonly Rule[]]) =>
 			Prepare200Response.encode({
-				session: Session.directoryOf(session).path,
-				remaining: ruleIdsOf(status),
-				posting: postingOf(status.posts()),
+				session,
+				remaining: remaining.map((rule: Rule) => rule.id),
+				posting: Prepare200Response.shape.posting.enum.pending,
 			}),
 		),
-		Effect.mapError((failure: HostFailure | SessionFailure) =>
+		Effect.mapError((failure: PrepareErrorResponse) =>
 			PrepareDefaultResponse.encode({ failure: failureCode(failure) }),
 		),
 	);
 
-export { encodePrepareResponse };
+export { encode };

@@ -1,35 +1,37 @@
 import { Effect } from "effect";
 import type { z } from "zod";
-import { notValid as invalid } from "../../codecs/main/status-response.ts";
-import type { NotValid } from "../../domain/index.ts";
 import type {
 	CommandArgument,
 	CommandName,
-} from "../../generated/client/cli-io.g.ts";
+} from "../../generated/client/review-tool.g.ts";
 
 type Arguments = readonly CommandArgument[];
 
-const notValid = (): NotValid => invalid();
+const invalid = (): Error => new Error("invalid");
 
 const parsedBy = <Shape>(
 	shape: z.ZodType<Shape>,
-	given: Readonly<Record<CommandName, CommandArgument | undefined>> | Arguments,
-): Effect.Effect<Shape, NotValid> =>
-	Effect.try({ try: (): Shape => shape.parse(given), catch: notValid });
+	given:
+		| Readonly<Record<CommandName, CommandArgument | undefined>>
+		| Arguments
+		| CommandName
+		| undefined,
+): Effect.Effect<Shape, Error> =>
+	Effect.try({ try: (): Shape => shape.parse(given), catch: invalid });
 
 const namedBy = <Shape>(
 	shape: z.ZodType<Shape> & {
 		readonly shape: object;
 	},
 	given: Arguments,
-): Effect.Effect<Shape, NotValid> =>
+): Effect.Effect<Shape, Error> =>
 	Effect.succeed(Object.keys(shape.shape)).pipe(
 		Effect.filterOrFail(
 			(names: Arguments) => names.length === given.length,
-			notValid,
+			invalid,
 		),
 		Effect.flatMap(
-			(names: Arguments): Effect.Effect<Shape, NotValid> =>
+			(names: Arguments): Effect.Effect<Shape, Error> =>
 				parsedBy(
 					shape,
 					Object.fromEntries(
@@ -43,22 +45,22 @@ const parseJsonArgument = (
 	text: CommandArgument,
 ): Effect.Effect<
 	Readonly<Record<CommandName, CommandArgument | undefined>>,
-	NotValid
-> => Effect.try({ try: () => JSON.parse(text), catch: notValid });
+	Error
+> => Effect.try({ try: () => JSON.parse(text), catch: invalid });
 
 const jsonParsedBy = <Shape>(
 	shape: z.ZodType<Shape>,
 	given: Arguments,
-): Effect.Effect<Shape, NotValid> =>
+): Effect.Effect<Shape, Error> =>
 	Effect.succeed(given).pipe(
-		Effect.filterOrFail((items: Arguments) => items.length === 1, notValid),
+		Effect.filterOrFail((items: Arguments) => items.length === 1, invalid),
 		Effect.flatMap(([text]: Arguments) =>
-			Effect.fromNullishOr(text).pipe(Effect.mapError(notValid)),
+			Effect.fromNullishOr(text).pipe(Effect.mapError(invalid)),
 		),
 		Effect.flatMap(parseJsonArgument),
 		Effect.flatMap((value) => parsedBy(shape, value)),
 	);
 
-export type { CommandName } from "../../generated/client/cli-io.g.ts";
+export type { CommandName } from "../../generated/client/review-tool.g.ts";
 export type { Arguments };
 export { jsonParsedBy, namedBy, parsedBy };

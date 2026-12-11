@@ -52,8 +52,8 @@
 			"type": "string",
 			"minLength": 1
 		},
-		"ProbeGroup": {
-			"$ref": "rules.g.schema.json#/$defs/Group"
+		"ProbeId": {
+			"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/Group"
 		},
 		"ProbeSurface": {
 			"description": "Whether the probe inspects only the diff surface or the full unpacked repository",
@@ -70,11 +70,8 @@
 			"type": "object",
 			"additionalProperties": false,
 			"properties": {
-				"name": {
-					"$ref": "#/$defs/ProbeEntryName"
-				},
-				"group": {
-					"$ref": "#/$defs/ProbeGroup"
+				"id": {
+					"$ref": "#/$defs/ProbeId"
 				},
 				"surface": {
 					"$ref": "#/$defs/ProbeSurface"
@@ -98,14 +95,7 @@
 					"$ref": "#/$defs/ProbeTask"
 				}
 			},
-			"required": [
-				"name",
-				"group",
-				"surface",
-				"permissions",
-				"workflow",
-				"task"
-			]
+			"required": ["id", "surface", "permissions", "workflow", "task"]
 		},
 		"ProbeEntryName": {
 			"description": "What a probe is called",

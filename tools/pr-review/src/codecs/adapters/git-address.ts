@@ -3,14 +3,15 @@ import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
 import type git from "isomorphic-git";
 import { Archive } from "../../domain/archive.ts";
-import { HostError } from "../../domain/host-error.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
-import { UnknownFormat } from "../../domain/unknown-format.ts";
+import { HostError, UnknownFormat } from "../../domain/errors.ts";
+import type { PackagedChange } from "../../domain/packaged-change.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
+import type { Verdict } from "../../generated/domain/domain.g.ts";
 
 const RANGE = /^(?<repo>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
 
-const unknownFormat = (): UnknownFormat => UnknownFormat.create();
-const hostError = (): HostError => HostError.create();
+const unknownFormat = (): UnknownFormat => UnknownFormat;
+const hostError = (): HostError => HostError;
 
 const localPathOf = (
 	raw: string,
@@ -32,17 +33,19 @@ const localPathOf = (
 	return Effect.fail(unknownFormat());
 };
 
-const parsedRange = (
+const encode = (
 	url: TargetUrl,
 ): Effect.Effect<
 	readonly [
 		Parameters<typeof git.findRoot>[0]["filepath"],
-		Parameters<typeof git.resolveRef>[0]["ref"],
-		Parameters<typeof git.resolveRef>[0]["ref"],
+		readonly [
+			Parameters<typeof git.resolveRef>[0]["ref"],
+			Parameters<typeof git.resolveRef>[0]["ref"],
+		],
 	],
 	UnknownFormat
 > =>
-	Effect.fromNullishOr(RANGE.exec(url.address)?.groups).pipe(
+	Effect.fromNullishOr(RANGE.exec(url.address())?.groups).pipe(
 		Effect.mapError(unknownFormat),
 		Effect.flatMap((groups: Record<string, string | undefined>) => {
 			const { repo, base, head } = groups;
@@ -57,39 +60,63 @@ const parsedRange = (
 						repoPath: Parameters<typeof git.findRoot>[0]["filepath"],
 					): readonly [
 						Parameters<typeof git.findRoot>[0]["filepath"],
-						Parameters<typeof git.resolveRef>[0]["ref"],
-						Parameters<typeof git.resolveRef>[0]["ref"],
-					] => [repoPath, base, head],
+						readonly [
+							Parameters<typeof git.resolveRef>[0]["ref"],
+							Parameters<typeof git.resolveRef>[0]["ref"],
+						],
+					] => [repoPath, [base, head]],
 				),
 			);
 		}),
 	);
 
-const encodeGitRepoPath = (
+function decode(
+	result: Effect.Effect<readonly Verdict[], UnknownFormat | HostError>,
+): Effect.Effect<readonly Verdict[], HostError>;
+function decode(
 	url: TargetUrl,
-): Effect.Effect<
-	Parameters<typeof git.findRoot>[0]["filepath"],
-	UnknownFormat
-> => parsedRange(url).pipe(Effect.map(([repo]) => repo));
+	check: () => Promise<void>,
+	load: () => Promise<readonly [Uint8Array, Uint8Array]>,
+): Effect.Effect<PackagedChange, HostError>;
+function decode(
+	first:
+		| TargetUrl
+		| Effect.Effect<readonly Verdict[], UnknownFormat | HostError>,
+	check?: () => Promise<void>,
+	load?: () => Promise<readonly [Uint8Array, Uint8Array]>,
+):
+	| Effect.Effect<PackagedChange, HostError>
+	| Effect.Effect<readonly Verdict[], HostError> {
+	if (!(first instanceof TargetUrl)) {
+		return first.pipe(Effect.mapError(hostError));
+	}
 
-const encodeGitRefs = (
-	url: TargetUrl,
-): Effect.Effect<
-	readonly [
-		Parameters<typeof git.resolveRef>[0]["ref"],
-		Parameters<typeof git.resolveRef>[0]["ref"],
-	],
-	UnknownFormat
-> =>
-	parsedRange(url).pipe(
+	if (check === undefined || load === undefined) {
+		return Effect.fail(hostError());
+	}
+
+	return Effect.tryPromise({ try: check, catch: hostError }).pipe(
 		Effect.map(
-			([, base, head]): readonly [
-				Parameters<typeof git.resolveRef>[0]["ref"],
-				Parameters<typeof git.resolveRef>[0]["ref"],
-			] => [base, head],
+			(): PackagedChange => ({
+				readArchives: (): Effect.Effect<
+					readonly [TargetUrl, Archive, Archive],
+					HostError
+				> =>
+					Effect.tryPromise({ try: load, catch: hostError }).pipe(
+						Effect.map(
+							([baseZip, headZip]: readonly [
+								Uint8Array,
+								Uint8Array,
+							]): readonly [TargetUrl, Archive, Archive] => [
+								first,
+								Archive.of(baseZip),
+								Archive.of(headZip),
+							],
+						),
+					),
+			}),
 		),
 	);
+}
 
-const decodeArchive = (bytes: Uint8Array): Archive => Archive.of(bytes);
-
-export { decodeArchive, encodeGitRefs, encodeGitRepoPath, hostError };
+export { decode, encode };

@@ -1,198 +1,137 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { Effect } from "effect";
 import { unzipSync } from "fflate";
-import {
-	decodeArchive,
-	decodeChange,
-	decodeWorkdirSession,
-	encodeCheckoutDir,
-	encodeSessionDir,
-	hostError,
-	workdirFailed,
-} from "../../codecs/persistence/session-place.ts";
-import { noReview } from "../../codecs/persistence/stored-review.ts";
-import type {
-	Archive,
-	Change,
-	ChangeUnpacker,
-	HostError,
-	NoReview,
-	PackagedChange,
-	Page,
-	Session,
-	TargetUrl,
-	Workdir,
-	WorkdirFailed,
-} from "../../domain/index.ts";
-import type { WorkdirPath } from "../../generated/persistence/stored-place.g.ts";
-import { diffPages, type ExtractedFiles } from "./diff-pages.ts";
+import type { Archive } from "../../domain/archive.ts";
+import type { ChangeUnpacker } from "../../domain/change-unpacker.ts";
+import { HostError, WorkdirFailed } from "../../domain/errors.ts";
+import type { PackagedChange } from "../../domain/packaged-change.ts";
+import type { TargetUrl } from "../../domain/target-url.ts";
+import type { ValidatedWorkdir } from "../../domain/validated-workdir.ts";
+import { diskWorkdir } from "../disk-workdir.ts";
+import type { ExtractedFiles } from "./diff-pages.ts";
 
 const BASE_ARCHIVE = "base.zip";
-const HEAD_ARCHIVE = "head.zip";
+const REPO_DIR = "repo";
 
-const isGitMetadata = (entryName: string): boolean =>
-	entryName === ".git" || entryName.startsWith(".git/");
+const isGitMetadata = (name: string): boolean =>
+	name === ".git" || name.startsWith(".git/");
 
 const isSafePath = (name: string): boolean =>
 	!(
 		name.length === 0 ||
 		name.startsWith("/") ||
 		name.includes("\\") ||
-		name.includes("\0") ||
-		name.split("/").includes("..")
+		name.includes("\0")
 	);
 
-const safeEntries = (
-	archive: Archive,
-): Effect.Effect<ExtractedFiles, HostError> =>
-	Effect.try({
-		try: (): ExtractedFiles => archive.readBytes((bytes) => unzipSync(bytes)),
-		catch: hostError,
-	}).pipe(
-		Effect.flatMap((raw: ExtractedFiles) => {
-			const entries: [string, Uint8Array][] = [];
-
-			for (const [name, bytes] of Object.entries(raw)) {
-				if (!(name.endsWith("/") || isGitMetadata(name))) {
-					if (!isSafePath(name)) {
-						return Effect.fail(hostError());
-					}
-					entries.push([name, bytes]);
-				}
+const extractSafe = (
+	bytes: Uint8Array,
+): { readonly ok: boolean; readonly files: ExtractedFiles } => {
+	const raw = Object.entries(unzipSync(bytes));
+	const entries: [string, Uint8Array][] = [];
+	for (const [name, content] of raw) {
+		if (!(name.endsWith("/") || isGitMetadata(name))) {
+			if (!isSafePath(name)) {
+				return { ok: false, files: {} };
 			}
-
-			return Effect.succeed(Object.fromEntries(entries));
-		}),
-	);
+			entries.push([name, content]);
+		}
+	}
+	return { ok: true, files: Object.fromEntries(entries) };
+};
 
 const isContainedIn =
-	(checkoutRoot: WorkdirPath) =>
+	(checkoutRoot: string) =>
 	([filepath]: readonly [string, Uint8Array]): boolean => {
-		const target = resolve(checkoutRoot, filepath);
-		const rel = relative(checkoutRoot, target);
-
+		const rel = relative(checkoutRoot, resolve(checkoutRoot, filepath));
 		return !(rel.startsWith("..") || isAbsolute(rel));
 	};
 
 const writeSafeFile =
-	(checkoutRoot: WorkdirPath) =>
+	(checkoutRoot: string) =>
 	async ([filepath, bytes]: readonly [string, Uint8Array]): Promise<void> => {
 		const target = resolve(checkoutRoot, filepath);
-
 		await mkdir(dirname(target), { recursive: true });
 		await writeFile(target, bytes);
 	};
 
-const writeArchiveFile = (path: WorkdirPath, archive: Archive): Promise<void> =>
-	archive.readBytes((bytes) => writeFile(path, bytes));
+const validateEntries = (
+	baseArchive: Archive,
+	headArchive: Archive,
+	checkoutRoot: string,
+): Effect.Effect<readonly (readonly [string, Uint8Array])[], HostError> =>
+	Effect.try({
+		try: () => ({
+			base: baseArchive.readBytes(extractSafe),
+			head: headArchive.readBytes(extractSafe),
+		}),
+		catch: () => HostError,
+	}).pipe(
+		Effect.filterOrFail(
+			({ base, head }) =>
+				base.ok &&
+				head.ok &&
+				Object.entries(head.files).every(isContainedIn(checkoutRoot)),
+			() => HostError,
+		),
+		Effect.map(({ head }) => Object.entries(head.files)),
+	);
 
-const writeArchives = (
-	sessionDir: WorkdirPath,
-	[baseArchive, headArchive]: readonly [Archive, Archive],
-): Effect.Effect<void, WorkdirFailed> =>
-	Effect.tryPromise({
-		try: async (): Promise<void> => {
-			await mkdir(sessionDir, { recursive: true });
-			await Promise.all([
-				writeArchiveFile(join(sessionDir, BASE_ARCHIVE), baseArchive),
-				writeArchiveFile(join(sessionDir, HEAD_ARCHIVE), headArchive),
-			]);
-		},
-		catch: workdirFailed,
-	});
-
-const writeCheckout = (
-	checkoutDir: WorkdirPath,
-	headFiles: ExtractedFiles,
-): Effect.Effect<void, HostError | WorkdirFailed> => {
-	const checkoutRoot = resolve(checkoutDir);
-	const entries = Object.entries(headFiles);
-
-	if (!entries.every(isContainedIn(checkoutRoot))) {
-		return Effect.fail(hostError());
-	}
-
+const writeUnpacked = (
+	sessionDir: string,
+	baseArchive: Archive,
+	headEntries: readonly (readonly [string, Uint8Array])[],
+): Effect.Effect<readonly [string, ValidatedWorkdir], WorkdirFailed> => {
+	const checkoutRoot = resolve(join(sessionDir, REPO_DIR));
 	return Effect.tryPromise({
-		try: async (): Promise<void> => {
+		try: async () => {
 			await mkdir(checkoutRoot, { recursive: true });
-			await Promise.all(entries.map(writeSafeFile(checkoutRoot)));
+			await baseArchive.readBytes((bytes) =>
+				writeFile(join(sessionDir, BASE_ARCHIVE), bytes),
+			);
+			await Promise.all(headEntries.map(writeSafeFile(checkoutRoot)));
 		},
-		catch: workdirFailed,
-	});
+		catch: () => WorkdirFailed,
+	}).pipe(
+		Effect.flatMap(() => diskWorkdir(sessionDir).ensure()),
+		Effect.map(
+			(validated: ValidatedWorkdir): readonly [string, ValidatedWorkdir] => [
+				sessionDir,
+				validated,
+			],
+		),
+	);
 };
 
-const persistUnpacked = (
-	session: Session,
-	archives: readonly [Archive, Archive],
-	headFiles: ExtractedFiles,
-): Effect.Effect<void, HostError | WorkdirFailed> =>
-	Effect.all([encodeSessionDir(session), encodeCheckoutDir(session)]).pipe(
-		Effect.flatMap(
-			([sessionDir, checkoutDir]: readonly [WorkdirPath, WorkdirPath]) =>
-				writeArchives(sessionDir, archives).pipe(
-					Effect.flatMap(() => writeCheckout(checkoutDir, headFiles)),
-				),
-		),
-	);
-
 const unpackInto = (
-	[url, baseArchive, headArchive]: readonly [TargetUrl, Archive, Archive],
-	workdir: Workdir,
-): Effect.Effect<Change, HostError | WorkdirFailed> =>
-	Effect.all([
-		decodeWorkdirSession(workdir),
-		safeEntries(baseArchive),
-		safeEntries(headArchive),
-	]).pipe(
-		Effect.flatMap(
-			([session, baseFiles, headFiles]: readonly [
-				Session,
-				ExtractedFiles,
-				ExtractedFiles,
-			]) =>
-				persistUnpacked(session, [baseArchive, headArchive], headFiles).pipe(
-					Effect.flatMap(() => diffPages(baseFiles, headFiles)),
-					Effect.map(
-						(pages: readonly Page[]): Change =>
-							decodeChange(url, session, pages),
-					),
-				),
+	[, baseArchive, headArchive]: readonly [TargetUrl, Archive, Archive],
+	directory: string,
+): Effect.Effect<
+	readonly [string, ValidatedWorkdir],
+	HostError | WorkdirFailed
+> => {
+	const sessionDir = join(directory, randomUUID());
+	const checkoutRoot = resolve(join(sessionDir, REPO_DIR));
+	return validateEntries(baseArchive, headArchive, checkoutRoot).pipe(
+		Effect.flatMap((headEntries) =>
+			writeUnpacked(sessionDir, baseArchive, headEntries),
 		),
 	);
-
-const readSavedArchive = (
-	filePath: WorkdirPath,
-): Effect.Effect<ExtractedFiles, NoReview> =>
-	Effect.tryPromise({
-		try: async (): Promise<Archive> => decodeArchive(await readFile(filePath)),
-		catch: noReview,
-	}).pipe(
-		Effect.flatMap((archive) =>
-			safeEntries(archive).pipe(Effect.mapError(noReview)),
-		),
-	);
-
-const readPagesIn = (
-	directory: WorkdirPath,
-): Effect.Effect<readonly Page[], NoReview> =>
-	Effect.all([
-		readSavedArchive(join(directory, BASE_ARCHIVE)),
-		readSavedArchive(join(directory, HEAD_ARCHIVE)),
-	]).pipe(
-		Effect.flatMap(([baseFiles, headFiles]) =>
-			diffPages(baseFiles, headFiles).pipe(Effect.mapError(noReview)),
-		),
-	);
+};
 
 const diskChangeUnpacker: ChangeUnpacker = {
 	unpack: (
 		packaged: PackagedChange,
-		workdir: Workdir,
-	): Effect.Effect<Change, HostError | WorkdirFailed> =>
+		directory: string,
+	): Effect.Effect<
+		readonly [string, ValidatedWorkdir],
+		HostError | WorkdirFailed
+	> =>
 		packaged
 			.readArchives()
-			.pipe(Effect.flatMap((pair) => unpackInto(pair, workdir))),
+			.pipe(Effect.flatMap((pair) => unpackInto(pair, directory))),
 };
 
-export { diskChangeUnpacker, readPagesIn };
+export { diskChangeUnpacker };

@@ -1,55 +1,49 @@
 import { Effect } from "effect";
 import type {
-	Assignment,
-	Back,
-	Entry,
 	Forward,
 	NoPage,
-	NoReview,
 	NotAcknowledged,
+	Pages,
 	PageView,
 	Probe,
-	Review,
-	ReviewStore,
+	ValidatedWorkdir,
+	Workdir,
 } from "../../domain/index.ts";
 
-type Turned = Effect.Effect<PageView, NoReview | NoPage | NotAcknowledged>;
+type Turned = Effect.Effect<PageView, NoPage | NotAcknowledged>;
 
 class PagingController {
-	private readonly store: ReviewStore;
+	private readonly workdirOf: (directory: string) => Workdir;
+	private readonly pagesOf: (directory: string) => Pages;
 
-	private constructor(store: ReviewStore) {
-		this.store = store;
+	private constructor(
+		workdirOf: (directory: string) => Workdir,
+		pagesOf: (directory: string) => Pages,
+	) {
+		this.workdirOf = workdirOf;
+		this.pagesOf = pagesOf;
 	}
 
-	static over(store: ReviewStore): PagingController {
-		return new PagingController(store);
+	static over(
+		workdirOf: (directory: string) => Workdir,
+		pagesOf: (directory: string) => Pages,
+	): PagingController {
+		return new PagingController(workdirOf, pagesOf);
 	}
 
-	next(probe: Probe, turn: Forward): Turned {
-		return this.turned(probe, turn);
-	}
-
-	prev(probe: Probe, turn: Back): Turned {
-		return this.turned(probe, turn);
-	}
-
-	private turned(probe: Probe, turn: Entry): Turned {
-		return this.store.ofProbe(probe).pipe(
-			Effect.flatMap(
-				(assignment: Assignment): Effect.Effect<Assignment, NotAcknowledged> =>
-					assignment.acknowledged(),
-			),
-			Effect.flatMap(
-				(): Effect.Effect<Review, NoReview> => this.store.append(probe, turn),
-			),
-			Effect.flatMap(
-				(
-					review: Review,
-				): Effect.Effect<PageView, NoReview | NoPage | NotAcknowledged> =>
-					review.pageOf(probe),
-			),
-		);
+	page(
+		[probe, directory]: readonly [Probe, string],
+		steps: readonly Forward[],
+	): Turned {
+		return this.workdirOf(directory)
+			.ensure()
+			.pipe(
+				Effect.orDie,
+				Effect.flatMap((workdir: ValidatedWorkdir) =>
+					workdir.probe(probe).ledger().acknowledged(),
+				),
+				Effect.flatMap(() => this.pagesOf(directory).viewAt(steps)),
+			);
 	}
 }
 

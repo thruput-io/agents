@@ -1,26 +1,16 @@
+import { EOL } from "node:os";
 import { Effect } from "effect";
-import {
-	decodeArchive,
-	encodeGitRefs,
-	encodeGitRepoPath,
-	hostError,
-} from "../../codecs/adapters/git-address.ts";
+import { decode, encode } from "../../codecs/adapters/git-address.ts";
 import type {
-	Archive,
 	Host,
 	HostError,
 	NotReviewable,
-	Outcome,
 	PackagedChange,
 	TargetUrl,
 	UnknownFormat,
+	Verdict,
 } from "../../domain/index.ts";
-import {
-	checkLocalRepo,
-	type RefName,
-	type RepoDir,
-	zipLocalRepoRange,
-} from "./git-tree.ts";
+import type { RefName, RepoDir } from "./git-tree.ts";
 
 interface GitClient {
 	readonly checkRepo: (
@@ -33,45 +23,34 @@ interface GitClient {
 	) => Promise<readonly [Uint8Array, Uint8Array]>;
 }
 
-const defaultClient: GitClient = {
-	checkRepo: checkLocalRepo,
-	zipRange: zipLocalRepoRange,
-};
+const canHandleLocalGit = (
+	url: TargetUrl,
+): Effect.Effect<TargetUrl, UnknownFormat> =>
+	encode(url).pipe(Effect.map((): TargetUrl => url));
 
 class GitHost implements Host {
 	private readonly client: GitClient;
-	private readonly fallback: Host;
-	private readonly encodeRepo = encodeGitRepoPath;
+	private readonly output: NodeJS.WritableStream;
 
-	private constructor(client: GitClient, fallback: Host) {
+	private constructor(client: GitClient, output: NodeJS.WritableStream) {
 		this.client = client;
-		this.fallback = fallback;
+		this.output = output;
 		Object.freeze(this);
 	}
 
-	static create(fallback: Host): GitHost {
-		return new GitHost(defaultClient, fallback);
+	static create(client: GitClient, output: NodeJS.WritableStream): GitHost {
+		return new GitHost(client, output);
 	}
 
-	static over(client: GitClient, fallback: Host): GitHost {
-		return new GitHost(client, fallback);
-	}
-
-	canHandle(url: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> {
-		return this.encodeRepo(url).pipe(Effect.map((): TargetUrl => url));
-	}
+	readonly canHandle = canHandleLocalGit;
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
-		return Effect.all({
-			repoPath: this.encodeRepo(url),
-			refs: encodeGitRefs(url),
-		}).pipe(
-			Effect.flatMap(({ repoPath, refs }) =>
-				Effect.tryPromise({
-					try: () => this.client.checkRepo(repoPath, refs),
-					catch: hostError,
-				}).pipe(
-					Effect.map((): PackagedChange => this.packaged(url, repoPath, refs)),
+		return encode(url).pipe(
+			Effect.flatMap(([repoPath, refs]) =>
+				decode(
+					url,
+					() => this.client.checkRepo(repoPath, refs),
+					() => this.client.zipRange(repoPath, refs),
 				),
 			),
 		);
@@ -79,35 +58,18 @@ class GitHost implements Host {
 
 	postReport(
 		url: TargetUrl,
-		outcome: Outcome,
-	): Effect.Effect<Outcome, HostError> {
-		return this.fallback.postReport(url, outcome);
-	}
-
-	private packaged(
-		url: TargetUrl,
-		repoPath: RepoDir,
-		refs: readonly [RefName, RefName],
-	): PackagedChange {
-		return {
-			readArchives: (): Effect.Effect<
-				readonly [TargetUrl, Archive, Archive],
-				HostError
-			> =>
-				Effect.tryPromise({
-					try: () => this.client.zipRange(repoPath, refs),
-					catch: hostError,
-				}).pipe(
-					Effect.map(
-						([baseZip, headZip]: readonly [Uint8Array, Uint8Array]): readonly [
-							TargetUrl,
-							Archive,
-							Archive,
-						] => [url, decodeArchive(baseZip), decodeArchive(headZip)],
-					),
-				),
-		};
+		verdicts: readonly Verdict[],
+	): Effect.Effect<readonly Verdict[], HostError> {
+		return decode(
+			encode(url).pipe(
+				Effect.map((): readonly Verdict[] => {
+					this.output.write(JSON.stringify(verdicts) + EOL);
+					return verdicts;
+				}),
+			),
+		);
 	}
 }
 
+export type { GitClient };
 export { GitHost };

@@ -1,20 +1,12 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { decodeTermSlug } from "../../codecs/sub/define-request.ts";
-import { Acknowledgement } from "../../domain/acknowledgement.ts";
-import { NotValid } from "../../domain/not-valid.ts";
-import {
-	cleanOf,
-	notApplicableOf,
-	sessionAt,
-	violationOf,
-} from "../../domain/sample.test-support.ts";
-import { Session } from "../../domain/session.ts";
-import { WorkdirFailed } from "../../domain/workdir-failed.ts";
+import { NotValid, WorkdirFailed } from "../../domain/errors.ts";
+import { Term } from "../../domain/term.ts";
 import {
 	ackCommandOf,
 	commandLineOf,
@@ -38,17 +30,17 @@ it("a command line gives the name and the arguments after it", () => {
 it("an empty command line is not valid", () => {
 	const refused = Effect.runSync(Effect.flip(commandLineOf([])));
 
-	assert.equal(refused instanceof NotValid, true);
+	assert.equal(refused instanceof Error, true);
 });
 
 it("the arguments of prepare give the target URL and the workdir", () => {
 	const chosen = mkdtempSync(join(tmpdir(), "cmd-"));
-	const command = Effect.runSync(
+	const [url, workdir] = Effect.runSync(
 		prepareCommandOf(["https://host.test/change", chosen]),
 	);
 
 	assert.deepEqual(
-		[command.url.address, command.workdir.path],
+		[url.address(), workdir],
 		["https://host.test/change", chosen],
 	);
 });
@@ -60,104 +52,112 @@ it("prepare fails with workdir failed when the workdir cannot be written", () =>
 		),
 	);
 
-	assert.deepEqual(refused, WorkdirFailed.create());
+	assert.equal(refused, WorkdirFailed);
 });
 
 it("arguments of prepare of another shape are not valid", () => {
 	const refused = Effect.runSync(Effect.flip(prepareCommandOf(["one"])));
 
-	assert.equal(refused instanceof NotValid, true);
+	assert.equal(refused, NotValid);
 });
 
 it("an empty target URL is not valid", () => {
 	const refused = Effect.runSync(Effect.flip(prepareCommandOf(["", "/work"])));
 
-	assert.equal(refused instanceof NotValid, true);
+	assert.equal(refused, NotValid);
 });
 
 it("the session given to status leads to where its review is kept", () => {
-	const token = Session.directoryOf(sessionAt("/work")).path;
-	const workdir = Effect.runSync(statusCommandOf([token]));
-
-	assert.equal(Session.directoryOf(workdir).path, "/work");
+	assert.equal(Effect.runSync(statusCommandOf(["/work"])), "/work");
 });
 
 it("a session that cannot be read is not valid", () => {
 	const refused = Effect.runSync(Effect.flip(statusCommandOf(["none"])));
 
-	assert.deepEqual(refused, NotValid.create());
+	assert.equal(refused, NotValid);
 });
 
-it("the argument of a probe command gives the probe", () => {
-	const probe = Effect.runSync(rulesCommandOf(["probe-1"]));
+const handle = Buffer.from("Purpose\n/work").toString("base64url");
 
-	assert.equal(probe.handle, "probe-1");
+it("the argument of a probe command gives the probe", () => {
+	assert.deepEqual(Effect.runSync(rulesCommandOf([handle])), [
+		"Purpose",
+		"/work",
+	]);
 });
 
 it("a probe command without its probe is not valid", () => {
 	const refused = Effect.runSync(Effect.flip(rulesCommandOf([])));
 
-	assert.equal(refused instanceof NotValid, true);
+	assert.equal(refused, NotValid);
 });
 
 it("the arguments of define give the probe and the term", () => {
-	const command = Effect.runSync(defineCommandOf(["probe-1", "[[Ledger]]"]));
+	const [probe, term] = Effect.runSync(defineCommandOf([handle, "[[Ledger]]"]));
 
 	assert.deepEqual(
-		[command.probe.handle, command.term],
-		["probe-1", Effect.runSync(decodeTermSlug("ledger"))],
+		[probe, term],
+		[["Purpose", "/work"], Term.of(Symbol.for("ledger"))],
 	);
 });
 
 it("the sentence of ack is an acknowledgement", () => {
-	const command = Effect.runSync(ackCommandOf(["probe-1", sentence]));
-	const sent = Effect.runSync(command.sent);
+	const [, sentEffect] = Effect.runSync(ackCommandOf([handle, sentence]));
+	const sent = Effect.runSync(sentEffect);
 
-	assert.deepEqual(sent, Acknowledgement.create());
+	assert.equal(sent, sentence);
 });
 
 it("any other text of ack is no acknowledgement", () => {
-	const command = Effect.runSync(ackCommandOf(["probe-1", "I read it"]));
-	const refused = Effect.runSync(Effect.flip(command.sent));
+	const [, sentEffect] = Effect.runSync(ackCommandOf([handle, "I read it"]));
+	const refused = Effect.runSync(Effect.flip(sentEffect));
 
-	assert.equal(refused instanceof NotValid, true);
+	assert.equal(refused, NotValid);
 });
 
 it("report decodes violation CommandReport JSON into Probe and Verdict", () => {
-	const payload =
-		'{"probe":"probe-1","rule":"Stated purpose","anchor":"a.ts:1","description":"Missing purpose"}';
-	const command = Effect.runSync(reportCommandOf([payload]));
+	const payload = `{"probe":"${handle}","rule":"Stated purpose","anchor":"a.ts:1","description":"Missing purpose"}`;
+	const [probe, verdict] = Effect.runSync(reportCommandOf([payload]));
 
 	assert.deepEqual(
-		[command.probe.handle, command.verdict],
-		["probe-1", violationOf("Stated purpose", "a.ts:1", "Missing purpose")],
+		[probe, verdict],
+		[
+			["Purpose", "/work"],
+			{
+				ruleId: "Stated purpose",
+				type: "violation",
+				description: "Missing purpose",
+				anchor: { file: "a.ts", line: 1 },
+			},
+		],
 	);
 });
 
 it("report decodes clean and N/A CommandReport JSON into Probe and Verdict", () => {
-	const clean = Effect.runSync(
+	const [, clean] = Effect.runSync(
 		reportCommandOf([
-			'{"probe":"probe-1","rule":"Delete unused","verdict":"clean"}',
+			`{"probe":"${handle}","rule":"Delete unused","verdict":"clean"}`,
 		]),
 	);
-	const notApplicable = Effect.runSync(
-		reportCommandOf(['{"probe":"probe-1","rule":"Available","verdict":"N/A"}']),
+	const [, notApplicable] = Effect.runSync(
+		reportCommandOf([
+			`{"probe":"${handle}","rule":"Available","verdict":"N/A"}`,
+		]),
 	);
 
 	assert.deepEqual(
-		[clean.verdict, notApplicable.verdict],
-		[cleanOf("Delete unused"), notApplicableOf("Available")],
+		[clean, notApplicable],
+		[
+			{ ruleId: "Delete unused", type: "clean" },
+			{ ruleId: "Available", type: "notApplicable" },
+		],
 	);
 });
 
 it("report with invalid JSON or wrong shape is not valid", () => {
 	assert.equal(
-		Effect.runSync(Effect.flip(reportCommandOf(["not-json"]))) instanceof
-			NotValid,
-		true,
+		Effect.runSync(Effect.flip(reportCommandOf(["not-json"]))),
+		NotValid,
 	);
-	assert.equal(
-		Effect.runSync(Effect.flip(reportCommandOf([]))) instanceof NotValid,
-		true,
-	);
+	assert.equal(Effect.runSync(Effect.flip(reportCommandOf([]))), NotValid);
 });

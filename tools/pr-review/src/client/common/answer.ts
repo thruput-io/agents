@@ -1,35 +1,24 @@
 import { EOL } from "node:os";
-import { z } from "zod";
 import type {
-	PrintedLine,
-	UsageLine,
-} from "../../generated/client/cli-io.g.ts";
-import {
 	Prepare200Response,
 	PrepareDefaultResponse,
+	PrintedLine,
 	StatusDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
-import {
+import type {
 	Ack200Response,
 	AckDefaultResponse,
 	Define200Response,
 	DefineDefaultResponse,
 	Instructions200Response,
 	InstructionsDefaultResponse,
-	Next200Response,
-	NextDefaultResponse,
+	Page200Response,
+	PageDefaultResponse,
 	ReportDefaultResponse,
 	Rules200Response,
 	RulesDefaultResponse,
+	UsageLine,
 } from "../../generated/client/review-tool-probe.g.ts";
-
-const Help = z.object({
-	description: Instructions200Response.shape.usage.element,
-	commands: z.record(
-		Instructions200Response.shape.usage.element,
-		Instructions200Response.shape.usage.element,
-	),
-});
 
 interface HelpAnswer {
 	readonly description: UsageLine;
@@ -48,45 +37,26 @@ interface ClientDocument {
 	>;
 }
 
-const AnswerShape = z.union([
-	Prepare200Response,
-	PrepareDefaultResponse,
-	StatusDefaultResponse,
-	Instructions200Response,
-	InstructionsDefaultResponse,
-	Ack200Response,
-	AckDefaultResponse,
-	Rules200Response,
-	RulesDefaultResponse,
-	Define200Response,
-	DefineDefaultResponse,
-	Next200Response,
-	NextDefaultResponse,
-	ReportDefaultResponse,
-	Help,
-]);
-
-type Answer = z.infer<typeof AnswerShape>;
-
-const AnswerJson = z.codec(
-	Instructions200Response.shape.usage.element,
-	AnswerShape,
-	{
-		decode: (text: PrintedLine): z.input<typeof AnswerShape> =>
-			JSON.parse(text),
-		encode: (value: z.input<typeof AnswerShape>): PrintedLine =>
-			JSON.stringify(value),
-	},
-);
+type Answer =
+	| Prepare200Response
+	| PrepareDefaultResponse
+	| StatusDefaultResponse
+	| Instructions200Response
+	| InstructionsDefaultResponse
+	| Ack200Response
+	| AckDefaultResponse
+	| Rules200Response
+	| RulesDefaultResponse
+	| Define200Response
+	| DefineDefaultResponse
+	| Page200Response
+	| PageDefaultResponse
+	| ReportDefaultResponse
+	| HelpAnswer;
 
 const operationsIn = ({ paths }: ClientDocument): readonly Described[] =>
 	Object.values(paths).flatMap((methods): readonly Described[] =>
 		Object.values(methods),
-	);
-
-const usageIn = (document: ClientDocument): UsageLine[] =>
-	operationsIn(document).map(
-		({ description }: Described): UsageLine => description,
 	);
 
 const helpAnswer = (document: ClientDocument): HelpAnswer => ({
@@ -100,7 +70,7 @@ const helpAnswer = (document: ClientDocument): HelpAnswer => ({
 });
 
 const answerLine = (answer: Answer): PrintedLine =>
-	AnswerJson.encode(answer).concat(EOL);
+	JSON.stringify(answer).concat(EOL);
 
 export type { Answer };
-export { answerLine, helpAnswer, usageIn };
+export { answerLine, helpAnswer };

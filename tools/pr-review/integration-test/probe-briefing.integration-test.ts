@@ -27,15 +27,30 @@ const RulesOutput = z.object({
 	),
 });
 const DefineOutput = z.string();
+const SurfaceLineOutput = z.xor([
+	z.object({ kind: z.literal("added"), anchor: z.string(), text: z.string() }),
+	z.object({
+		kind: z.literal("removed"),
+		anchor: z.string(),
+		text: z.string(),
+	}),
+	z.object({
+		kind: z.literal("context"),
+		baseAnchor: z.string(),
+		headAnchor: z.string(),
+		text: z.string(),
+	}),
+]);
 const PageOutput = z.object({
 	page: z.number(),
 	total: z.number(),
-	content: z.string(),
+	path: z.string(),
+	hunks: z.array(z.object({ lines: z.array(SurfaceLineOutput) })),
 });
 
 it("instructions resolves the probe handle, omits instructions from usage, and gates rules until ack", () => {
 	const session = prepareSession();
-	const probe = probeHandleFor("failure-handling", session);
+	const probe = probeHandleFor("Failure Handling", session);
 	const told = InstructionsOutput.parse(
 		JSON.parse(runBin(probeBin, ["instructions", probe]).printed),
 	);
@@ -56,7 +71,7 @@ it("instructions resolves the probe handle, omits instructions from usage, and g
 });
 
 it("an acknowledged probe reads its C# rules and climbs from Rule parent to Principle and Rationale", () => {
-	const { probe } = ackedProbe("failure-handling");
+	const { probe } = ackedProbe("Failure Handling");
 	const [firstRule] = RulesOutput.parse(
 		JSON.parse(runBin(probeBin, ["rules", probe]).printed),
 	).rules;
@@ -80,35 +95,35 @@ it("an acknowledged probe reads its C# rules and climbs from Rule parent to Prin
 	);
 });
 
-it("paging returns 1-based page and total across the changed C# files and steps back with prev", () => {
-	const { probe } = ackedProbe("failure-handling");
-	const first = PageOutput.parse(
-		JSON.parse(runBin(probeBin, ["next", probe]).printed),
-	);
-	const second = PageOutput.parse(
-		JSON.parse(runBin(probeBin, ["next", probe]).printed),
-	);
-	const back = PageOutput.parse(
-		JSON.parse(runBin(probeBin, ["prev", probe]).printed),
+const TOTAL_CHANGED_FILES = 3;
+
+const askPage = (
+	probe: string,
+	page: number,
+): readonly [number, number, string] => {
+	const parsed = PageOutput.parse(
+		JSON.parse(runBin(probeBin, ["page", probe, String(page)]).printed),
 	);
 
+	return [parsed.page, parsed.total, parsed.path];
+};
+
+it("page answers the asked 1-based page and the total across the changed C# files", () => {
+	const { probe } = ackedProbe("Failure Handling");
+
 	assert.deepEqual(
+		[askPage(probe, 1), askPage(probe, 2), askPage(probe, TOTAL_CHANGED_FILES)],
 		[
-			first.page,
-			first.total,
-			first.content.includes("OrderService.cs"),
-			second.page,
-			second.total,
-			second.content.includes("PaymentClient.cs"),
-			back.page,
+			[1, TOTAL_CHANGED_FILES, "src/Orders/LegacyHelper.cs"],
+			[2, TOTAL_CHANGED_FILES, "src/Orders/OrderService.cs"],
+			[TOTAL_CHANGED_FILES, TOTAL_CHANGED_FILES, "src/Orders/PaymentClient.cs"],
 		],
-		[1, 2, true, 2, 2, true, 1],
 	);
 });
 
 it("a repo probe receives its unpacked repository path and repo-specific workflow", () => {
 	const session = prepareSession();
-	const reuse = probeHandleFor("reuse", session);
+	const reuse = probeHandleFor("Reuse", session);
 	const told = InstructionsOutput.parse(
 		JSON.parse(runBin(probeBin, ["instructions", reuse]).printed),
 	);

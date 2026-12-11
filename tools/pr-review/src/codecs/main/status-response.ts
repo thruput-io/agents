@@ -1,71 +1,36 @@
-import { Effect, Match } from "effect";
+import { Effect } from "effect";
 import type { z } from "zod";
-import { HostError } from "../../domain/host-error.ts";
-import { NoReview } from "../../domain/no-review.ts";
-import { NotValid } from "../../domain/not-valid.ts";
-import type { Post } from "../../domain/post.ts";
-import { Posted } from "../../domain/posted.ts";
-import type { ReviewStatus } from "../../domain/review-status.ts";
-import type { Rule } from "../../domain/rule.ts";
-import { Session } from "../../domain/session.ts";
+import type { StatusErrorResponse } from "../../domain/errors.ts";
 import {
 	Status200Response,
 	StatusDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
+import type { Rule } from "../../generated/domain/domain.g.ts";
 
-const ruleIdsOf = (
-	status: ReviewStatus,
-): z.infer<typeof Status200Response.shape.remaining> =>
-	status.remaining().map((rule: Rule) => rule.id);
-
-const postingOf = (
-	posts: readonly Post[],
-): z.infer<typeof Status200Response.shape.posting> => {
-	const states = Status200Response.shape.posting.enum;
-
-	if (posts.some((post: Post) => post instanceof Posted)) {
-		return states.posted;
-	}
-
-	if (posts.some((post: Post) => post instanceof HostError)) {
-		return states.failed;
-	}
-
-	return states.pending;
-};
-
-const encodeStatusResponse = (
+const encode = (
 	result: Effect.Effect<
-		{ readonly session: Session; readonly status: ReviewStatus },
-		NotValid | NoReview
+		readonly [string, readonly Rule[]],
+		StatusErrorResponse
 	>,
 ): Effect.Effect<
 	z.infer<typeof Status200Response>,
 	z.infer<typeof StatusDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map(({ session, status }) =>
+		Effect.map(([session, remaining]: readonly [string, readonly Rule[]]) =>
 			Status200Response.encode({
-				session: Session.directoryOf(session).path,
-				remaining: ruleIdsOf(status),
-				posting: postingOf(status.posts()),
+				session,
+				remaining: remaining.map((rule: Rule) => rule.id),
+				posting: Status200Response.shape.posting.enum.pending,
 			}),
 		),
-		Effect.mapError((failure: NotValid | NoReview) =>
-			StatusDefaultResponse.encode(
-				Match.value(failure).pipe(
-					Match.when(NotValid.is, () => ({
-						failure: StatusDefaultResponse.shape.failure.enum.notValid,
-					})),
-					Match.when(NoReview.is, () => ({
-						failure: StatusDefaultResponse.shape.failure.enum.noReview,
-					})),
-					Match.exhaustive,
-				),
-			),
+		Effect.mapError((failure: StatusErrorResponse) =>
+			StatusDefaultResponse.encode({
+				failure: failure.match({
+					notValid: () => StatusDefaultResponse.shape.failure.enum.notValid,
+				}),
+			}),
 		),
 	);
 
-const notValid = (): NotValid => NotValid.create();
-
-export { encodeStatusResponse, notValid };
+export { encode };

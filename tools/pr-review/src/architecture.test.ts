@@ -82,7 +82,6 @@ it("the codecs depend only on the codecs, the domain, schemas and generated boun
 		...DOMAIN,
 		"schemas/**",
 		LAYERS.client.generated,
-		LAYERS.persistence.generated,
 	);
 	assert.deepEqual(await dependsOnlyOn(LAYERS.codecs.all, allowed), []);
 });
@@ -112,7 +111,7 @@ it("the delegating host depends only on itself, implementing hosts, adapter code
 		LAYERS.adapters.github,
 		LAYERS.adapters.azure,
 		LAYERS.adapters.git,
-		LAYERS.adapters.notYetImplemented,
+		LAYERS.adapters.stubs,
 		...ADAPTER_CODECS,
 	);
 	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.hosts, allowed), []);
@@ -141,30 +140,12 @@ it("the git adapter depends only on itself and adapter codecs", async () => {
 	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.git, allowed), []);
 });
 
-it("the memory store depends only on itself and persistence codecs", async () => {
-	const allowed = globOf(
-		LAYERS.persistence.memory,
-		LAYERS.codecs.persistence,
-		...DOMAIN,
-	);
-	assert.deepEqual(await dependsOnlyOn(LAYERS.persistence.memory, allowed), []);
-});
-
-it("the disk store depends only on itself, schemas, its generated contracts and persistence codecs", async () => {
-	const allowed = globOf(
-		LAYERS.persistence.disk,
-		"schemas/**",
-		LAYERS.persistence.generated,
-		LAYERS.codecs.persistence,
-		...DOMAIN,
-	);
-	assert.deepEqual(await dependsOnlyOn(LAYERS.persistence.disk, allowed), []);
+it("persistence depends only on itself, schemas and the domain", async () => {
+	const allowed = globOf(LAYERS.persistence.all, "schemas/**", ...DOMAIN);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.persistence.all, allowed), []);
 });
 
 it("the not yet implemented adapters depend only on themselves and the domain", async () => {
-	const allowed = globOf(LAYERS.adapters.notYetImplemented, ...DOMAIN);
-	assert.deepEqual(
-		await dependsOnlyOn(LAYERS.adapters.notYetImplemented, allowed),
-		[],
-	);
+	const allowed = globOf(LAYERS.adapters.stubs, ...DOMAIN);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.stubs, allowed), []);
 });

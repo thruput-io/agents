@@ -2,32 +2,29 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { Archive } from "../domain/archive.ts";
+import { HostError, Refused, UnknownFormat } from "../domain/errors.ts";
 import type { Host, NotReviewable } from "../domain/host.ts";
-import { HostError } from "../domain/host-error.ts";
+import type { Verdict } from "../domain/index.ts";
 import type { PackagedChange } from "../domain/packaged-change.ts";
-import { Outcome } from "../domain/posting.ts";
-import { Refused } from "../domain/refused.ts";
-import { urlAt } from "../domain/sample.test-support.ts";
-import type { TargetUrl } from "../domain/target-url.ts";
-import { UnknownFormat } from "../domain/unknown-format.ts";
+import { TargetUrl } from "../domain/target-url.ts";
 import { Hosts } from "./hosts.ts";
 
-const url: TargetUrl = urlAt("/repos/change.git@main..feature");
+const url: TargetUrl = TargetUrl.of("/repos/change.git@main..feature");
 const emptyZip: Archive = Archive.of(new Uint8Array());
 const packaged: PackagedChange = {
 	readArchives: () => Effect.succeed([url, emptyZip, emptyZip]),
 };
-const outcome: Outcome = Outcome.of([]);
+const outcome: readonly Verdict[] = [];
 
 const refusingFormatHost = (asked: string[], name: string): Host => ({
 	canHandle: (): Effect.Effect<TargetUrl, UnknownFormat> =>
 		Effect.sync(() => {
 			asked.push(name);
-		}).pipe(Effect.flatMap(() => Effect.fail(UnknownFormat.create()))),
+		}).pipe(Effect.flatMap(() => Effect.fail(UnknownFormat))),
 	getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
-		Effect.fail(UnknownFormat.create()),
-	postReport: (): Effect.Effect<Outcome, HostError> =>
-		Effect.fail(HostError.create()),
+		Effect.fail(UnknownFormat),
+	postReport: (): Effect.Effect<readonly Verdict[], HostError> =>
+		Effect.fail(HostError),
 });
 
 const acceptingHost = (asked: string[], name: string): Host => ({
@@ -40,8 +37,8 @@ const acceptingHost = (asked: string[], name: string): Host => ({
 		Effect.succeed(packaged),
 	postReport: (
 		_to: TargetUrl,
-		given: Outcome,
-	): Effect.Effect<Outcome, HostError> => Effect.succeed(given),
+		given: readonly Verdict[],
+	): Effect.Effect<readonly Verdict[], HostError> => Effect.succeed(given),
 });
 
 it("asks each implementing host in turn and stops at the first one that handles the URL", () => {
@@ -76,7 +73,7 @@ it("delegates getChange and postReport to the matching host", () => {
 
 it("propagates a domain failure from the matching host without asking later hosts", () => {
 	const asked: string[] = [];
-	const refused: Refused = Refused.create();
+	const refused: Refused = Refused;
 	const failingMatch: Host = {
 		...acceptingHost(asked, "matching"),
 		getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
@@ -96,13 +93,10 @@ it("fails with UnknownFormat on canHandle/getChange and HostError on postReport 
 
 	assert.deepEqual(
 		[
-			Effect.runSync(Effect.flip(hosts.canHandle(url))) instanceof
-				UnknownFormat,
-			Effect.runSync(Effect.flip(hosts.getChange(url))) instanceof
-				UnknownFormat,
-			Effect.runSync(Effect.flip(hosts.postReport(url, outcome))) instanceof
-				HostError,
+			Effect.runSync(Effect.flip(hosts.canHandle(url))),
+			Effect.runSync(Effect.flip(hosts.getChange(url))),
+			Effect.runSync(Effect.flip(hosts.postReport(url, outcome))),
 		],
-		[true, true, true],
+		[UnknownFormat, UnknownFormat, HostError],
 	);
 });

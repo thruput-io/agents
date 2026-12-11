@@ -1,131 +1,127 @@
 import { Effect } from "effect";
 import type {
-	Acknowledgement,
 	Agent,
-	Assignment,
-	Host,
-	HostError,
-	Instructions,
-	NoReview,
 	NotAcknowledged,
 	NotAssigned,
-	Outcome,
-	Post,
+	Persistence,
 	Probe,
-	Review,
-	ReviewStore,
 	Rule,
-	TargetUrl,
+	Rules,
+	ValidatedWorkdir,
 	Verdict,
+	Workdir,
 } from "../../domain/index.ts";
 
-type Standing = Effect.Effect<readonly Rule[], NoReview | Instructions>;
+const unjudged = (
+	probe: Probe,
+	rules: Rules,
+	verdicts: readonly Verdict[],
+): readonly Rule[] =>
+	rules.rules.filter(
+		(rule) =>
+			rule.group === probe &&
+			!verdicts.some((entry) => entry.ruleId === rule.id),
+	);
+
+const writeVerdict = (
+	workdir: ValidatedWorkdir,
+	[probe, verdict]: readonly [Probe, Verdict],
+	rules: Rules,
+): Effect.Effect<readonly Rule[], NotAcknowledged | NotAssigned> => {
+	const probeDir = workdir.probe(probe);
+	return probeDir.assign(verdict, rules).pipe(
+		Effect.flatMap((assigned) => probeDir.ledger().report(assigned)),
+		Effect.map(({ verdicts }) => unjudged(probe, rules, verdicts)),
+	);
+};
 
 class ProgressController {
-	private readonly host: Host;
-	private readonly store: ReviewStore;
+	private readonly workdirOf: (directory: string) => Workdir;
+	private readonly persistence: Persistence;
 	private readonly agent: Agent;
 
-	private constructor(host: Host, store: ReviewStore, agent: Agent) {
-		this.host = host;
-		this.store = store;
+	private constructor(
+		workdirOf: (directory: string) => Workdir,
+		persistence: Persistence,
+		agent: Agent,
+	) {
+		this.workdirOf = workdirOf;
+		this.persistence = persistence;
 		this.agent = agent;
 	}
 
 	static over(
-		host: Host,
-		store: ReviewStore,
+		workdirOf: (directory: string) => Workdir,
+		persistence: Persistence,
 		agent: Agent,
 	): ProgressController {
-		return new ProgressController(host, store, agent);
+		return new ProgressController(workdirOf, persistence, agent);
 	}
 
-	standing(probe: Probe): Standing {
-		return this.store
-			.ofProbe(probe)
+	private remainingRules(
+		probe: Probe,
+		verdicts: readonly Verdict[],
+	): Effect.Effect<readonly Rule[]> {
+		return Effect.promise(() => this.persistence.readRules()).pipe(
+			Effect.map((rules) => unjudged(probe, rules, verdicts)),
+		);
+	}
+
+	ack([probe, directory]: readonly [Probe, string]): Effect.Effect<
+		readonly Rule[]
+	> {
+		return this.workdirOf(directory)
+			.ensure()
 			.pipe(
-				Effect.flatMap(
-					(
-						assignment: Assignment,
-					): Effect.Effect<readonly Rule[], Instructions> =>
-						assignment.standing(),
-				),
+				Effect.orDie,
+				Effect.flatMap((workdir: ValidatedWorkdir) => {
+					const ledger = workdir.probe(probe).ledger();
+					return ledger.read().pipe(
+						Effect.catch(() => ledger.init()),
+						Effect.orDie,
+						Effect.flatMap(({ verdicts }) =>
+							this.remainingRules(probe, verdicts),
+						),
+					);
+				}),
 			);
 	}
 
-	ack(probe: Probe, sent: Acknowledgement): Standing {
-		return this.store
-			.append(probe, sent)
-			.pipe(Effect.flatMap((): Standing => this.standing(probe)));
+	private finishIfDone(
+		probe: Probe,
+		remaining: readonly Rule[],
+	): Effect.Effect<readonly Rule[]> {
+		if (remaining.length > 0) {
+			return Effect.succeed(remaining);
+		}
+		return this.agent.terminate(probe).pipe(Effect.map(() => remaining));
+	}
+
+	private recordVerdict(
+		workdir: ValidatedWorkdir,
+		probe: Probe,
+		verdict: Verdict,
+	): Effect.Effect<readonly Rule[], NotAcknowledged | NotAssigned> {
+		const ledger = workdir.probe(probe).ledger();
+		return ledger.acknowledged().pipe(
+			Effect.flatMap(() => Effect.promise(() => this.persistence.readRules())),
+			Effect.flatMap((rules) => writeVerdict(workdir, [probe, verdict], rules)),
+			Effect.flatMap((remaining) => this.finishIfDone(probe, remaining)),
+		);
 	}
 
 	report(
-		probe: Probe,
+		[probe, directory]: readonly [Probe, string],
 		verdict: Verdict,
-	): Effect.Effect<
-		readonly Rule[],
-		NoReview | NotAcknowledged | NotAssigned | Instructions
-	> {
-		return this.store.ofProbe(probe).pipe(
-			Effect.flatMap(
-				(
-					assignment: Assignment,
-				): Effect.Effect<Verdict, NotAcknowledged | NotAssigned> =>
-					assignment.accept(verdict),
-			),
-			Effect.flatMap(
-				(assigned: Verdict): Effect.Effect<Review, NoReview> =>
-					this.store.append(probe, assigned),
-			),
-			Effect.flatMap(
-				(review: Review): Effect.Effect<readonly Review[], NoReview> =>
-					this.concluded(probe, review),
-			),
-			Effect.flatMap((): Standing => this.standing(probe)),
-		);
-	}
-
-	private postIfDue(review: Review): Effect.Effect<readonly Post[]> {
-		return review.readyToPost().pipe(
-			Effect.matchEffect({
-				onFailure: (): Effect.Effect<readonly Post[]> => Effect.succeed([]),
-				onSuccess: ([url, outcome, posted]: readonly [
-					TargetUrl,
-					Outcome,
-					Post,
-				]) =>
-					this.host.postReport(url, outcome).pipe(
-						Effect.match({
-							onSuccess: (): readonly Post[] => [posted],
-							onFailure: (hostError: HostError): readonly Post[] => [hostError],
-						}),
-					),
-			}),
-		);
-	}
-
-	private concluded(
-		probe: Probe,
-		review: Review,
-	): Effect.Effect<readonly Review[], NoReview> {
-		return this.postIfDue(review).pipe(
-			Effect.flatMap(
-				(posts: readonly Post[]): Effect.Effect<readonly Review[], NoReview> =>
-					Effect.forEach(
-						posts,
-						(post: Post): Effect.Effect<Review, NoReview> =>
-							this.store.append(probe, post),
-					),
-			),
-			Effect.flatMap(
-				(appended: readonly Review[]): Effect.Effect<readonly Review[]> =>
-					Effect.forEach(
-						[review, ...appended].reverse().slice(0, 1),
-						(latest: Review): Effect.Effect<Review> =>
-							latest.dismissedBy(this.agent),
-					),
-			),
-		);
+	): Effect.Effect<readonly Rule[], NotAcknowledged | NotAssigned> {
+		return this.workdirOf(directory)
+			.ensure()
+			.pipe(
+				Effect.orDie,
+				Effect.flatMap((workdir: ValidatedWorkdir) =>
+					this.recordVerdict(workdir, probe, verdict),
+				),
+			);
 	}
 }
 

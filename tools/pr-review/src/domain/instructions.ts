@@ -1,47 +1,52 @@
-import type { AcknowledgementRequest } from "./acknowledgement-request.ts";
-import type { Context } from "./context.ts";
-import type { Usage } from "./usage.ts";
-import type { Workflow } from "./workflow.ts";
+import type {
+	AcknowledgementRequestText,
+	WorkflowStep,
+} from "../generated/domain/domain.g.ts";
 
 class Instructions {
-	private readonly heldWorkflow: Workflow;
-	private readonly heldContext: Context;
-	private readonly heldUsage: Usage;
-	private readonly heldRequest: AcknowledgementRequest;
+	private readonly steps: readonly WorkflowStep[];
+	private readonly prompt: string;
+	private readonly commands: readonly string[];
+	private readonly acknowledgement: AcknowledgementRequestText;
 
 	private constructor([workflow, context, usage, request]: readonly [
-		Workflow,
-		Context,
-		Usage,
-		AcknowledgementRequest,
+		readonly WorkflowStep[],
+		string,
+		readonly string[],
+		AcknowledgementRequestText,
 	]) {
-		this.heldWorkflow = workflow;
-		this.heldContext = context;
-		this.heldUsage = usage;
-		this.heldRequest = request;
+		this.steps = Object.freeze([...workflow]);
+		this.prompt = context;
+		this.commands = Object.freeze([...usage]);
+		this.acknowledgement = request;
 		Object.freeze(this);
 	}
 
 	static of(
-		parts: readonly [Workflow, Context, Usage, AcknowledgementRequest],
+		parts: readonly [
+			readonly WorkflowStep[],
+			string,
+			readonly string[],
+			AcknowledgementRequestText,
+		],
 	): Instructions {
 		return new Instructions(parts);
 	}
 
-	workflow(): Workflow {
-		return this.heldWorkflow;
+	workflow(): readonly WorkflowStep[] {
+		return this.steps;
 	}
 
-	context(): Context {
-		return this.heldContext;
+	context(): string {
+		return this.prompt;
 	}
 
-	usage(): Usage {
-		return this.heldUsage;
+	usage(): readonly string[] {
+		return this.commands;
 	}
 
-	request(): AcknowledgementRequest {
-		return this.heldRequest;
+	request(): AcknowledgementRequestText {
+		return this.acknowledgement;
 	}
 }
 

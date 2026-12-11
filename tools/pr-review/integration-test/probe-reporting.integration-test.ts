@@ -16,34 +16,26 @@ const RuleListOutput = z.object({
 	rules: z.array(z.object({ id: z.string() })),
 });
 
-const readSavedRecordings = (
-	sessionDir: string,
-	probe: string,
-): readonly object[] =>
-	readFileSync(join(sessionDir, "ledger", `${probe}.jsonl`), "utf8")
-		.trimEnd()
-		.split("\n")
-		.map((line: string): object => JSON.parse(line));
+const readSavedLedger = (sessionDir: string, probeName: string): object =>
+	JSON.parse(readFileSync(join(sessionDir, probeName, "ledger.json"), "utf8"));
 
-const expectedRecordings = (probe: string, rule: string): readonly object[] => [
-	{ probe, recorded: { acknowledged: true } },
-	{
-		probe,
-		recorded: {
-			verdict: {
-				rule,
-				anchor: "src/Orders/OrderService.cs:21",
-				description: "Swallows Exception and returns null",
-			},
+const expectedLedger = (ruleId: string): object => ({
+	ruleGroup: "Failure Handling",
+	verdicts: [
+		{
+			ruleId,
+			type: "violation",
+			description: "Swallows Exception and returns null",
+			anchor: { file: "src/Orders/OrderService.cs", line: 21 },
 		},
-	},
-];
+	],
+});
 
 const statusOf = (token: string): z.infer<typeof RemainingOutput> =>
 	RemainingOutput.parse(JSON.parse(runBin(mainBin, ["status", token]).printed));
 
 it("reporting a C# violation persists ledger on disk and updates main status", () => {
-	const { session, probe } = ackedProbe("failure-handling");
+	const { session, probe } = ackedProbe("Failure Handling");
 	const before = statusOf(session.sessionToken);
 	const [firstRule] = RuleListOutput.parse(
 		JSON.parse(runBin(probeBin, ["rules", probe]).printed),
@@ -64,18 +56,14 @@ it("reporting a C# violation persists ledger on disk and updates main status", (
 		[
 			reported.remaining.includes(firstRule.id),
 			after.remaining.length,
-			readSavedRecordings(session.sessionDir, probe),
+			readSavedLedger(session.sessionDir, "Failure Handling"),
 		],
-		[
-			false,
-			before.remaining.length - 1,
-			expectedRecordings(probe, firstRule.id),
-		],
+		[false, before.remaining.length - 1, expectedLedger(firstRule.id)],
 	);
 });
 
 it("reporting an unassigned rule is refused with not-assigned", () => {
-	const { probe } = ackedProbe("failure-handling");
+	const { probe } = ackedProbe("Failure Handling");
 	const wrong = runBin(probeBin, [
 		"report",
 		JSON.stringify({ probe, rule: "Stated purpose", verdict: "clean" }),

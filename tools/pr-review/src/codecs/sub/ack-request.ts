@@ -1,45 +1,48 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
 import { Effect } from "effect";
 import type { z } from "zod";
-import probesFileSchema from "../../../schemas/probes-file.schema.json" with {
-	type: "json",
-};
-import { Acknowledgement } from "../../domain/acknowledgement.ts";
-import { NotValid } from "../../domain/not-valid.ts";
-import { Probe } from "../../domain/probe.ts";
-import type { AcknowledgementSentence } from "../../generated/client/probes-file.g.ts";
+import { NotValid } from "../../domain/errors.ts";
 import { AckBody } from "../../generated/client/review-tool-probe.g.ts";
-
-const ajv = new Ajv2020();
-const checkSentence = ajv.compile<AcknowledgementSentence>(
-	probesFileSchema.$defs.AcknowledgementSentence,
-);
+import {
+	AcknowledgementSentence,
+	type ProbeId,
+} from "../../generated/domain/domain.g.ts";
+import { decode as decodeProbe } from "./instructions-request.ts";
 
 const sentenceOf = (
 	acknowledgement: z.output<typeof AckBody.shape.acknowledgement>,
-): Effect.Effect<Acknowledgement, NotValid> => {
-	if (checkSentence(acknowledgement)) {
-		return Effect.succeed(Acknowledgement.create());
+): Effect.Effect<AcknowledgementSentence, NotValid> => {
+	if (AcknowledgementSentence.validate(acknowledgement)) {
+		return Effect.succeed(acknowledgement);
 	}
 
-	return Effect.fail(NotValid.create());
+	return Effect.fail(NotValid);
 };
 
-const decodeAckRequest = (
-	raw: z.output<typeof AckBody>,
+const decode = (
+	raw: Effect.Effect<z.output<typeof AckBody>, Error>,
 ): Effect.Effect<
-	{
-		readonly probe: Probe;
-		readonly sent: Effect.Effect<Acknowledgement, NotValid>;
-	},
+	readonly [
+		readonly [ProbeId, string],
+		Effect.Effect<AcknowledgementSentence, NotValid>,
+	],
 	NotValid
-> => {
-	const { probe, acknowledgement } = AckBody.decode(raw);
+> =>
+	raw.pipe(
+		Effect.mapError((): NotValid => NotValid),
+		Effect.flatMap((parsed: z.output<typeof AckBody>) => {
+			const { probe, acknowledgement } = AckBody.decode(parsed);
 
-	return Effect.succeed({
-		probe: Probe.of(probe),
-		sent: sentenceOf(acknowledgement),
-	});
-};
+			return decodeProbe(Effect.succeed({ probe })).pipe(
+				Effect.map(
+					(
+						decoded: readonly [ProbeId, string],
+					): readonly [
+						readonly [ProbeId, string],
+						Effect.Effect<AcknowledgementSentence, NotValid>,
+					] => [decoded, sentenceOf(acknowledgement)],
+				),
+			);
+		}),
+	);
 
-export { decodeAckRequest };
+export { decode };

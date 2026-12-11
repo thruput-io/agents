@@ -1,0 +1,26 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "governance direct test",
+		"version": "0.0.0"
+	},
+	"paths": {},
+	"components": {
+		"schemas": {
+			"References": {
+				"$ref": "./schemas/governance/definitions.schema.json#/$defs/References"
+			},
+			"CitedDefinition": {
+				"$ref": "./schemas/governance/rules.schema.json#/$defs/CitedDefinition"
+			},
+			"Rules": { "$ref": "./schemas/governance/rules.schema.json" },
+			"Rule": { "$ref": "./schemas/governance/rules.schema.json#/$defs/Rule" },
+			"Group": { "$ref": "./schemas/governance/rules.schema.json#/$defs/Group" },
+			"RuleId": {
+				"$ref": "./schemas/governance/rules.schema.json#/$defs/RuleId"
+			},
+			"Principles": { "$ref": "./schemas/governance/principles.schema.json" },
+			"Rationales": { "$ref": "./schemas/governance/rationales.schema.json" }
+		}
+	}
+}

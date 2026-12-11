@@ -1,29 +1,35 @@
 import { accessSync, constants, mkdirSync } from "node:fs";
 import { Effect } from "effect";
 import type { z } from "zod";
+import { NotValid, WorkdirFailed } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import { Workdir } from "../../domain/workdir.ts";
-import { WorkdirFailed } from "../../domain/workdir-failed.ts";
 import { PrepareBody } from "../../generated/client/review-tool.g.ts";
 
-const decodePrepareRequest = (
-	raw: z.output<typeof PrepareBody>,
+const decode = (
+	raw: Effect.Effect<z.output<typeof PrepareBody>, Error>,
 ): Effect.Effect<
-	{ readonly url: TargetUrl; readonly workdir: Workdir },
-	WorkdirFailed
-> => {
-	const { url, workdir } = PrepareBody.decode(raw);
-	const targetUrl = TargetUrl.of(url);
+	readonly [TargetUrl, z.output<typeof PrepareBody.shape.workdir>],
+	NotValid | WorkdirFailed
+> =>
+	raw.pipe(
+		Effect.mapError((): NotValid => NotValid),
+		Effect.flatMap((parsed: z.output<typeof PrepareBody>) => {
+			const { url, workdir } = PrepareBody.decode(parsed);
+			const targetUrl = TargetUrl.of(url);
 
-	return Effect.try({
-		try: (): { readonly url: TargetUrl; readonly workdir: Workdir } => {
-			mkdirSync(workdir, { recursive: true });
-			accessSync(workdir, constants.W_OK);
+			return Effect.try({
+				try: (): readonly [
+					TargetUrl,
+					z.output<typeof PrepareBody.shape.workdir>,
+				] => {
+					mkdirSync(workdir, { recursive: true });
+					accessSync(workdir, constants.W_OK);
 
-			return { url: targetUrl, workdir: Workdir.of(workdir) };
-		},
-		catch: (): WorkdirFailed => WorkdirFailed.create(),
-	});
-};
+					return [targetUrl, workdir];
+				},
+				catch: (): WorkdirFailed => WorkdirFailed,
+			});
+		}),
+	);
 
-export { decodePrepareRequest };
+export { decode };

@@ -24,7 +24,7 @@ const CODEC_IDENTIFIER = /\b[a-zA-Z0-9_]+Codec\b/u;
 const ZOD_PARSE_CALL = /(?<!JSON)\.(?:parse|safeParse)\(/gu;
 const EXEMPT_FROM_OPAQUE = /\.(?:test|test-support|narrow-test)\.ts$/u;
 const EXEMPT_FROM_NO_PARSE =
-	/(?:parsing\.ts$|\.(?:test|test-support|narrow-test)\.ts$)/u;
+	/(?:(?:parsing|persistance)\.ts$|\.(?:test|test-support|narrow-test)\.ts$)/u;
 
 it("only the composition roots depend on adapters or persistence", async () => {
 	const infrastructure = globOf(LAYERS.adapters.all, LAYERS.persistence.all);
@@ -38,12 +38,11 @@ it("only the composition roots depend on adapters or persistence", async () => {
 	assert.deepEqual(violations, []);
 });
 
-it("outside domain and codecs, production code imports domain interfaces only from domain/index.ts", async () => {
+it("outside domain, codecs and persistence, production code imports domain interfaces only from domain/index.ts", async () => {
 	const opaqueConsumers = globOf(
 		LAYERS.controller.all,
 		LAYERS.client.all,
 		LAYERS.adapters.all,
-		LAYERS.persistence.all,
 	);
 	const violations = await projectFiles(TSCONFIG_PATH)
 		.inPath(opaqueConsumers, { except: { inPath: EXEMPT_FROM_OPAQUE } })

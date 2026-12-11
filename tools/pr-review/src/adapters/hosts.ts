@@ -1,16 +1,17 @@
+import process from "node:process";
 import { Effect } from "effect";
-import { hostError } from "../codecs/adapters/git-address.ts";
+import { decode } from "../codecs/adapters/git-address.ts";
 import type {
 	Host,
 	HostError,
 	NotReviewable,
-	Outcome,
 	PackagedChange,
 	TargetUrl,
 	UnknownFormat,
+	Verdict,
 } from "../domain/index.ts";
 import { GitHost } from "./git/git-host.ts";
-import { notYetImplementedHost } from "./not-yet-implemented/not-yet-implemented.ts";
+import { localGitClient } from "./git/git-tree.ts";
 
 const tryHost = (
 	host: Host,
@@ -27,7 +28,7 @@ class Hosts implements Host {
 	}
 
 	static create(): Hosts {
-		return new Hosts([GitHost.create(notYetImplementedHost)]);
+		return new Hosts([GitHost.create(localGitClient, process.stdout)]);
 	}
 
 	static over(implementing: readonly [Host, ...Host[]]): Hosts {
@@ -46,11 +47,12 @@ class Hosts implements Host {
 
 	postReport(
 		url: TargetUrl,
-		outcome: Outcome,
-	): Effect.Effect<Outcome, HostError> {
-		return this.findHost(url).pipe(
-			Effect.mapError(hostError),
-			Effect.flatMap((host: Host) => host.postReport(url, outcome)),
+		verdicts: readonly Verdict[],
+	): Effect.Effect<readonly Verdict[], HostError> {
+		return decode(
+			this.findHost(url).pipe(
+				Effect.flatMap((host: Host) => host.postReport(url, verdicts)),
+			),
 		);
 	}
 

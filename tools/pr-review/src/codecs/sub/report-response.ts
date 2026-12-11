@@ -1,47 +1,35 @@
-import { Effect, Match } from "effect";
+import { Effect } from "effect";
 import type { z } from "zod";
+import type { ReportErrorResponse } from "../../domain/errors.ts";
 import { Instructions } from "../../domain/instructions.ts";
-import { NoReview } from "../../domain/no-review.ts";
-import { NotAcknowledged } from "../../domain/not-acknowledged.ts";
-import { NotAssigned } from "../../domain/not-assigned.ts";
-import { NotValid } from "../../domain/not-valid.ts";
-import type { Rule } from "../../domain/rule.ts";
 import {
 	type Instructions200Response,
 	type InstructionsDefaultResponse,
 	Report200Response,
 	ReportDefaultResponse,
 } from "../../generated/client/review-tool-probe.g.ts";
-import { encodeInstructionsResponse } from "./instructions-response.ts";
+import type { Rule } from "../../generated/domain/domain.g.ts";
+import { encode as encodeInstructions } from "./instructions-response.ts";
 
 const encodeReportFailure = (
-	failure: NotValid | NoReview | NotAcknowledged | NotAssigned,
-): z.infer<typeof ReportDefaultResponse> =>
-	ReportDefaultResponse.encode(
-		Match.value(failure).pipe(
-			Match.when(NotValid.is, () => ({
-				failure: ReportDefaultResponse.options[1].shape.failure.enum.notValid,
-			})),
-			Match.when(NoReview.is, () => ({
-				failure: ReportDefaultResponse.options[1].shape.failure.enum.noReview,
-			})),
-			Match.when(NotAcknowledged.is, () => ({
-				failure:
-					ReportDefaultResponse.options[1].shape.failure.enum.notAcknowledged,
-			})),
-			Match.when(NotAssigned.is, () => ({
-				failure:
-					ReportDefaultResponse.options[1].shape.failure.enum.notAssigned,
-			})),
-			Match.exhaustive,
-		),
-	);
+	failure: ReportErrorResponse,
+): z.infer<typeof ReportDefaultResponse> => {
+	const codes = ReportDefaultResponse.options[1].shape.failure.enum;
+
+	return ReportDefaultResponse.encode({
+		failure: failure.match({
+			notValid: () => codes.notValid,
+			notAcknowledged: () => codes.notAcknowledged,
+			notAssigned: () => codes.notAssigned,
+		}),
+	});
+};
 
 const encodeReportRefusal = (
-	refused: Instructions | NotValid | NoReview | NotAcknowledged | NotAssigned,
+	refused: Instructions | ReportErrorResponse,
 ): Effect.Effect<never, z.infer<typeof ReportDefaultResponse>> => {
 	if (refused instanceof Instructions) {
-		return encodeInstructionsResponse(Effect.succeed(refused)).pipe(
+		return encodeInstructions(Effect.succeed(refused)).pipe(
 			Effect.matchEffect({
 				onSuccess: (instructions: z.infer<typeof Instructions200Response>) =>
 					Effect.fail(ReportDefaultResponse.encode(instructions)),
@@ -54,11 +42,8 @@ const encodeReportRefusal = (
 	return Effect.fail(encodeReportFailure(refused));
 };
 
-const encodeReportResponse = (
-	result: Effect.Effect<
-		readonly Rule[],
-		Instructions | NotValid | NoReview | NotAcknowledged | NotAssigned
-	>,
+const encode = (
+	result: Effect.Effect<readonly Rule[], Instructions | ReportErrorResponse>,
 ): Effect.Effect<
 	z.infer<typeof Report200Response>,
 	z.infer<typeof ReportDefaultResponse>
@@ -72,4 +57,4 @@ const encodeReportResponse = (
 		Effect.catch(encodeReportRefusal),
 	);
 
-export { encodeReportResponse };
+export { encode };

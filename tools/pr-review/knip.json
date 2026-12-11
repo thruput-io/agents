@@ -15,6 +15,5 @@
 		"!src/architecture.ts!",
 		"integration-test/**/*.ts",
 		"mock-server/**/*.ts"
-	],
-	"ignoreBinaries": ["semgrep"]
+	]
 }

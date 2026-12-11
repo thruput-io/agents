@@ -1,9 +1,8 @@
 import { Effect } from "effect";
 import {
-	encodeStatusResponse,
-	notValid,
-} from "../../codecs/main/status-response.ts";
-import type { PrintedLine } from "../../generated/client/cli-io.g.ts";
+	type PrintedLine,
+	StatusDefaultResponse,
+} from "../../generated/client/review-tool.g.ts";
 import { type Answer, answerLine } from "./answer.ts";
 import { type CommandLine, commandLineOf } from "./command-line.ts";
 import type { Arguments, CommandName } from "./parsing.ts";
@@ -25,7 +24,11 @@ const printed = (answer: Answer, exitCode: ExitCode): Printed => ({
 });
 
 const invalidAnswer = (): Effect.Effect<Answer, Answer> =>
-	encodeStatusResponse(Effect.fail(notValid()));
+	Effect.fail(
+		StatusDefaultResponse.encode({
+			failure: StatusDefaultResponse.shape.failure.enum.notValid,
+		}),
+	);
 
 const answered = (
 	commands: Commands,

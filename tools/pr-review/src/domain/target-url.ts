@@ -1,13 +1,17 @@
 class TargetUrl {
-	readonly address: string;
+	private readonly value: string;
 
 	private constructor(address: string) {
-		this.address = address;
+		this.value = address;
 		Object.freeze(this);
 	}
 
 	static of(address: string): TargetUrl {
 		return new TargetUrl(address);
+	}
+
+	address(): string {
+		return this.value;
 	}
 }
 

@@ -1,38 +1,29 @@
 import assert from "node:assert/strict";
+import { EOL } from "node:os";
+import { PassThrough } from "node:stream";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { Archive } from "../../domain/archive.ts";
-import type { Host, NotReviewable } from "../../domain/host.ts";
-import { HostError } from "../../domain/host-error.ts";
+import { HostError, UnknownFormat } from "../../domain/errors.ts";
+import type { NotReviewable } from "../../domain/host.ts";
+import type { Verdict } from "../../domain/index.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
-import type { Outcome } from "../../domain/posting.ts";
-import { urlAt } from "../../domain/sample.test-support.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
-import { UnknownFormat } from "../../domain/unknown-format.ts";
-import { GitHost } from "./git-host.ts";
-
-type GitClient = Parameters<typeof GitHost.over>[0];
+import { TargetUrl } from "../../domain/target-url.ts";
+import { type GitClient, GitHost } from "./git-host.ts";
 
 type Recorded = readonly (string | readonly [string, string])[];
 
 const encoder = new TextEncoder();
 const repoPath = "/repos/change.git";
-const url: TargetUrl = urlAt(`${repoPath}@main..feature`);
+const url: TargetUrl = TargetUrl.of(`${repoPath}@main..feature`);
 const baseBytes = encoder.encode("base");
 const headBytes = encoder.encode("head");
-const fallback: Host = {
-	canHandle: (to: TargetUrl): Effect.Effect<TargetUrl> => Effect.succeed(to),
-	getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
-		Effect.fail(HostError.create()),
-	postReport: (_url: TargetUrl, outcome: Outcome): Effect.Effect<Outcome> =>
-		Effect.succeed(outcome),
-};
 
 const getChange = (
 	client: GitClient,
 	given: TargetUrl,
 ): Effect.Effect<PackagedChange, NotReviewable> => {
-	const host = GitHost.over(client, fallback);
+	const host = GitHost.create(client, new PassThrough());
 
 	return host
 		.canHandle(given)
@@ -91,16 +82,44 @@ it("get change fails with a host error when git fails", async () => {
 	};
 	const failed = await Effect.runPromise(Effect.flip(getChange(failing, url)));
 
-	assert.equal(failed instanceof HostError, true);
+	assert.equal(failed, HostError);
 });
 
 it("can handle does not ask git about an address of an unknown format", async () => {
 	const asked: Recorded[] = [];
 	const failed = await Effect.runPromise(
 		Effect.flip(
-			getChange(recordingClient(asked), urlAt("https://host.test/change")),
+			getChange(
+				recordingClient(asked),
+				TargetUrl.of("https://host.test/change"),
+			),
 		),
 	);
 
-	assert.deepEqual([failed instanceof UnknownFormat, asked], [true, []]);
+	assert.deepEqual([failed, asked], [UnknownFormat, []]);
+});
+
+it("post report prints verdicts to the output stream and returns them", () => {
+	const output = new PassThrough();
+	const verdicts: readonly Verdict[] = [
+		{ type: "clean", ruleId: "No silent catch" },
+	];
+	const host = GitHost.create(recordingClient([]), output);
+	const returned = Effect.runSync(host.postReport(url, verdicts));
+	const printed = String(output.read());
+
+	assert.deepEqual(
+		[returned, printed],
+		[verdicts, JSON.stringify(verdicts) + EOL],
+	);
+});
+
+it("post report fails with a host error without printing for an unknown URL", () => {
+	const output = new PassThrough();
+	const host = GitHost.create(recordingClient([]), output);
+	const failed = Effect.runSync(
+		Effect.flip(host.postReport(TargetUrl.of("https://host.test/change"), [])),
+	);
+
+	assert.deepEqual([failed, output.readableLength], [HostError, 0]);
 });

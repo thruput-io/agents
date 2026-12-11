@@ -167,7 +167,6 @@
 							"refused",
 							"hostError",
 							"notStarted",
-							"noReview",
 							"workdirFailed"
 						]
 					}
@@ -180,10 +179,25 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": ["notValid", "noReview"]
+						"enum": ["notValid"]
 					}
 				},
 				"required": ["failure"]
+			},
+			"PrintedLine": {
+				"description": "One JSON line printed by a CLI command",
+				"type": "string",
+				"minLength": 1
+			},
+			"CommandName": {
+				"description": "The name of a CLI command",
+				"type": "string",
+				"minLength": 1
+			},
+			"CommandArgument": {
+				"description": "One positional argument passed to a CLI command",
+				"type": "string",
+				"minLength": 1
 			}
 		}
 	}

@@ -1,20 +1,20 @@
 import { Effect } from "effect";
 import type {
 	Agent,
-	Change,
 	ChangeUnpacker,
 	Host,
 	HostError,
-	NoReview,
 	NotReviewable,
 	NotStarted,
 	PackagedChange,
-	Review,
-	ReviewStatus,
-	ReviewStore,
+	Persistence,
+	Probe,
+	ProbesFile,
+	Rule,
 	Rules,
-	Session,
 	TargetUrl,
+	ValidatedWorkdir,
+	Verdict,
 	Workdir,
 	WorkdirFailed,
 } from "../../domain/index.ts";
@@ -22,67 +22,119 @@ import type {
 interface MainPorts {
 	readonly host: Host;
 	readonly unpacker: ChangeUnpacker;
-	readonly store: ReviewStore;
+	readonly workdirOf: (directory: string) => Workdir;
+	readonly persistence: Persistence;
 	readonly agent: Agent;
 }
 
-class MainController {
-	private readonly host: Host;
-	private readonly unpacker: ChangeUnpacker;
-	private readonly store: ReviewStore;
-	private readonly agent: Agent;
+const remainingFor = (
+	probe: Probe,
+	rules: Rules,
+	verdicts: readonly Verdict[],
+): readonly Rule[] =>
+	rules.rules.filter(
+		(rule) =>
+			rule.group === probe &&
+			!verdicts.some((entry) => entry.ruleId === rule.id),
+	);
 
-	private constructor({ host, unpacker, store, agent }: MainPorts) {
-		this.host = host;
-		this.unpacker = unpacker;
-		this.store = store;
-		this.agent = agent;
+const unjudgedFor = (
+	probe: Probe,
+	rules: Rules,
+	workdir: ValidatedWorkdir,
+): Effect.Effect<readonly Rule[]> =>
+	workdir
+		.probe(probe)
+		.ledger()
+		.verdicts()
+		.pipe(Effect.map((verdicts) => remainingFor(probe, rules, verdicts)));
+
+class MainController {
+	private readonly ports: MainPorts;
+
+	private constructor(ports: MainPorts) {
+		this.ports = ports;
 	}
 
 	static over(ports: MainPorts): MainController {
 		return new MainController(ports);
 	}
 
+	private spawnAll(
+		sessionDir: string,
+	): Effect.Effect<readonly [string, readonly Rule[]], NotStarted> {
+		return Effect.promise(() =>
+			Promise.all([
+				this.ports.persistence.readProbes(),
+				this.ports.persistence.readRules(),
+			]),
+		).pipe(
+			Effect.flatMap(([probes, rules]) =>
+				this.spawnProbes(sessionDir, probes, rules),
+			),
+		);
+	}
+
+	private spawnProbes(
+		sessionDir: string,
+		probes: ProbesFile,
+		rules: Rules,
+	): Effect.Effect<readonly [string, readonly Rule[]], NotStarted> {
+		return Effect.forEach(probes.probes, ({ id }) =>
+			this.ports.agent.spawn(id),
+		).pipe(
+			Effect.map((): readonly [string, readonly Rule[]] => [
+				sessionDir,
+				rules.rules,
+			]),
+		);
+	}
+
 	prepare(
 		url: TargetUrl,
-		workdir: Workdir,
-		rules: Rules,
-	): Effect.Effect<Session, NotReviewable | NotStarted | WorkdirFailed> {
-		return this.host.canHandle(url).pipe(
+		directory: string,
+	): Effect.Effect<
+		readonly [string, readonly Rule[]],
+		NotReviewable | NotStarted | WorkdirFailed
+	> {
+		return this.ports.host.canHandle(url).pipe(
 			Effect.flatMap(
 				(handled: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> =>
-					this.host.getChange(handled),
+					this.ports.host.getChange(handled),
 			),
 			Effect.flatMap(
 				(
 					packaged: PackagedChange,
-				): Effect.Effect<Change, HostError | WorkdirFailed> =>
-					this.unpacker.unpack(packaged, workdir),
+				): Effect.Effect<
+					readonly [string, ValidatedWorkdir],
+					HostError | WorkdirFailed
+				> => this.ports.unpacker.unpack(packaged, directory),
 			),
-			Effect.flatMap(
-				(change: Change): Effect.Effect<Session, NotStarted | WorkdirFailed> =>
-					this.started(change, rules),
+			Effect.flatMap(([sessionDir]: readonly [string, ValidatedWorkdir]) =>
+				this.spawnAll(sessionDir),
 			),
 		);
 	}
 
-	private started(
-		change: Change,
-		rules: Rules,
-	): Effect.Effect<Session, NotStarted | WorkdirFailed> {
-		return this.store.save(change.inSession(), change.review(rules)).pipe(
-			Effect.flatMap(
-				(review: Review): Effect.Effect<Review, NotStarted> =>
-					review.spawnedBy(this.agent),
-			),
-			Effect.map((): Session => change.inSession()),
+	status(
+		directory: string,
+	): Effect.Effect<readonly [string, readonly Rule[]], WorkdirFailed> {
+		return Effect.all([
+			this.ports.workdirOf(directory).ensure(),
+			Effect.promise(() => this.ports.persistence.readRules()),
+		]).pipe(
+			Effect.flatMap(([workdir, rules]) => {
+				const groups = [...new Set(rules.rules.map((rule) => rule.group))];
+				return Effect.forEach(groups, (probe) =>
+					unjudgedFor(probe, rules, workdir),
+				).pipe(
+					Effect.map((remaining): readonly [string, readonly Rule[]] => [
+						directory,
+						remaining.flat(),
+					]),
+				);
+			}),
 		);
-	}
-
-	status(workdir: Session): Effect.Effect<ReviewStatus, NoReview> {
-		return this.store
-			.inWorkdir(workdir)
-			.pipe(Effect.map((review: Review): ReviewStatus => review.status()));
 	}
 }
 
