@@ -11,7 +11,8 @@
 				{ "$ref": "#/components/parameters/Organization" },
 				{ "$ref": "#/components/parameters/Project" },
 				{ "$ref": "#/components/parameters/RepositoryId" },
-				{ "$ref": "#/components/parameters/PullRequestId" }
+				{ "$ref": "#/components/parameters/PullRequestId" },
+				{ "$ref": "#/components/parameters/ApiVersion" }
 			],
 			"get": {
 				"operationId": "pullRequestsGet",
@@ -32,7 +33,8 @@
 				{ "$ref": "#/components/parameters/Organization" },
 				{ "$ref": "#/components/parameters/Project" },
 				{ "$ref": "#/components/parameters/RepositoryId" },
-				{ "$ref": "#/components/parameters/PullRequestId" }
+				{ "$ref": "#/components/parameters/PullRequestId" },
+				{ "$ref": "#/components/parameters/ApiVersion" }
 			],
 			"get": {
 				"operationId": "pullRequestThreadsList",
@@ -69,8 +71,70 @@
 				}
 			}
 		},
+		"/{organization}/{project}/_apis/git/repositories/{repositoryId}/items": {
+			"parameters": [
+				{ "$ref": "#/components/parameters/Organization" },
+				{ "$ref": "#/components/parameters/Project" },
+				{ "$ref": "#/components/parameters/RepositoryId" },
+				{ "$ref": "#/components/parameters/ApiVersion" }
+			],
+			"get": {
+				"operationId": "itemsGet",
+				"parameters": [
+					{
+						"name": "scopePath",
+						"in": "query",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "recursionLevel",
+						"in": "query",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "$format",
+						"in": "query",
+						"required": true,
+						"schema": { "type": "string", "enum": ["zip"] }
+					},
+					{
+						"name": "versionDescriptor.version",
+						"in": "query",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "versionDescriptor.versionType",
+						"in": "query",
+						"required": true,
+						"schema": { "type": "string", "enum": ["commit"] }
+					},
+					{
+						"name": "zipForUnix",
+						"in": "query",
+						"required": true,
+						"schema": { "type": "boolean" }
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Repository commit zip archive",
+						"content": {
+							"application/zip": {
+								"schema": { "type": "string", "format": "binary" }
+							}
+						}
+					}
+				}
+			}
+		},
 		"/{organization}/_apis/connectionData": {
-			"parameters": [{ "$ref": "#/components/parameters/Organization" }],
+			"parameters": [
+				{ "$ref": "#/components/parameters/Organization" },
+				{ "$ref": "#/components/parameters/ApiVersion" }
+			],
 			"get": {
 				"operationId": "connectionDataGet",
 				"responses": {
@@ -91,7 +155,8 @@
 				{ "$ref": "#/components/parameters/Project" },
 				{ "$ref": "#/components/parameters/RepositoryId" },
 				{ "$ref": "#/components/parameters/PullRequestId" },
-				{ "$ref": "#/components/parameters/ReviewerId" }
+				{ "$ref": "#/components/parameters/ReviewerId" },
+				{ "$ref": "#/components/parameters/ApiVersion" }
 			],
 			"put": {
 				"operationId": "pullRequestReviewersVote",
@@ -145,6 +210,12 @@
 			"ReviewerId": {
 				"name": "reviewerId",
 				"in": "path",
+				"required": true,
+				"schema": { "type": "string", "minLength": 1 }
+			},
+			"ApiVersion": {
+				"name": "api-version",
+				"in": "query",
 				"required": true,
 				"schema": { "type": "string", "minLength": 1 }
 			}
