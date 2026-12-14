@@ -202,6 +202,51 @@
 					}
 				}
 			}
+		},
+		"/report": {
+			"put": {
+				"operationId": "report",
+				"description": "report '<json>': records one rule verdict and answers remaining rule ids. Pass one JSON object matching one of: {\"probe\":\"<probe>\",\"rule\":\"<rule-id>\",\"anchor\":\"<path:line>\",\"description\":\"<what is wrong>\"} | {\"probe\":\"<probe>\",\"rule\":\"<rule-id>\",\"verdict\":\"clean\"} | {\"probe\":\"<probe>\",\"rule\":\"<rule-id>\",\"verdict\":\"N/A\"}.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CommandReport"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "What is left to judge",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Standing"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "The detailed instructions when the sub agent has not acknowledged them, or why report failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"oneOf": [
+										{
+											"$ref": "#/components/schemas/Instructions"
+										},
+										{
+											"$ref": "#/components/schemas/ReportFailure"
+										}
+									]
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -244,6 +289,78 @@
 			},
 			"CitedDefinition": {
 				"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/CitedDefinition"
+			},
+			"CommandReport": {
+				"description": "What report is given: a violation (rule, anchor, description), clean, or N/A",
+				"oneOf": [
+					{
+						"description": "Report a violation on a rule",
+						"type": "object",
+						"properties": {
+							"probe": {
+								"$ref": "#/components/schemas/ProbeHandle"
+							},
+							"rule": {
+								"$ref": "#/components/schemas/RuleId"
+							},
+							"anchor": {
+								"$ref": "#/components/schemas/Anchor"
+							},
+							"description": {
+								"$ref": "#/components/schemas/ViolationDescription"
+							}
+						},
+						"required": [
+							"probe",
+							"rule",
+							"anchor",
+							"description"
+						],
+						"additionalProperties": false
+					},
+					{
+						"description": "Report that a rule passed with no violation",
+						"type": "object",
+						"properties": {
+							"probe": {
+								"$ref": "#/components/schemas/ProbeHandle"
+							},
+							"rule": {
+								"$ref": "#/components/schemas/RuleId"
+							},
+							"verdict": {
+								"const": "clean"
+							}
+						},
+						"required": [
+							"probe",
+							"rule",
+							"verdict"
+						],
+						"additionalProperties": false
+					},
+					{
+						"description": "Report that a rule is not applicable",
+						"type": "object",
+						"properties": {
+							"probe": {
+								"$ref": "#/components/schemas/ProbeHandle"
+							},
+							"rule": {
+								"$ref": "#/components/schemas/RuleId"
+							},
+							"verdict": {
+								"const": "N/A"
+							}
+						},
+						"required": [
+							"probe",
+							"rule",
+							"verdict"
+						],
+						"additionalProperties": false
+					}
+				]
 			},
 			"DefineArguments": {
 				"description": "What define is given, in the order written on the command line",
@@ -446,6 +563,24 @@
 			"References": {
 				"$ref": "https://thruput.se/agents/schemas/governance/definitions.schema.json#/$defs/References"
 			},
+			"ReportFailure": {
+				"description": "Why report failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": [
+							"notValid",
+							"notAcknowledged",
+							"notAssigned"
+						]
+					}
+				},
+				"required": [
+					"failure"
+				],
+				"additionalProperties": false
+			},
 			"RuleId": {
 				"description": "One rule a change is judged against, by its id",
 				"type": "string",
@@ -575,6 +710,11 @@
 			},
 			"UsageLine": {
 				"description": "How one command of the review tool is called and what it answers",
+				"type": "string",
+				"minLength": 1
+			},
+			"ViolationDescription": {
+				"description": "What the code does wrong for a reported violation",
 				"type": "string",
 				"minLength": 1
 			},
