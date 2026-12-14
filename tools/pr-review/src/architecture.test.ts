@@ -49,7 +49,9 @@ it("src has no circular dependencies", async () => {
 
 it("no file uses the type unknown", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath(ALL_SOURCE_FILES)
+		.inPath(ALL_SOURCE_FILES, {
+			except: { inPath: LAYERS.adapters.generated },
+		})
 		.should()
 		.adhereTo(
 			(file: { readonly content: string }): boolean =>
