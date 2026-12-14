@@ -19,6 +19,8 @@ import type { CreatedReviewOutput } from "../../generated/adapters/github/github
 import { createGitHubClient, type GitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
+type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[0]>;
+
 const OVERSIZED_FILES = 51;
 const HTML_URL_KEY = "html_url";
 const prUrl = TargetUrl.of("https://github.com/org/repo/pull/65/files?w=1");
@@ -96,15 +98,36 @@ it("getChange rejects already-reviewed, closed, oversized, and failing PRs", asy
 	assert.deepEqual(results, [AlreadyReviewed, Refused, TooLarge, HostError]);
 });
 
-it("createGitHubClient strips zipball prefix and calls parsed target URLs", async () => {
-	const seen: string[] = [];
+const zipApi = (
+	zip: Uint8Array,
+	seen: (readonly [string, string, string])[],
+): GeneratedGitHubApi => ({
+	pullsGet: (): ReturnType<GeneratedGitHubApi["pullsGet"]> =>
+		Promise.reject(new Error("unused")),
+	pullsListReviews: (): ReturnType<GeneratedGitHubApi["pullsListReviews"]> =>
+		Promise.reject(new Error("unused")),
+	pullsCreateReview: (): ReturnType<GeneratedGitHubApi["pullsCreateReview"]> =>
+		Promise.reject(new Error("unused")),
+	reposDownloadZipballArchive: (
+		owner: string,
+		repo: string,
+		ref: string,
+	): ReturnType<GeneratedGitHubApi["reposDownloadZipballArchive"]> => {
+		seen.push([owner, repo, ref]);
+		return Promise.resolve({
+			status: 200,
+			data: new Blob([Buffer.from(zip)]),
+			headers: new Headers(),
+		});
+	},
+});
+
+it("createGitHubClient strips zipball prefix via generated zipball endpoint", async () => {
+	const seen: (readonly [string, string, string])[] = [];
 	const prefixedZip = zipSync({
 		"org-repo-abc/src/a.cs": strToU8("class A {}"),
 	});
-	const client = createGitHubClient((input) => {
-		seen.push(String(input));
-		return Promise.resolve(new Response(Buffer.from(prefixedZip)));
-	});
+	const client = createGitHubClient(zipApi(prefixedZip, seen));
 	const host = GitHubHost.create({
 		...clientWith(),
 		downloadZipball: client.downloadZipball,
@@ -115,6 +138,6 @@ it("createGitHubClient strips zipball prefix and calls parsed target URLs", asyn
 
 	assert.deepEqual(
 		[seen[0], base.readBytes((b) => Object.keys(unzipSync(b)))],
-		["https://api.github.com/repos/org/repo/zipball/base111", ["src/a.cs"]],
+		[["org", "repo", "base111"], ["src/a.cs"]],
 	);
 });

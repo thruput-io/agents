@@ -8,6 +8,12 @@ import {
 } from "../../codecs/adapters/github-address.ts";
 import type { HostError } from "../../domain/index.ts";
 import {
+	pullsCreateReview,
+	pullsGet,
+	pullsListReviews,
+	reposDownloadZipballArchive,
+} from "../../generated/adapters/github/client.g.ts";
+import {
 	type CreatedReviewOutput,
 	type CreateReviewBody,
 	PullsCreateReviewBody,
@@ -34,11 +40,25 @@ interface GitHubClient {
 	) => Effect.Effect<CreatedReviewOutput, HostError>;
 }
 
-type Fetcher = typeof globalThis.fetch;
+interface GeneratedGitHubApi {
+	readonly pullsGet: typeof pullsGet;
+	readonly pullsListReviews: typeof pullsListReviews;
+	readonly reposDownloadZipballArchive: typeof reposDownloadZipballArchive;
+	readonly pullsCreateReview: typeof pullsCreateReview;
+}
 
 const GH_TOKEN_KEY = "GH_TOKEN";
+const HTTP_OK_MIN = 200;
+const HTTP_OK_MAX = 300;
 
-const headersFor = (): Record<string, string> => {
+const generatedApi: GeneratedGitHubApi = {
+	pullsGet,
+	pullsListReviews,
+	reposDownloadZipballArchive,
+	pullsCreateReview,
+};
+
+const requestInit = (): RequestInit => {
 	const base: Record<string, string> = {
 		accept: "application/vnd.github+json",
 		"x-github-api-version": "2022-11-28",
@@ -47,38 +67,34 @@ const headersFor = (): Record<string, string> => {
 	const token = env[GH_TOKEN_KEY];
 
 	if (token !== undefined && token.length > 0) {
-		return { ...base, authorization: `Bearer ${token}` };
+		return { headers: { ...base, authorization: `Bearer ${token}` } };
 	}
 
-	return base;
+	return { headers: base };
 };
 
-const requestOk = (
-	fetcher: Fetcher,
-	url: URL,
-	init: RequestInit,
-): Effect.Effect<Response, HostError> =>
-	Effect.tryPromise({
-		try: () => fetcher(url, init),
-		catch: hostFailure,
-	}).pipe(Effect.filterOrFail((res) => res.ok, hostFailure));
+const checkStatus = <R extends { readonly status: number }>(
+	call: () => Promise<R>,
+): Effect.Effect<R, HostError> =>
+	Effect.tryPromise({ try: call, catch: hostFailure }).pipe(
+		Effect.filterOrFail(
+			(res) => res.status >= HTTP_OK_MIN && res.status < HTTP_OK_MAX,
+			hostFailure,
+		),
+	);
 
-const readJson = <T>(
-	res: Response,
-	decode: (text: string) => T,
-): Effect.Effect<T, HostError> =>
-	Effect.tryPromise({
-		try: async () => decode(await res.text()),
-		catch: hostFailure,
-	});
+const decodeWith = <T>(fn: () => T): Effect.Effect<T, HostError> =>
+	Effect.try({ try: fn, catch: hostFailure });
 
 const fetchPull = (
-	fetcher: Fetcher,
+	api: GeneratedGitHubApi,
 	target: GitHubTarget,
-): Effect.Effect<PullSnapshot, HostError> =>
-	requestOk(fetcher, target.pullRequest(), { headers: headersFor() }).pipe(
+): Effect.Effect<PullSnapshot, HostError> => {
+	const [owner, repo, num] = target.coordinates();
+
+	return checkStatus(() => api.pullsGet(owner, repo, num, requestInit())).pipe(
 		Effect.flatMap((res) =>
-			readJson(res, (text) => PullsGetResponse.decode(JSON.parse(text))),
+			decodeWith(() => PullsGetResponse.decode(res.data)),
 		),
 		Effect.map((wire) => ({
 			state: wire.state,
@@ -90,16 +106,19 @@ const fetchPull = (
 			headSha: wire.head.sha,
 		})),
 	);
+};
 
 const fetchReviews = (
-	fetcher: Fetcher,
+	api: GeneratedGitHubApi,
 	target: GitHubTarget,
-): Effect.Effect<readonly ReviewEntry[], HostError> =>
-	requestOk(fetcher, target.reportUrl(), { headers: headersFor() }).pipe(
+): Effect.Effect<readonly ReviewEntry[], HostError> => {
+	const [owner, repo, num] = target.coordinates();
+
+	return checkStatus(() =>
+		api.pullsListReviews(owner, repo, num, requestInit()),
+	).pipe(
 		Effect.flatMap((res) =>
-			readJson(res, (text) =>
-				PullsListReviewsResponse.decode(JSON.parse(text)),
-			),
+			decodeWith(() => PullsListReviewsResponse.decode(res.data)),
 		),
 		Effect.map((wire) =>
 			wire.map((entry) => ({
@@ -109,63 +128,65 @@ const fetchReviews = (
 			})),
 		),
 	);
+};
 
 const fetchZipball = (
-	fetcher: Fetcher,
+	api: GeneratedGitHubApi,
 	target: GitHubTarget,
 	ref: string,
-): Effect.Effect<Uint8Array, HostError> =>
-	requestOk(fetcher, target.zipballUrl(ref), { headers: headersFor() }).pipe(
+): Effect.Effect<Uint8Array, HostError> => {
+	const [owner, repo] = target.coordinates();
+
+	return checkStatus(() =>
+		api.reposDownloadZipballArchive(owner, repo, ref, requestInit()),
+	).pipe(
 		Effect.flatMap((res) =>
 			Effect.tryPromise({
 				try: async () =>
-					stripTopDirectory(new Uint8Array(await res.arrayBuffer())),
+					stripTopDirectory(new Uint8Array(await res.data.arrayBuffer())),
 				catch: hostFailure,
 			}),
 		),
 	);
+};
 
 const postReview = (
-	fetcher: Fetcher,
+	api: GeneratedGitHubApi,
 	target: GitHubTarget,
 	body: CreateReviewBody,
-): Effect.Effect<CreatedReviewOutput, HostError> =>
-	Effect.try({
-		try: () => JSON.stringify(PullsCreateReviewBody.encode(body)),
-		catch: hostFailure,
-	}).pipe(
+): Effect.Effect<CreatedReviewOutput, HostError> => {
+	const [owner, repo, num] = target.coordinates();
+
+	return decodeWith(() => PullsCreateReviewBody.encode(body)).pipe(
 		Effect.flatMap((encoded) =>
-			requestOk(fetcher, target.reportUrl(), {
-				method: "POST",
-				headers: { ...headersFor(), "content-type": "application/json" },
-				body: encoded,
-			}),
-		),
-		Effect.flatMap((res) =>
-			readJson(res, (text) =>
-				PullsCreateReviewResponse.decode(JSON.parse(text)),
+			checkStatus(() =>
+				api.pullsCreateReview(owner, repo, num, encoded, requestInit()),
 			),
 		),
+		Effect.flatMap((res) =>
+			decodeWith(() => PullsCreateReviewResponse.decode(res.data)),
+		),
 	);
+};
 
 const createGitHubClient = (
-	fetcher: Fetcher = globalThis.fetch,
+	api: GeneratedGitHubApi = generatedApi,
 ): GitHubClient => ({
 	getPull: (target: GitHubTarget): Effect.Effect<PullSnapshot, HostError> =>
-		fetchPull(fetcher, target),
+		fetchPull(api, target),
 	listReviews: (
 		target: GitHubTarget,
 	): Effect.Effect<readonly ReviewEntry[], HostError> =>
-		fetchReviews(fetcher, target),
+		fetchReviews(api, target),
 	downloadZipball: (
 		target: GitHubTarget,
 		ref: string,
-	): Effect.Effect<Uint8Array, HostError> => fetchZipball(fetcher, target, ref),
+	): Effect.Effect<Uint8Array, HostError> => fetchZipball(api, target, ref),
 	createReview: (
 		target: GitHubTarget,
 		body: CreateReviewBody,
 	): Effect.Effect<CreatedReviewOutput, HostError> =>
-		postReview(fetcher, target, body),
+		postReview(api, target, body),
 });
 
 export type { GitHubClient };

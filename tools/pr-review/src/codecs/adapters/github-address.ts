@@ -107,27 +107,28 @@ class GitHubTarget {
 		);
 	}
 
-	pullRequest(): URL {
-		const { apiBase, owner, repo, pullNumber } = this.parts;
+	coordinates(): readonly [string, string, number] {
+		return [this.parts.owner, this.parts.repo, this.parts.pullNumber];
+	}
 
-		return new URL(`/repos/${owner}/${repo}/pulls/${pullNumber}`, apiBase);
+	private repoPath(): string {
+		return `/repos/${this.parts.owner}/${this.parts.repo}`;
+	}
+
+	pullRequest(): URL {
+		const { apiBase, pullNumber } = this.parts;
+		return new URL(`${this.repoPath()}/pulls/${pullNumber}`, apiBase);
 	}
 
 	reportUrl(): URL {
-		const { apiBase, owner, repo, pullNumber } = this.parts;
-
-		return new URL(
-			`/repos/${owner}/${repo}/pulls/${pullNumber}/reviews`,
-			apiBase,
-		);
+		const { apiBase, pullNumber } = this.parts;
+		return new URL(`${this.repoPath()}/pulls/${pullNumber}/reviews`, apiBase);
 	}
 
 	zipballUrl(ref: string): URL {
-		const { apiBase, owner, repo } = this.parts;
-
 		return new URL(
-			`/repos/${owner}/${repo}/zipball/${encodeURIComponent(ref)}`,
-			apiBase,
+			`${this.repoPath()}/zipball/${encodeURIComponent(ref)}`,
+			this.parts.apiBase,
 		);
 	}
 }

@@ -18,8 +18,10 @@ import type {
 import { createGitHubClient, type GitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
+type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[0]>;
+
 const VIOLATION_LINE = 23;
-const HTTP_NOT_FOUND = 404;
+const HTTP_OK = 200;
 const HTML_URL_KEY = "html_url";
 const COMMIT_ID_KEY = "commit_id";
 const CHANGED_FILES_KEY = "changed_files";
@@ -135,34 +137,59 @@ it("postReport propagates HostError from the client", async () => {
 	assert.equal(error, HostError);
 });
 
-it("createGitHubClient decodes responses and fails with HostError on HTTP errors", async () => {
-	const target = Effect.runSync(encode(prUrl, undefined));
-	const queue = [
-		Response.json(wirePull),
-		Response.json(wireReviews),
-		Response.json(createdReview),
-		new Response("missing", { status: HTTP_NOT_FOUND }),
-	];
-	let index = 0;
-	const client = createGitHubClient(() => {
-		const next = queue[index];
-		index += 1;
-		return Promise.resolve(
-			next ?? new Response("", { status: HTTP_NOT_FOUND }),
-		);
-	});
+const okApi: GeneratedGitHubApi = {
+	pullsGet: (): ReturnType<GeneratedGitHubApi["pullsGet"]> =>
+		Promise.resolve({
+			status: HTTP_OK,
+			data: wirePull,
+			headers: new Headers(),
+		}),
+	pullsListReviews: (): ReturnType<GeneratedGitHubApi["pullsListReviews"]> =>
+		Promise.resolve({
+			status: HTTP_OK,
+			data: wireReviews,
+			headers: new Headers(),
+		}),
+	pullsCreateReview: (): ReturnType<GeneratedGitHubApi["pullsCreateReview"]> =>
+		Promise.resolve({
+			status: HTTP_OK,
+			data: createdReview,
+			headers: new Headers(),
+		}),
+	reposDownloadZipballArchive: (): ReturnType<
+		GeneratedGitHubApi["reposDownloadZipballArchive"]
+	> =>
+		Promise.resolve({
+			status: HTTP_OK,
+			data: new Blob([]),
+			headers: new Headers(),
+		}),
+};
 
-	const pr = await Effect.runPromise(client.getPull(target));
-	const reviews = await Effect.runPromise(client.listReviews(target));
+const failingApi: GeneratedGitHubApi = {
+	...okApi,
+	pullsGet: (): ReturnType<GeneratedGitHubApi["pullsGet"]> =>
+		Promise.reject(new Error("404")),
+};
+
+it("createGitHubClient decodes generated responses and fails with HostError on HTTP errors", async () => {
+	const target = Effect.runSync(encode(prUrl, undefined));
+	const okClient = createGitHubClient(okApi);
+	const failClient = createGitHubClient(failingApi);
+
+	const pr = await Effect.runPromise(okClient.getPull(target));
+	const reviews = await Effect.runPromise(okClient.listReviews(target));
 	const created = await Effect.runPromise(
-		client.createReview(target, {
+		okClient.createReview(target, {
 			[COMMIT_ID_KEY]: "h2",
 			event: "APPROVE",
 			body: "**Verdict: approve**",
 			comments: [],
 		}),
 	);
-	const notFound = await Effect.runPromise(Effect.flip(client.getPull(target)));
+	const notFound = await Effect.runPromise(
+		Effect.flip(failClient.getPull(target)),
+	);
 
 	assert.deepEqual(
 		[pr.headSha, reviews[0]?.commitId, created.id, notFound],

@@ -148,6 +148,22 @@
 			}
 		}
 	},
+	"githubClient": {
+		"input": {
+			"target": "schemas/github.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": []
+				}
+			}
+		},
+		"output": {
+			"client": "fetch",
+			"mode": "single",
+			"baseUrl": "https://api.github.com",
+			"target": "src/generated/adapters/github/client.g.ts"
+		}
+	},
 	"azure": {
 		"input": {
 			"target": "schemas/azure.openapi.json",
