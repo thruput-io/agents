@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import type { AzureTarget } from "../../codecs/adapters/azure-address.ts";
 import type {
 	AzurePullRequest,
 	AzureThreadsList,
@@ -19,26 +18,28 @@ import {
 } from "./azure-http.ts";
 import { fetchConnectionData, postThread, putVote } from "./azure-write.ts";
 
+type AzureCoords = readonly [string, string, string, number];
+
 interface AzureClient {
 	readonly getPull: (
-		target: AzureTarget,
+		coords: AzureCoords,
 	) => Effect.Effect<AzurePullRequest, Error>;
 	readonly listThreads: (
-		target: AzureTarget,
+		coords: AzureCoords,
 	) => Effect.Effect<AzureThreadsList, Error>;
 	readonly downloadZipball: (
-		target: AzureTarget,
+		coords: AzureCoords,
 		sha: string,
 	) => Effect.Effect<Uint8Array, Error>;
 	readonly createThread: (
-		target: AzureTarget,
+		coords: AzureCoords,
 		body: CreateThreadBody,
 	) => Effect.Effect<CreatedThread, Error>;
 	readonly getConnectionData: (
-		target: AzureTarget,
+		coords: AzureCoords,
 	) => Effect.Effect<ConnectionData, Error>;
 	readonly castVote: (
-		target: AzureTarget,
+		coords: AzureCoords,
 		reviewerId: string,
 		vote: VoteBody,
 	) => Effect.Effect<void, Error>;
@@ -46,12 +47,10 @@ interface AzureClient {
 
 const fetchZipball = (
 	api: GeneratedAzureApi,
-	target: AzureTarget,
+	[org, proj, repo]: AzureCoords,
 	sha: string,
-): Effect.Effect<Uint8Array, Error> => {
-	const [org, proj, repo] = target.coordinates();
-
-	return checkStatus(() =>
+): Effect.Effect<Uint8Array, Error> =>
+	checkStatus(() =>
 		api.itemsGet(org, proj, repo, itemsParams(sha), requestInit()),
 	).pipe(
 		Effect.flatMap((res) =>
@@ -61,24 +60,20 @@ const fetchZipball = (
 			}),
 		),
 	);
-};
 
 const fetchPull = (
 	api: GeneratedAzureApi,
-	target: AzureTarget,
-): Effect.Effect<AzurePullRequest, Error> => {
-	const [org, proj, repo, prId] = target.coordinates();
-	return checkStatus(() =>
+	[org, proj, repo, prId]: AzureCoords,
+): Effect.Effect<AzurePullRequest, Error> =>
+	checkStatus(() =>
 		api.pullRequestsGet(org, proj, repo, prId, API_VERSION, requestInit()),
 	).pipe(Effect.map((res) => res.data));
-};
 
 const fetchThreads = (
 	api: GeneratedAzureApi,
-	target: AzureTarget,
-): Effect.Effect<AzureThreadsList, Error> => {
-	const [org, proj, repo, prId] = target.coordinates();
-	return checkStatus(() =>
+	[org, proj, repo, prId]: AzureCoords,
+): Effect.Effect<AzureThreadsList, Error> =>
+	checkStatus(() =>
 		api.pullRequestThreadsList(
 			org,
 			proj,
@@ -88,31 +83,30 @@ const fetchThreads = (
 			requestInit(),
 		),
 	).pipe(Effect.map((res) => res.data));
-};
 
 const createAzureClient = (
 	api: GeneratedAzureApi = generatedApi,
 ): AzureClient => ({
-	getPull: (target: AzureTarget): Effect.Effect<AzurePullRequest, Error> =>
-		fetchPull(api, target),
-	listThreads: (target: AzureTarget): Effect.Effect<AzureThreadsList, Error> =>
-		fetchThreads(api, target),
+	getPull: (coords: AzureCoords): Effect.Effect<AzurePullRequest, Error> =>
+		fetchPull(api, coords),
+	listThreads: (coords: AzureCoords): Effect.Effect<AzureThreadsList, Error> =>
+		fetchThreads(api, coords),
 	downloadZipball: (
-		target: AzureTarget,
+		coords: AzureCoords,
 		sha: string,
-	): Effect.Effect<Uint8Array, Error> => fetchZipball(api, target, sha),
+	): Effect.Effect<Uint8Array, Error> => fetchZipball(api, coords, sha),
 	createThread: (
-		target: AzureTarget,
+		coords: AzureCoords,
 		body: CreateThreadBody,
-	): Effect.Effect<CreatedThread, Error> => postThread(api, target, body),
+	): Effect.Effect<CreatedThread, Error> => postThread(api, coords, body),
 	getConnectionData: (
-		target: AzureTarget,
-	): Effect.Effect<ConnectionData, Error> => fetchConnectionData(api, target),
+		coords: AzureCoords,
+	): Effect.Effect<ConnectionData, Error> => fetchConnectionData(api, coords),
 	castVote: (
-		target: AzureTarget,
+		coords: AzureCoords,
 		reviewerId: string,
 		vote: VoteBody,
-	): Effect.Effect<void, Error> => putVote(api, target, [reviewerId, vote]),
+	): Effect.Effect<void, Error> => putVote(api, coords, [reviewerId, vote]),
 });
 
 export type { AzureClient };

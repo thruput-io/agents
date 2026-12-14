@@ -1,11 +1,8 @@
 import { env } from "node:process";
 import { Effect } from "effect";
 import {
-	type AzureTarget,
-	checkReviewable,
-	encode,
-	hostFailure,
-	packageChange,
+	decode as decodeChange,
+	encode as encodeAddress,
 } from "../../codecs/adapters/azure-address.ts";
 import {
 	decode as decodeReview,
@@ -23,6 +20,8 @@ import type {
 import type { CreatedThread } from "../../generated/adapters/azure/client.g.ts";
 import type { AzureClient } from "./azure-client.ts";
 
+type AzureCoords = readonly [string, string, string, number];
+
 const AZURE_API_URL_KEY = "AZURE_DEVOPS_API_URL";
 
 const configuredApiUrl = (): string | undefined => env[AZURE_API_URL_KEY];
@@ -30,7 +29,7 @@ const configuredApiUrl = (): string | undefined => env[AZURE_API_URL_KEY];
 const canHandleAzure = (
 	url: TargetUrl,
 ): Effect.Effect<TargetUrl, UnknownFormat> =>
-	encode(url, configuredApiUrl()).pipe(Effect.map((): TargetUrl => url));
+	encodeAddress(url, configuredApiUrl()).pipe(Effect.map((): TargetUrl => url));
 
 class AzureHost implements Host {
 	private readonly client: AzureClient;
@@ -47,8 +46,24 @@ class AzureHost implements Host {
 	readonly canHandle = canHandleAzure;
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
-		return encode(url, configuredApiUrl()).pipe(
-			Effect.flatMap((target: AzureTarget) => this.resolvePull(url, target)),
+		return encodeAddress(url, configuredApiUrl()).pipe(
+			Effect.flatMap((coords) =>
+				decodeChange(
+					url,
+					Effect.all(
+						[this.client.getPull(coords), this.client.listThreads(coords)],
+						{ concurrency: "unbounded" },
+					),
+					([baseSha, headSha]) =>
+						Effect.all(
+							[
+								this.client.downloadZipball(coords, baseSha),
+								this.client.downloadZipball(coords, headSha),
+							],
+							{ concurrency: "unbounded" },
+						),
+				),
+			),
 		);
 	}
 
@@ -57,21 +72,19 @@ class AzureHost implements Host {
 		verdicts: readonly Verdict[],
 	): Effect.Effect<readonly Verdict[], HostError> {
 		return decodeReview(
-			encode(url, configuredApiUrl()).pipe(
-				Effect.flatMap((target: AzureTarget) =>
-					this.submitReview(target, verdicts),
-				),
+			encodeAddress(url, configuredApiUrl()).pipe(
+				Effect.flatMap((coords) => this.submitReview(coords, verdicts)),
 			),
 			verdicts,
 		);
 	}
 
 	private submitReview(
-		target: AzureTarget,
+		coords: AzureCoords,
 		verdicts: readonly Verdict[],
 	): Effect.Effect<readonly CreatedThread[], Error | HostError> {
 		return Effect.all(
-			[this.client.getPull(target), this.client.getConnectionData(target)],
+			[this.client.getPull(coords), this.client.getConnectionData(coords)],
 			{ concurrency: "unbounded" },
 		).pipe(
 			Effect.flatMap(([pr, connection]) =>
@@ -79,37 +92,13 @@ class AzureHost implements Host {
 			),
 			Effect.flatMap(([reviewerId, threads, vote]) =>
 				Effect.all(
-					threads.map((thread) => this.client.createThread(target, thread)),
+					threads.map((thread) => this.client.createThread(coords, thread)),
 					{ concurrency: "unbounded" },
 				).pipe(
 					Effect.flatMap((created) =>
 						this.client
-							.castVote(target, reviewerId, vote)
+							.castVote(coords, reviewerId, vote)
 							.pipe(Effect.as(created)),
-					),
-				),
-			),
-		);
-	}
-
-	private resolvePull(
-		url: TargetUrl,
-		target: AzureTarget,
-	): Effect.Effect<PackagedChange, NotReviewable> {
-		return Effect.all(
-			[this.client.getPull(target), this.client.listThreads(target)],
-			{ concurrency: "unbounded" },
-		).pipe(
-			Effect.mapError(hostFailure),
-			Effect.flatMap(([pr, threads]) => checkReviewable(pr, threads)),
-			Effect.map(([baseSha, headSha]) =>
-				packageChange(url, () =>
-					Effect.all(
-						[
-							this.client.downloadZipball(target, baseSha),
-							this.client.downloadZipball(target, headSha),
-						],
-						{ concurrency: "unbounded" },
 					),
 				),
 			),

@@ -15,9 +15,9 @@ it("parses dev.azure.com PR URLs, strips query/hash, and extracts coordinates", 
 		`https://dev.azure.com/org/proj/_git/repo/pullrequest/${PRIMARY_PR}?_a=files#top`,
 	);
 
-	const target = Effect.runSync(encode(url, undefined));
+	const coords = Effect.runSync(encode(url, undefined));
 
-	assert.deepEqual(target.coordinates(), ["org", "proj", "repo", PRIMARY_PR]);
+	assert.deepEqual(coords, ["org", "proj", "repo", PRIMARY_PR]);
 });
 
 it("parses configured AZURE_DEVOPS_API_URL PR URLs", () => {
@@ -30,7 +30,7 @@ it("parses configured AZURE_DEVOPS_API_URL PR URLs", () => {
 		),
 	);
 
-	assert.deepEqual(custom.coordinates(), ["org", "proj", "repo", CUSTOM_PR]);
+	assert.deepEqual(custom, ["org", "proj", "repo", CUSTOM_PR]);
 });
 
 it("rejects non-Azure URLs, GitHub PRs, and invalid paths", () => {

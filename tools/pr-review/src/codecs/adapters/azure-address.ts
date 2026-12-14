@@ -16,106 +16,72 @@ import {
 import type {
 	AzurePullRequest,
 	AzureThreadsList,
+	pullRequestsGet,
 } from "../../generated/adapters/azure/client.g.ts";
 
 const DEV_AZURE_PATH =
 	/^\/(?<org>[^/]+)\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<id>[1-9]\d*)(?:\/.*)?$/iu;
 
-interface AzureParts {
-	readonly organization: string;
-	readonly project: string;
-	readonly repository: string;
-	readonly pullRequestId: number;
-}
+const hostError = (): HostError => HostError;
+const unknownFormat = (): UnknownFormat => UnknownFormat;
 
-const toParts = (
-	org: string | undefined,
-	groups: Record<string, string | undefined> | undefined,
-): Effect.Effect<AzureParts, UnknownFormat> => {
-	if (org === undefined || groups === undefined) {
-		return Effect.fail(UnknownFormat);
-	}
-
-	const { project, repo, id } = groups;
-
-	if (project === undefined || repo === undefined || id === undefined) {
-		return Effect.fail(UnknownFormat);
-	}
-
-	return Effect.succeed({
-		organization: org,
-		project,
-		repository: repo,
-		pullRequestId: Number(id),
-	});
-};
-
-const devAzureParts = (
-	pathname: string,
-): Effect.Effect<AzureParts, UnknownFormat> => {
-	const groups = DEV_AZURE_PATH.exec(pathname)?.groups;
-
-	if (groups === undefined) {
-		return Effect.fail(UnknownFormat);
-	}
-
-	const { org } = groups;
-	return toParts(org, groups);
-};
-
-const partsFrom = (
+const isAllowedOrigin = (
 	parsed: URL,
 	configuredApiUrl: string | undefined,
-): Effect.Effect<AzureParts, UnknownFormat> => {
+): boolean => {
 	if (parsed.protocol === "https:" && parsed.hostname === "dev.azure.com") {
-		return devAzureParts(parsed.pathname);
+		return true;
 	}
 
-	if (
+	return (
 		configuredApiUrl !== undefined &&
 		parsed.origin === new URL(configuredApiUrl).origin
-	) {
-		return devAzureParts(parsed.pathname);
-	}
-
-	return Effect.fail(UnknownFormat);
+	);
 };
-
-class AzureTarget {
-	private readonly parts: AzureParts;
-
-	private constructor(parts: AzureParts) {
-		this.parts = parts;
-		Object.freeze(this);
-	}
-
-	static of(
-		url: TargetUrl,
-		configuredApiUrl: string | undefined,
-	): Effect.Effect<AzureTarget, UnknownFormat> {
-		return Effect.try({
-			try: () => new URL(url.address()),
-			catch: (): UnknownFormat => UnknownFormat,
-		}).pipe(
-			Effect.flatMap((parsed) => partsFrom(parsed, configuredApiUrl)),
-			Effect.map((parts) => new AzureTarget(parts)),
-		);
-	}
-
-	coordinates(): readonly [string, string, string, number] {
-		const { organization, project, repository, pullRequestId } = this.parts;
-
-		return [organization, project, repository, pullRequestId];
-	}
-}
 
 const encode = (
 	url: TargetUrl,
 	configuredApiUrl: string | undefined,
-): Effect.Effect<AzureTarget, UnknownFormat> =>
-	AzureTarget.of(url, configuredApiUrl);
+): Effect.Effect<
+	readonly [
+		Parameters<typeof pullRequestsGet>[0],
+		Parameters<typeof pullRequestsGet>[1],
+		Parameters<typeof pullRequestsGet>[2],
+		Parameters<typeof pullRequestsGet>[3],
+	],
+	UnknownFormat
+> =>
+	Effect.try({
+		try: () => new URL(url.address()),
+		catch: unknownFormat,
+	}).pipe(
+		Effect.filterOrFail(
+			(parsed) => isAllowedOrigin(parsed, configuredApiUrl),
+			unknownFormat,
+		),
+		Effect.flatMap((parsed) => {
+			const groups = DEV_AZURE_PATH.exec(parsed.pathname)?.groups;
 
-const checkValidated = (
+			if (groups === undefined) {
+				return Effect.fail(UnknownFormat);
+			}
+
+			const { org, project, repo, id } = groups;
+
+			if (
+				org === undefined ||
+				project === undefined ||
+				repo === undefined ||
+				id === undefined
+			) {
+				return Effect.fail(UnknownFormat);
+			}
+
+			return Effect.succeed([org, project, repo, Number(id)] as const);
+		}),
+	);
+
+const checkReviewable = (
 	pr: AzurePullRequest,
 	threads: AzureThreadsList,
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
@@ -141,38 +107,42 @@ const checkValidated = (
 	return Effect.succeed([pr.lastMergeTargetCommit.commitId, headSha] as const);
 };
 
-const checkReviewable = (
-	rawPr: AzurePullRequest,
-	rawThreads: AzureThreadsList,
-): Effect.Effect<readonly [string, string], NotReviewable> =>
-	Effect.try({
-		try: () =>
-			[
-				PullRequestsGetResponse.decode(rawPr),
-				PullRequestThreadsListResponse.decode(rawThreads),
-			] as const,
-		catch: hostFailure,
-	}).pipe(Effect.flatMap(([pr, threads]) => checkValidated(pr, threads)));
-
-const packageChange = (
+const decode = (
 	url: TargetUrl,
-	load: () => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
-): PackagedChange => ({
-	readArchives: (): Effect.Effect<
-		readonly [TargetUrl, Archive, Archive],
-		HostError
-	> =>
-		load().pipe(
-			Effect.mapError(hostFailure),
-			Effect.map(([baseZip, headZip]) => [
-				url,
-				Archive.of(baseZip),
-				Archive.of(headZip),
-			]),
+	fetched: Effect.Effect<readonly [AzurePullRequest, AzureThreadsList], Error>,
+	load: (
+		refs: readonly [string, string],
+	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
+): Effect.Effect<PackagedChange, NotReviewable> =>
+	fetched.pipe(
+		Effect.mapError(hostError),
+		Effect.flatMap(([rawPull, rawThreads]) =>
+			Effect.try({
+				try: () =>
+					[
+						PullRequestsGetResponse.decode(rawPull),
+						PullRequestThreadsListResponse.decode(rawThreads),
+					] as const,
+				catch: hostError,
+			}),
 		),
-});
+		Effect.flatMap(([pr, threads]) => checkReviewable(pr, threads)),
+		Effect.map(
+			(refs): PackagedChange => ({
+				readArchives: (): Effect.Effect<
+					readonly [TargetUrl, Archive, Archive],
+					HostError
+				> =>
+					load(refs).pipe(
+						Effect.mapError(hostError),
+						Effect.map(([baseZip, headZip]) => [
+							url,
+							Archive.of(baseZip),
+							Archive.of(headZip),
+						]),
+					),
+			}),
+		),
+	);
 
-const hostFailure = (): HostError => HostError;
-
-export type { AzureTarget };
-export { checkReviewable, encode, hostFailure, packageChange };
+export { decode, encode };

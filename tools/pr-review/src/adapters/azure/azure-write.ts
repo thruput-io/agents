@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import type { AzureTarget } from "../../codecs/adapters/azure-address.ts";
 import type {
 	ConnectionData,
 	CreatedThread,
@@ -14,14 +13,14 @@ import {
 	requestInit,
 } from "./azure-http.ts";
 
+type AzureCoords = readonly [string, string, string, number];
+
 const postThread = (
 	api: GeneratedAzureApi,
-	target: AzureTarget,
+	[org, proj, repo, prId]: AzureCoords,
 	body: CreateThreadBody,
-): Effect.Effect<CreatedThread, Error> => {
-	const [org, proj, repo, prId] = target.coordinates();
-
-	return checkStatus(() =>
+): Effect.Effect<CreatedThread, Error> =>
+	checkStatus(() =>
 		api.pullRequestThreadsCreate(
 			org,
 			proj,
@@ -32,27 +31,21 @@ const postThread = (
 			requestInit(),
 		),
 	).pipe(Effect.map((res) => res.data));
-};
 
 const fetchConnectionData = (
 	api: GeneratedAzureApi,
-	target: AzureTarget,
-): Effect.Effect<ConnectionData, Error> => {
-	const [org] = target.coordinates();
-
-	return checkStatus(() =>
+	[org]: AzureCoords,
+): Effect.Effect<ConnectionData, Error> =>
+	checkStatus(() =>
 		api.connectionDataGet(org, CONNECTION_VERSION, requestInit()),
 	).pipe(Effect.map((res) => res.data));
-};
 
 const putVote = (
 	api: GeneratedAzureApi,
-	target: AzureTarget,
+	[org, proj, repo, prId]: AzureCoords,
 	[reviewerId, vote]: readonly [string, VoteBody],
-): Effect.Effect<void, Error> => {
-	const [org, proj, repo, prId] = target.coordinates();
-
-	return checkStatus(() =>
+): Effect.Effect<void, Error> =>
+	checkStatus(() =>
 		api.pullRequestReviewersVote(
 			org,
 			proj,
@@ -64,6 +57,5 @@ const putVote = (
 			requestInit(),
 		),
 	).pipe(Effect.asVoid);
-};
 
 export { fetchConnectionData, postThread, putVote };

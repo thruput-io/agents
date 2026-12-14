@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
-import type { AzureTarget } from "../../codecs/adapters/azure-address.ts";
 import { HostError } from "../../domain/errors.ts";
 import type { Verdict } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
@@ -67,7 +66,7 @@ const recordingClient = (
 	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
 	createThread: (
-		_target: AzureTarget,
+		_coords: readonly [string, string, string, number],
 		body: CreateThreadBody,
 	): Effect.Effect<CreatedThread, Error> =>
 		Effect.sync(() => {
@@ -77,7 +76,7 @@ const recordingClient = (
 	getConnectionData: (): Effect.Effect<ConnectionData, Error> =>
 		Effect.succeed({ authenticatedUser: { id: "rev-1" } }),
 	castVote: (
-		_target: AzureTarget,
+		_coords: readonly [string, string, string, number],
 		_reviewerId: string,
 		vote: VoteBody,
 	): Effect.Effect<void, Error> =>
