@@ -161,6 +161,11 @@ it("createAzureClient decodes getPull, listThreads, createThread, getReviewerId,
 	const created = await client.createThread(target, {
 		comments: [{ parentCommentId: 0, commentType: 1, content: "ok" }],
 		status: 1,
+		threadContext: {
+			filePath: "/src/a.cs",
+			rightFileStart: { line: VIOLATION_LINE, offset: 1 },
+			rightFileEnd: { line: VIOLATION_LINE, offset: 1 },
+		},
 	});
 	const reviewerId = await client.getReviewerId(target);
 	await client.castVote(target, reviewerId, { vote: VOTE_APPROVE });
