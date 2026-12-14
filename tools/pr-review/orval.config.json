@@ -120,5 +120,30 @@
 				}
 			}
 		}
+	},
+	"github": {
+		"input": {
+			"target": "schemas/github.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": []
+				}
+			}
+		},
+		"output": {
+			"client": "zod",
+			"mode": "single",
+			"target": "src/generated/adapters/github/github.g.ts",
+			"override": {
+				"zod": {
+					"version": 4,
+					"generateReusableSchemas": true,
+					"generateCompanionTypes": true,
+					"unsupported": "error",
+					"generateXor": true,
+					"exactOptional": true
+				}
+			}
+		}
 	}
 }

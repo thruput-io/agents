@@ -1,0 +1,236 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "GitHub Pull Request Review API",
+		"version": "2022-11-28",
+		"description": "Tolerant-reader subset of GitHub v3 REST API endpoints used by the pr-review GitHub host adapter."
+	},
+	"paths": {
+		"/repos/{owner}/{repo}/pulls/{pull_number}": {
+			"get": {
+				"operationId": "pullsGet",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "repo",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "pull_number",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "integer", "minimum": 1 }
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Pull request metadata",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/PullRequest" }
+							}
+						}
+					}
+				}
+			}
+		},
+		"/repos/{owner}/{repo}/pulls/{pull_number}/reviews": {
+			"get": {
+				"operationId": "pullsListReviews",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "repo",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "pull_number",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "integer", "minimum": 1 }
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Reviews on the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": { "$ref": "#/components/schemas/PullRequestReview" }
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "pullsCreateReview",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "repo",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "pull_number",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "integer", "minimum": 1 }
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/CreateReviewBody" }
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Created review",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/CreatedReview" }
+							}
+						}
+					}
+				}
+			}
+		},
+		"/repos/{owner}/{repo}/zipball/{ref}": {
+			"get": {
+				"operationId": "reposDownloadZipballArchive",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "repo",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					},
+					{
+						"name": "ref",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string", "minLength": 1 }
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Commit working-tree zipball",
+						"content": {
+							"application/octet-stream": {
+								"schema": { "type": "string", "format": "binary" }
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"schemas": {
+			"CommitRef": {
+				"type": "object",
+				"properties": {
+					"sha": { "type": "string", "minLength": 1 }
+				},
+				"required": ["sha"]
+			},
+			"PullRequest": {
+				"type": "object",
+				"properties": {
+					"state": { "type": "string", "minLength": 1 },
+					"mergeable_state": { "type": ["string", "null"] },
+					"changed_files": { "type": "integer", "minimum": 0 },
+					"additions": { "type": "integer", "minimum": 0 },
+					"deletions": { "type": "integer", "minimum": 0 },
+					"base": { "$ref": "#/components/schemas/CommitRef" },
+					"head": { "$ref": "#/components/schemas/CommitRef" }
+				},
+				"required": [
+					"state",
+					"changed_files",
+					"additions",
+					"deletions",
+					"base",
+					"head"
+				]
+			},
+			"PullRequestReview": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "integer" },
+					"state": { "type": "string" },
+					"commit_id": { "type": ["string", "null"] },
+					"body": { "type": "string" },
+					"html_url": { "type": "string" }
+				},
+				"required": ["id", "state", "commit_id", "body", "html_url"]
+			},
+			"ReviewComment": {
+				"type": "object",
+				"properties": {
+					"path": { "type": "string", "minLength": 1 },
+					"line": { "type": "integer", "minimum": 1 },
+					"side": { "type": "string", "enum": ["RIGHT", "LEFT"] },
+					"body": { "type": "string", "minLength": 1 }
+				},
+				"required": ["path", "line", "side", "body"]
+			},
+			"CreateReviewBody": {
+				"type": "object",
+				"properties": {
+					"commit_id": { "type": "string", "minLength": 1 },
+					"event": {
+						"type": "string",
+						"enum": ["APPROVE", "REQUEST_CHANGES", "COMMENT"]
+					},
+					"body": { "type": "string", "minLength": 1 },
+					"comments": {
+						"type": "array",
+						"items": { "$ref": "#/components/schemas/ReviewComment" }
+					}
+				},
+				"required": ["commit_id", "event", "body", "comments"]
+			},
+			"CreatedReview": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "integer" },
+					"state": { "type": "string" },
+					"html_url": { "type": "string" }
+				},
+				"required": ["id", "state", "html_url"]
+			}
+		}
+	}
+}
