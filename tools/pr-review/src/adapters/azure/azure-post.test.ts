@@ -27,7 +27,6 @@ const VOTE_APPROVE = 10;
 const VOTE_REJECT = -10;
 const CREATED_THREAD_ID = 99;
 const HTTP_BAD_REQUEST = 400;
-const HTTP_ERROR_PATTERN = /Azure DevOps HTTP 400/u;
 
 const prUrl = TargetUrl.of(
 	"https://dev.azure.com/org/proj/_git/repo/pullrequest/42",
@@ -78,26 +77,30 @@ const recordingClient = (
 	threads: CreateThreadBody[],
 	votes: VoteBody[],
 ): AzureClient => ({
-	getPull: (): Promise<AzurePullSnapshot> => Promise.resolve(samplePr),
-	listThreads: (): Promise<readonly AzureThreadEntry[]> => Promise.resolve([]),
-	downloadZipball: (): Promise<Uint8Array> =>
-		Promise.resolve(zipSync({ "a.ts": strToU8("x") })),
+	getPull: (): Effect.Effect<AzurePullSnapshot, HostError> =>
+		Effect.succeed(samplePr),
+	listThreads: (): Effect.Effect<readonly AzureThreadEntry[], HostError> =>
+		Effect.succeed([]),
+	downloadZipball: (): Effect.Effect<Uint8Array, HostError> =>
+		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
 	createThread: (
 		_target: AzureTarget,
 		body: CreateThreadBody,
-	): Promise<CreatedThreadOutput> => {
-		threads.push(body);
-		return Promise.resolve({ id: threads.length });
-	},
-	getReviewerId: (): Promise<string> => Promise.resolve("rev-1"),
+	): Effect.Effect<CreatedThreadOutput, HostError> =>
+		Effect.sync(() => {
+			threads.push(body);
+			return { id: threads.length };
+		}),
+	getReviewerId: (): Effect.Effect<string, HostError> =>
+		Effect.succeed("rev-1"),
 	castVote: (
 		_target: AzureTarget,
 		_reviewerId: string,
 		vote: VoteBody,
-	): Promise<void> => {
-		votes.push(vote);
-		return Promise.resolve();
-	},
+	): Effect.Effect<void, HostError> =>
+		Effect.sync(() => {
+			votes.push(vote);
+		}),
 });
 
 const queuedClient = (responses: readonly Response[]): AzureClient => {
@@ -132,10 +135,10 @@ it("postReport posts inline threads, file-level findings, summary, and votes", a
 	);
 });
 
-it("postReport maps client errors to HostError", async () => {
+it("postReport propagates HostError from the client", async () => {
 	const failing = AzureHost.create({
 		...recordingClient([], []),
-		castVote: (): Promise<void> => Promise.reject(new Error("400")),
+		castVote: (): Effect.Effect<void, HostError> => Effect.fail(HostError),
 	});
 
 	const error = await Effect.runPromise(
@@ -145,7 +148,17 @@ it("postReport maps client errors to HostError", async () => {
 	assert.equal(error, HostError);
 });
 
-it("createAzureClient decodes getPull, listThreads, createThread, getReviewerId, castVote and HTTP errors", async () => {
+const sampleInlineThread: CreateThreadBody = {
+	comments: [{ parentCommentId: 0, commentType: 1, content: "ok" }],
+	status: 1,
+	threadContext: {
+		filePath: "/src/a.cs",
+		rightFileStart: { line: VIOLATION_LINE, offset: 1 },
+		rightFileEnd: { line: VIOLATION_LINE, offset: 1 },
+	},
+};
+
+it("createAzureClient decodes responses and fails with HostError on HTTP errors", async () => {
 	const target = Effect.runSync(encode(prUrl, undefined));
 	const client = queuedClient([
 		Response.json(wirePull),
@@ -156,23 +169,19 @@ it("createAzureClient decodes getPull, listThreads, createThread, getReviewerId,
 		new Response("bad", { status: HTTP_BAD_REQUEST }),
 	]);
 
-	const pr = await client.getPull(target);
-	const threads = await client.listThreads(target);
-	const created = await client.createThread(target, {
-		comments: [{ parentCommentId: 0, commentType: 1, content: "ok" }],
-		status: 1,
-		threadContext: {
-			filePath: "/src/a.cs",
-			rightFileStart: { line: VIOLATION_LINE, offset: 1 },
-			rightFileEnd: { line: VIOLATION_LINE, offset: 1 },
-		},
-	});
-	const reviewerId = await client.getReviewerId(target);
-	await client.castVote(target, reviewerId, { vote: VOTE_APPROVE });
+	const pr = await Effect.runPromise(client.getPull(target));
+	const threads = await Effect.runPromise(client.listThreads(target));
+	const created = await Effect.runPromise(
+		client.createThread(target, sampleInlineThread),
+	);
+	const reviewerId = await Effect.runPromise(client.getReviewerId(target));
+	await Effect.runPromise(
+		client.castVote(target, reviewerId, { vote: VOTE_APPROVE }),
+	);
+	const bad = await Effect.runPromise(Effect.flip(client.getPull(target)));
 
-	await assert.rejects(() => client.getPull(target), HTTP_ERROR_PATTERN);
 	assert.deepEqual(
-		[pr.headSha, threads[0]?.firstComment, created.id, reviewerId],
-		["h2", "note", CREATED_THREAD_ID, "user-42"],
+		[pr.headSha, threads[0]?.firstComment, created.id, reviewerId, bad],
+		["h2", "note", CREATED_THREAD_ID, "user-42", HostError],
 	);
 });

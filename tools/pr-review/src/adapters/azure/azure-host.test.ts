@@ -27,13 +27,17 @@ const samplePr: AzurePullSnapshot = {
 };
 
 const clientWith = (overrides: Partial<AzureClient> = {}): AzureClient => ({
-	getPull: (): Promise<AzurePullSnapshot> => Promise.resolve(samplePr),
-	listThreads: (): Promise<readonly AzureThreadEntry[]> => Promise.resolve([]),
-	downloadZipball: (): Promise<Uint8Array> =>
-		Promise.resolve(zipSync({ "src/a.cs": strToU8("class A {}") })),
-	createThread: (): Promise<CreatedThreadOutput> => Promise.resolve({ id: 1 }),
-	getReviewerId: (): Promise<string> => Promise.resolve("rev-1"),
-	castVote: (): Promise<void> => Promise.resolve(),
+	getPull: (): Effect.Effect<AzurePullSnapshot, HostError> =>
+		Effect.succeed(samplePr),
+	listThreads: (): Effect.Effect<readonly AzureThreadEntry[], HostError> =>
+		Effect.succeed([]),
+	downloadZipball: (): Effect.Effect<Uint8Array, HostError> =>
+		Effect.succeed(zipSync({ "src/a.cs": strToU8("class A {}") })),
+	createThread: (): Effect.Effect<CreatedThreadOutput, HostError> =>
+		Effect.succeed({ id: 1 }),
+	getReviewerId: (): Effect.Effect<string, HostError> =>
+		Effect.succeed("rev-1"),
+	castVote: (): Effect.Effect<void, HostError> => Effect.void,
 	...overrides,
 });
 
@@ -67,14 +71,14 @@ it("getChange rejects already-reviewed, conflicted, completed, and failing PRs",
 	};
 
 	const results = await Promise.all([
-		failureOf({ listThreads: () => Promise.resolve([reviewedThread]) }),
+		failureOf({ listThreads: () => Effect.succeed([reviewedThread]) }),
 		failureOf({
-			getPull: () => Promise.resolve({ ...samplePr, status: "completed" }),
+			getPull: () => Effect.succeed({ ...samplePr, status: "completed" }),
 		}),
 		failureOf({
-			getPull: () => Promise.resolve({ ...samplePr, mergeStatus: "conflicts" }),
+			getPull: () => Effect.succeed({ ...samplePr, mergeStatus: "conflicts" }),
 		}),
-		failureOf({ getPull: () => Promise.reject(new Error("boom")) }),
+		failureOf({ getPull: () => Effect.fail(HostError) }),
 	]);
 
 	assert.deepEqual(results, [AlreadyReviewed, Refused, Refused, HostError]);

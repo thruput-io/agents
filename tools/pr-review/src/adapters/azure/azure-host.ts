@@ -57,51 +57,54 @@ class AzureHost implements Host {
 		return encode(url, configuredApiUrl()).pipe(
 			Effect.mapError(hostFailure),
 			Effect.flatMap((target: AzureTarget) =>
-				Effect.tryPromise({
-					try: () => this.submitReview(target, verdicts),
-					catch: hostFailure,
-				}),
+				this.submitReview(target, verdicts),
 			),
 		);
 	}
 
-	private async submitReview(
+	private submitReview(
 		target: AzureTarget,
 		verdicts: readonly Verdict[],
-	): Promise<readonly Verdict[]> {
-		const [pr, reviewerId] = await Promise.all([
-			this.client.getPull(target),
-			this.client.getReviewerId(target),
-		]);
-		const plan = encodeReviewPlan(pr.headSha, verdicts);
-		await Promise.all([
-			...plan.inlineThreads.map((t) => this.client.createThread(target, t)),
-			this.client.createThread(target, plan.summaryThread),
-		]);
-		await this.client.castVote(target, reviewerId, plan.vote);
+	): Effect.Effect<readonly Verdict[], HostError> {
+		return Effect.all(
+			[this.client.getPull(target), this.client.getReviewerId(target)],
+			{ concurrency: "unbounded" },
+		).pipe(
+			Effect.flatMap(([pr, reviewerId]) => {
+				const plan = encodeReviewPlan(pr.headSha, verdicts);
+				const threadEffects = [
+					...plan.inlineThreads.map((t) => this.client.createThread(target, t)),
+					this.client.createThread(target, plan.summaryThread),
+				];
 
-		return verdicts;
+				return Effect.all(threadEffects, { concurrency: "unbounded" }).pipe(
+					Effect.flatMap(() =>
+						this.client.castVote(target, reviewerId, plan.vote),
+					),
+					Effect.map((): readonly Verdict[] => verdicts),
+				);
+			}),
+		);
 	}
 
 	private resolvePull(
 		url: TargetUrl,
 		target: AzureTarget,
 	): Effect.Effect<PackagedChange, NotReviewable> {
-		return Effect.tryPromise({
-			try: () =>
-				Promise.all([
-					this.client.getPull(target),
-					this.client.listThreads(target),
-				]),
-			catch: hostFailure,
-		}).pipe(
+		return Effect.all(
+			[this.client.getPull(target), this.client.listThreads(target)],
+			{ concurrency: "unbounded" },
+		).pipe(
 			Effect.flatMap(([pr, threads]) => checkReviewable(pr, threads)),
 			Effect.map(([baseSha, headSha]) =>
 				packageChange(url, () =>
-					Promise.all([
-						this.client.downloadZipball(target, baseSha),
-						this.client.downloadZipball(target, headSha),
-					]),
+					Effect.all(
+						[
+							this.client.downloadZipball(target, baseSha),
+							this.client.downloadZipball(target, headSha),
+						],
+						{ concurrency: "unbounded" },
+					),
 				),
 			),
 		);

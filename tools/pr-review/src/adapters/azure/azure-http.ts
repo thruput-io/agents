@@ -1,5 +1,8 @@
 import { Buffer } from "node:buffer";
 import { env } from "node:process";
+import { Effect } from "effect";
+import { hostFailure } from "../../codecs/adapters/azure-change.ts";
+import type { HostError } from "../../domain/index.ts";
 
 type Fetcher = typeof globalThis.fetch;
 
@@ -21,13 +24,26 @@ const headersFor = (): Record<string, string> => {
 	return base;
 };
 
-const ensureOk = (response: Response): Response => {
-	if (!response.ok || response.status === HTTP_NON_AUTHORITATIVE) {
-		throw new Error(`Azure DevOps HTTP ${response.status}`);
-	}
+const requestOk = (
+	fetcher: Fetcher,
+	url: URL,
+	init: RequestInit,
+): Effect.Effect<Response, HostError> =>
+	Effect.tryPromise({ try: () => fetcher(url, init), catch: hostFailure }).pipe(
+		Effect.filterOrFail(
+			(res) => res.ok && res.status !== HTTP_NON_AUTHORITATIVE,
+			hostFailure,
+		),
+	);
 
-	return response;
-};
+const readJson = <T>(
+	res: Response,
+	decode: (text: string) => T,
+): Effect.Effect<T, HostError> =>
+	Effect.tryPromise({
+		try: async () => decode(await res.text()),
+		catch: hostFailure,
+	});
 
 export type { Fetcher };
-export { ensureOk, headersFor };
+export { headersFor, readJson, requestOk };

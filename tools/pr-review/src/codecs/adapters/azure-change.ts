@@ -41,16 +41,13 @@ const checkReviewable = (
 
 const packageChange = (
 	url: TargetUrl,
-	load: () => Promise<readonly [Uint8Array, Uint8Array]>,
+	load: () => Effect.Effect<readonly [Uint8Array, Uint8Array], HostError>,
 ): PackagedChange => ({
 	readArchives: (): Effect.Effect<
 		readonly [TargetUrl, Archive, Archive],
 		HostError
 	> =>
-		Effect.tryPromise({
-			try: load,
-			catch: (): HostError => HostError,
-		}).pipe(
+		load().pipe(
 			Effect.map(([baseZip, headZip]) => [
 				url,
 				Archive.of(baseZip),
