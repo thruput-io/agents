@@ -21,6 +21,7 @@ import { Term } from "../../domain/term.ts";
 import { BriefingController } from "./briefing-controller.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
+type ReviewRecord = Awaited<ReturnType<Persistence["readReview"]>>;
 type Principles = Awaited<ReturnType<Persistence["readPrinciples"]>>;
 type Rationales = Awaited<ReturnType<Persistence["readRationales"]>>;
 type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
@@ -58,11 +59,18 @@ const probesFile: ProbesFile = {
 };
 
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
+const pendingReview: ReviewRecord = {
+	targetUrl: "/r@a..b",
+	posting: "pending",
+};
 
 const persistence = (): Persistence => ({
 	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),
 	write: (_path: URL, ledger: Ledger): Promise<Ledger> =>
 		Promise.resolve(ledger),
+	readReview: (): Promise<ReviewRecord> => Promise.resolve(pendingReview),
+	writeReview: (_path: URL, record: ReviewRecord): Promise<ReviewRecord> =>
+		Promise.resolve(record),
 	readRules: (): Promise<Rules> =>
 		Promise.resolve({ rules: [rule, otherRule] }),
 	readPrinciples: (): Promise<Principles> =>
@@ -103,7 +111,12 @@ const workdirFor = (
 			Effect.succeed(verdict),
 		instructions: (): Instructions => told,
 	};
-	const validated: ValidatedWorkdir = { probe: (): ProbeDir => probeDir };
+	const validated: ValidatedWorkdir = {
+		probe: (): ProbeDir => probeDir,
+		review: (): Effect.Effect<ReviewRecord> => Effect.succeed(pendingReview),
+		saveReview: (record: ReviewRecord): Effect.Effect<ReviewRecord> =>
+			Effect.succeed(record),
+	};
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
 	});

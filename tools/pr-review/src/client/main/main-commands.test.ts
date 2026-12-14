@@ -35,6 +35,7 @@ import { run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
+type ReviewRecord = Awaited<ReturnType<Persistence["readReview"]>>;
 type Principles = Awaited<ReturnType<Persistence["readPrinciples"]>>;
 type Rationales = Awaited<ReturnType<Persistence["readRationales"]>>;
 type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
@@ -47,6 +48,10 @@ const sampleRule: Rule = {
 	body: "Never swallow exceptions.",
 };
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
+const pendingReview: ReviewRecord = {
+	targetUrl: "/repo@a..b",
+	posting: "pending",
+};
 const probesFile: ProbesFile = {
 	workflow: ["Read rules"],
 	acknowledgementRequest: "Ack",
@@ -67,6 +72,9 @@ const persistence: Persistence = {
 	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),
 	write: (_path: URL, ledger: Ledger): Promise<Ledger> =>
 		Promise.resolve(ledger),
+	readReview: (): Promise<ReviewRecord> => Promise.resolve(pendingReview),
+	writeReview: (_path: URL, record: ReviewRecord): Promise<ReviewRecord> =>
+		Promise.resolve(record),
 	readRules: (): Promise<Rules> => Promise.resolve({ rules: [sampleRule] }),
 	readPrinciples: (): Promise<Principles> =>
 		Promise.resolve({ principles: [] }),
@@ -90,6 +98,11 @@ const validated: ValidatedWorkdir = {
 			Effect.succeed(verdict),
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
 	}),
+	review: (): Effect.Effect<ReviewRecord, WorkdirFailed> =>
+		Effect.succeed(pendingReview),
+	saveReview: (
+		record: ReviewRecord,
+	): Effect.Effect<ReviewRecord, WorkdirFailed> => Effect.succeed(record),
 };
 
 const emptyZip = Archive.of(new Uint8Array());

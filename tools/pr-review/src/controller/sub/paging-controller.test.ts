@@ -21,6 +21,7 @@ import type { ProbeDir } from "../../domain/probe-dir.ts";
 import { PagingController } from "./paging-controller.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
+type ReviewRecord = Awaited<ReturnType<Persistence["readReview"]>>;
 
 const workdirFor = (
 	ackEffect: Effect.Effect<void, NotAcknowledged>,
@@ -40,7 +41,13 @@ const workdirFor = (
 			Effect.succeed(verdict),
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
 	};
-	const validated: ValidatedWorkdir = { probe: (): ProbeDir => dir };
+	const pending: ReviewRecord = { targetUrl: "/r@a..b", posting: "pending" };
+	const validated: ValidatedWorkdir = {
+		probe: (): ProbeDir => dir,
+		review: (): Effect.Effect<ReviewRecord> => Effect.succeed(pending),
+		saveReview: (record: ReviewRecord): Effect.Effect<ReviewRecord> =>
+			Effect.succeed(record),
+	};
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
 	});

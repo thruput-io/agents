@@ -10,6 +10,7 @@ import {
 	Principles,
 	ProbesFile,
 	Rationales,
+	ReviewRecord,
 	Rules,
 } from "../generated/domain/domain.g.ts";
 
@@ -37,6 +38,10 @@ const diskPersistence: Persistence = {
 	read: (filePath: URL): Promise<Ledger> => readTyped(filePath, Ledger),
 	write: (filePath: URL, ledger: Ledger): Promise<Ledger> =>
 		writeTypedJson(filePath, Ledger, ledger),
+	readReview: (filePath: URL): Promise<ReviewRecord> =>
+		readTyped(filePath, ReviewRecord),
+	writeReview: (filePath: URL, review: ReviewRecord): Promise<ReviewRecord> =>
+		writeTypedJson(filePath, ReviewRecord, review),
 	readRules: (): Promise<Rules> =>
 		readTyped(bundled("../../rules/Rules.yaml"), Rules),
 	readPrinciples: (): Promise<Principles> =>

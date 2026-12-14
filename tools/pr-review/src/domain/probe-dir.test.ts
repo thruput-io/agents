@@ -11,6 +11,7 @@ import type {
 	Principles,
 	ProbesFile,
 	Rationales,
+	ReviewRecord,
 	Rule,
 	Rules,
 	Verdict,
@@ -52,6 +53,10 @@ const probesFile: ProbesFile = {
 };
 
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
+const pendingReview: ReviewRecord = {
+	targetUrl: "/r@a..b",
+	posting: "pending",
+};
 
 const memoryPersistence = (): Persistence => {
 	const state = { ledger: emptyLedger };
@@ -62,6 +67,9 @@ const memoryPersistence = (): Persistence => {
 			state.ledger = ledger;
 			return Promise.resolve(ledger);
 		},
+		readReview: (): Promise<ReviewRecord> => Promise.resolve(pendingReview),
+		writeReview: (_path: URL, record: ReviewRecord): Promise<ReviewRecord> =>
+			Promise.resolve(record),
 		readRules: (): Promise<Rules> => Promise.resolve({ rules: [rule] }),
 		readPrinciples: (): Promise<Principles> =>
 			Promise.resolve({ principles: [] }),

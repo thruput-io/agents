@@ -7,20 +7,38 @@ import type { Persistence } from "../domain/persistance.ts";
 import { type ProbeDir, ProbeImpl } from "../domain/probe-dir.ts";
 import type { ValidatedWorkdir } from "../domain/validated-workdir.ts";
 import type { Workdir } from "../domain/workdir.ts";
-import type { ProbeId } from "../generated/domain/domain.g.ts";
+import type { ProbeId, ReviewRecord } from "../generated/domain/domain.g.ts";
 import { diskPersistence } from "./persistance.ts";
+
+const REVIEW_FILE = "review.json";
 
 const validatedAt = (
 	dir: string,
 	persistence: Persistence,
-): ValidatedWorkdir => ({
-	probe: (handle: ProbeId): ProbeDir =>
-		new ProbeImpl(
-			[handle, dir],
-			pathToFileURL(join(dir, handle, "ledger.json")),
-			persistence,
-		),
-});
+): ValidatedWorkdir => {
+	const reviewFile = pathToFileURL(join(dir, REVIEW_FILE));
+	return {
+		probe: (handle: ProbeId): ProbeDir =>
+			new ProbeImpl(
+				[handle, dir],
+				pathToFileURL(join(dir, handle, "ledger.json")),
+				persistence,
+			),
+		review: (): Effect.Effect<ReviewRecord, WorkdirFailed> =>
+			Effect.tryPromise({
+				try: (): Promise<ReviewRecord> => persistence.readReview(reviewFile),
+				catch: (): WorkdirFailed => WorkdirFailed,
+			}),
+		saveReview: (
+			record: ReviewRecord,
+		): Effect.Effect<ReviewRecord, WorkdirFailed> =>
+			Effect.tryPromise({
+				try: (): Promise<ReviewRecord> =>
+					persistence.writeReview(reviewFile, record),
+				catch: (): WorkdirFailed => WorkdirFailed,
+			}),
+	};
+};
 
 const diskWorkdir = (
 	path: string,

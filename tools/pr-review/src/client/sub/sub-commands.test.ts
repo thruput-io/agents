@@ -34,6 +34,7 @@ import { run } from "../common/runner.ts";
 import { probeUsage, subTool } from "./sub-commands.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
+type ReviewRecord = Awaited<ReturnType<Persistence["readReview"]>>;
 type Principles = Awaited<ReturnType<Persistence["readPrinciples"]>>;
 type Rationales = Awaited<ReturnType<Persistence["readRationales"]>>;
 type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
@@ -60,6 +61,10 @@ const pageView = PageView.of(Page.of("src/a.ts", [hunk]), [step], [step]);
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
+const pendingReview: ReviewRecord = {
+	targetUrl: "/r@a..b",
+	posting: "pending",
+};
 const probesFile: ProbesFile = {
 	workflow: ["Step 1"],
 	acknowledgementRequest: "Ack",
@@ -79,6 +84,9 @@ const persistence: Persistence = {
 	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),
 	write: (_path: URL, ledger: Ledger): Promise<Ledger> =>
 		Promise.resolve(ledger),
+	readReview: (): Promise<ReviewRecord> => Promise.resolve(pendingReview),
+	writeReview: (_path: URL, record: ReviewRecord): Promise<ReviewRecord> =>
+		Promise.resolve(record),
 	readRules: (): Promise<Rules> => Promise.resolve({ rules: [sampleRule] }),
 	readPrinciples: (): Promise<Principles> =>
 		Promise.resolve({ principles: [] }),
@@ -105,6 +113,9 @@ const validated: ValidatedWorkdir = {
 			Effect.succeed(verdict),
 		instructions: (): Instructions => told,
 	}),
+	review: (): Effect.Effect<ReviewRecord> => Effect.succeed(pendingReview),
+	saveReview: (record: ReviewRecord): Effect.Effect<ReviewRecord> =>
+		Effect.succeed(record),
 };
 
 const workdirOf = (): Workdir => ({

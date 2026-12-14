@@ -80,7 +80,7 @@ const validateEntries = (
 	);
 
 const writeUnpacked = (
-	sessionDir: string,
+	[url, sessionDir]: readonly [TargetUrl, string],
 	baseArchive: Archive,
 	headEntries: readonly (readonly [string, Uint8Array])[],
 ): Effect.Effect<readonly [string, ValidatedWorkdir], WorkdirFailed> => {
@@ -96,17 +96,21 @@ const writeUnpacked = (
 		catch: () => WorkdirFailed,
 	}).pipe(
 		Effect.flatMap(() => diskWorkdir(sessionDir).ensure()),
-		Effect.map(
-			(validated: ValidatedWorkdir): readonly [string, ValidatedWorkdir] => [
-				sessionDir,
-				validated,
-			],
+		Effect.flatMap((validated: ValidatedWorkdir) =>
+			validated
+				.saveReview({ targetUrl: url.address(), posting: "pending" })
+				.pipe(
+					Effect.map((): readonly [string, ValidatedWorkdir] => [
+						sessionDir,
+						validated,
+					]),
+				),
 		),
 	);
 };
 
 const unpackInto = (
-	[, baseArchive, headArchive]: readonly [TargetUrl, Archive, Archive],
+	[url, baseArchive, headArchive]: readonly [TargetUrl, Archive, Archive],
 	directory: string,
 ): Effect.Effect<
 	readonly [string, ValidatedWorkdir],
@@ -116,7 +120,7 @@ const unpackInto = (
 	const checkoutRoot = resolve(join(sessionDir, REPO_DIR));
 	return validateEntries(baseArchive, headArchive, checkoutRoot).pipe(
 		Effect.flatMap((headEntries) =>
-			writeUnpacked(sessionDir, baseArchive, headEntries),
+			writeUnpacked([url, sessionDir], baseArchive, headEntries),
 		),
 	);
 };

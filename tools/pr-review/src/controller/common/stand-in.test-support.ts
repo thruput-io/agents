@@ -17,6 +17,7 @@ import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
+type ReviewRecord = Awaited<ReturnType<Persistence["readReview"]>>;
 type Principles = Awaited<ReturnType<Persistence["readPrinciples"]>>;
 type Rationales = Awaited<ReturnType<Persistence["readRationales"]>>;
 type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
@@ -24,6 +25,10 @@ type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
+const pendingReview: ReviewRecord = {
+	targetUrl: "/repo@main..head",
+	posting: "pending",
+};
 
 const defaultProbes = (): ProbesFile => ({
 	workflow: ["Read rules"],
@@ -44,6 +49,9 @@ const stubPersistence = (rules: readonly Rule[]): Persistence => ({
 	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),
 	write: (_path: URL, ledger: Ledger): Promise<Ledger> =>
 		Promise.resolve(ledger),
+	readReview: (): Promise<ReviewRecord> => Promise.resolve(pendingReview),
+	writeReview: (_path: URL, record: ReviewRecord): Promise<ReviewRecord> =>
+		Promise.resolve(record),
 	readRules: (): Promise<Rules> => Promise.resolve({ rules: [...rules] }),
 	readPrinciples: (): Promise<Principles> =>
 		Promise.resolve({ principles: [] }),
@@ -77,6 +85,11 @@ const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 		assign: (): Effect.Effect<Verdict, NotAssigned> => stub.assign,
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
 	}),
+	review: (): Effect.Effect<ReviewRecord, WorkdirFailed> =>
+		Effect.succeed(pendingReview),
+	saveReview: (
+		record: ReviewRecord,
+	): Effect.Effect<ReviewRecord, WorkdirFailed> => Effect.succeed(record),
 });
 
 const workdirForStub =

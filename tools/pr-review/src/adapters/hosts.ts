@@ -28,7 +28,7 @@ class Hosts implements Host {
 	}
 
 	static create(): Hosts {
-		return new Hosts([GitHost.create(localGitClient, process.stdout)]);
+		return new Hosts([GitHost.create(localGitClient, process.stderr)]);
 	}
 
 	static over(implementing: readonly [Host, ...Host[]]): Hosts {
