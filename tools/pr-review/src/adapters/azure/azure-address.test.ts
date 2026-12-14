@@ -7,50 +7,42 @@ import { TargetUrl } from "../../domain/target-url.ts";
 import { createAzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
 
-it("parses dev.azure.com PR URLs, strips query/hash, and derives PR, report, zipball, and vote URLs", () => {
+const PRIMARY_PR = 42;
+const LEGACY_PR = 9;
+
+it("parses dev.azure.com PR URLs, strips query/hash, and extracts coordinates", () => {
 	const url = TargetUrl.of(
-		"https://dev.azure.com/org/proj/_git/repo/pullrequest/42?_a=files#top",
+		`https://dev.azure.com/org/proj/_git/repo/pullrequest/${PRIMARY_PR}?_a=files#top`,
 	);
 
 	const target = Effect.runSync(encode(url, undefined));
 
-	assert.deepEqual(
-		[
-			target.pullRequest().href,
-			target.reportUrl().href,
-			target.connectionDataUrl().href,
-			target.voteUrl("rev-1").href,
-			target.zipballUrl("sha1").searchParams.get("$format"),
-		],
-		[
-			"https://dev.azure.com/org/proj/_apis/git/repositories/repo/pullRequests/42?api-version=7.1",
-			"https://dev.azure.com/org/proj/_apis/git/repositories/repo/pullRequests/42/threads?api-version=7.1",
-			"https://dev.azure.com/org/_apis/connectionData?api-version=7.1-preview.1",
-			"https://dev.azure.com/org/proj/_apis/git/repositories/repo/pullRequests/42/reviewers/rev-1?api-version=7.1",
-			"zip",
-		],
-	);
+	assert.deepEqual(target.coordinates(), ["org", "proj", "repo", PRIMARY_PR]);
 });
 
 it("parses visualstudio.com and configured AZURE_DEVOPS_API_URL PR URLs", () => {
 	const legacy = Effect.runSync(
 		encode(
-			TargetUrl.of("https://org.visualstudio.com/proj/_git/repo/pullrequest/9"),
+			TargetUrl.of(
+				`https://org.visualstudio.com/proj/_git/repo/pullrequest/${LEGACY_PR}`,
+			),
 			undefined,
 		),
 	);
 	const custom = Effect.runSync(
 		encode(
-			TargetUrl.of("http://127.0.0.1:4322/org/proj/_git/repo/pullrequest/9"),
+			TargetUrl.of(
+				`http://127.0.0.1:4322/org/proj/_git/repo/pullrequest/${LEGACY_PR}`,
+			),
 			"http://127.0.0.1:4322",
 		),
 	);
 
 	assert.deepEqual(
-		[legacy.pullRequest().href, custom.pullRequest().href],
+		[legacy.coordinates(), custom.coordinates()],
 		[
-			"https://dev.azure.com/org/proj/_apis/git/repositories/repo/pullRequests/9?api-version=7.1",
-			"http://127.0.0.1:4322/org/proj/_apis/git/repositories/repo/pullRequests/9?api-version=7.1",
+			["org", "proj", "repo", LEGACY_PR],
+			["org", "proj", "repo", LEGACY_PR],
 		],
 	);
 });

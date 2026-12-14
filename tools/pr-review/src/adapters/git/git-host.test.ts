@@ -112,7 +112,7 @@ it("post report prints verdicts to the output stream and returns them", () => {
 
 	assert.deepEqual(
 		[returned, printed],
-		[verdicts, JSON.stringify(verdicts) + EOL],
+		[verdicts, `[{"type":"clean","ruleId":"No silent catch"}]${EOL}`],
 	);
 });
 

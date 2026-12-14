@@ -7,39 +7,25 @@ import { TargetUrl } from "../../domain/target-url.ts";
 import { createGitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
-it("parses a GitHub PR URL, strips trailing path/query/hash, and derives PR, report, and zipball URLs", () => {
+const PUBLIC_PR = 65;
+const CUSTOM_PR = 7;
+
+it("parses a GitHub PR URL, strips trailing path/query/hash, and extracts coordinates", () => {
 	const url = TargetUrl.of(
-		"https://github.com/thruput-io/agents/pull/65/files?w=1#diff-1",
+		`https://github.com/thruput-io/agents/pull/${PUBLIC_PR}/files?w=1#diff-1`,
 	);
 
 	const target = Effect.runSync(encode(url, undefined));
 
-	assert.deepEqual(
-		[
-			target.pullRequest().href,
-			target.reportUrl().href,
-			target.zipballUrl("abc123").href,
-		],
-		[
-			"https://api.github.com/repos/thruput-io/agents/pulls/65",
-			"https://api.github.com/repos/thruput-io/agents/pulls/65/reviews",
-			"https://api.github.com/repos/thruput-io/agents/zipball/abc123",
-		],
-	);
+	assert.deepEqual(target.coordinates(), ["thruput-io", "agents", PUBLIC_PR]);
 });
 
 it("accepts a PR URL matching configured GITHUB_API_URL origin", () => {
-	const url = TargetUrl.of("http://127.0.0.1:4321/org/repo/pull/7");
+	const url = TargetUrl.of(`http://127.0.0.1:4321/org/repo/pull/${CUSTOM_PR}`);
 
 	const target = Effect.runSync(encode(url, "http://127.0.0.1:4321"));
 
-	assert.deepEqual(
-		[target.pullRequest().href, target.reportUrl().href],
-		[
-			"http://127.0.0.1:4321/repos/org/repo/pulls/7",
-			"http://127.0.0.1:4321/repos/org/repo/pulls/7/reviews",
-		],
-	);
+	assert.deepEqual(target.coordinates(), ["org", "repo", CUSTOM_PR]);
 });
 
 it("rejects non-GitHub URLs, local git ranges, and non-PR paths", () => {

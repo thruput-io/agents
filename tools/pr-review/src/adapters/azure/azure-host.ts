@@ -2,13 +2,11 @@ import { env } from "node:process";
 import { Effect } from "effect";
 import {
 	type AzureTarget,
-	encode,
-} from "../../codecs/adapters/azure-address.ts";
-import {
 	checkReviewable,
+	encode,
 	hostFailure,
 	packageChange,
-} from "../../codecs/adapters/azure-change.ts";
+} from "../../codecs/adapters/azure-address.ts";
 import type {
 	Host,
 	HostError,

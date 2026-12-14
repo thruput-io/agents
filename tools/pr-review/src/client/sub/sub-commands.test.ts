@@ -166,11 +166,7 @@ it("subTool routes ack (valid and invalid sentence) and report", async () => {
 	const reported = await Effect.runPromise(
 		run(commands, [
 			"report",
-			JSON.stringify({
-				probe: handle,
-				rule: sampleRule.id,
-				verdict: "clean",
-			}),
+			`{"probe":"${handle}","rule":"${sampleRule.id}","verdict":"clean"}`,
 		]),
 	);
 

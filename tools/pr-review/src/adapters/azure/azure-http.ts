@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { env } from "node:process";
 import { Effect } from "effect";
-import { hostFailure } from "../../codecs/adapters/azure-change.ts";
+import { hostFailure } from "../../codecs/adapters/azure-address.ts";
 import type { HostError } from "../../domain/index.ts";
 import {
 	connectionDataGet,

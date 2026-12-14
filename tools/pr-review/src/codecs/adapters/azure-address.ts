@@ -1,5 +1,13 @@
 import { Effect } from "effect";
-import { UnknownFormat } from "../../domain/errors.ts";
+import { Archive } from "../../domain/archive.ts";
+import {
+	AlreadyReviewed,
+	HostError,
+	Refused,
+	UnknownFormat,
+} from "../../domain/errors.ts";
+import type { NotReviewable } from "../../domain/host.ts";
+import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 
 const DEV_AZURE_PATH =
@@ -7,11 +15,20 @@ const DEV_AZURE_PATH =
 const VISUALSTUDIO_PATH =
 	/^\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<id>[1-9]\d*)(?:\/.*)?$/iu;
 const VISUALSTUDIO_HOST = /^(?<org>[^.]+)\.visualstudio\.com$/iu;
-const API_VERSION = "7.1";
-const CONNECTION_API_VERSION = "7.1-preview.1";
+
+interface AzurePullSnapshot {
+	readonly status: string;
+	readonly mergeStatus: string | null | undefined;
+	readonly baseSha: string;
+	readonly headSha: string;
+}
+
+interface AzureThreadEntry {
+	readonly deleted: boolean;
+	readonly firstComment: string | null | undefined;
+}
 
 interface AzureParts {
-	readonly apiBase: string;
 	readonly organization: string;
 	readonly project: string;
 	readonly repository: string;
@@ -19,7 +36,6 @@ interface AzureParts {
 }
 
 const toParts = (
-	apiBase: string,
 	org: string | undefined,
 	groups: Record<string, string | undefined> | undefined,
 ): Effect.Effect<AzureParts, UnknownFormat> => {
@@ -34,7 +50,6 @@ const toParts = (
 	}
 
 	return Effect.succeed({
-		apiBase,
 		organization: org,
 		project,
 		repository: repo,
@@ -43,7 +58,6 @@ const toParts = (
 };
 
 const devAzureParts = (
-	apiBase: string,
 	pathname: string,
 ): Effect.Effect<AzureParts, UnknownFormat> => {
 	const groups = DEV_AZURE_PATH.exec(pathname)?.groups;
@@ -53,7 +67,7 @@ const devAzureParts = (
 	}
 
 	const { org } = groups;
-	return toParts(apiBase, org, groups);
+	return toParts(org, groups);
 };
 
 const visualStudioParts = (
@@ -67,7 +81,7 @@ const visualStudioParts = (
 	}
 
 	const { org } = hostGroups;
-	return toParts("https://dev.azure.com", org, pathGroups);
+	return toParts(org, pathGroups);
 };
 
 const partsFrom = (
@@ -75,14 +89,14 @@ const partsFrom = (
 	configuredApiUrl: string | undefined,
 ): Effect.Effect<AzureParts, UnknownFormat> => {
 	if (parsed.protocol === "https:" && parsed.hostname === "dev.azure.com") {
-		return devAzureParts("https://dev.azure.com", parsed.pathname);
+		return devAzureParts(parsed.pathname);
 	}
 
 	if (
 		configuredApiUrl !== undefined &&
 		parsed.origin === new URL(configuredApiUrl).origin
 	) {
-		return devAzureParts(configuredApiUrl, parsed.pathname);
+		return devAzureParts(parsed.pathname);
 	}
 
 	if (parsed.protocol === "https:") {
@@ -118,61 +132,6 @@ class AzureTarget {
 
 		return [organization, project, repository, pullRequestId];
 	}
-
-	private repoBasePath(): string {
-		const { organization, project, repository } = this.parts;
-
-		return `/${organization}/${project}/_apis/git/repositories/${repository}`;
-	}
-
-	pullRequest(): URL {
-		const { apiBase, pullRequestId } = this.parts;
-
-		return new URL(
-			`${this.repoBasePath()}/pullRequests/${pullRequestId}?api-version=${API_VERSION}`,
-			apiBase,
-		);
-	}
-
-	reportUrl(): URL {
-		const { apiBase, pullRequestId } = this.parts;
-
-		return new URL(
-			`${this.repoBasePath()}/pullRequests/${pullRequestId}/threads?api-version=${API_VERSION}`,
-			apiBase,
-		);
-	}
-
-	zipballUrl(sha: string): URL {
-		const url = new URL(`${this.repoBasePath()}/items`, this.parts.apiBase);
-		url.searchParams.set("scopePath", "/");
-		url.searchParams.set("recursionLevel", "full");
-		url.searchParams.set("$format", "zip");
-		url.searchParams.set("versionDescriptor.version", sha);
-		url.searchParams.set("versionDescriptor.versionType", "commit");
-		url.searchParams.set("zipForUnix", "true");
-		url.searchParams.set("api-version", API_VERSION);
-
-		return url;
-	}
-
-	connectionDataUrl(): URL {
-		const { apiBase, organization } = this.parts;
-
-		return new URL(
-			`/${organization}/_apis/connectionData?api-version=${CONNECTION_API_VERSION}`,
-			apiBase,
-		);
-	}
-
-	voteUrl(reviewerId: string): URL {
-		const { apiBase, pullRequestId } = this.parts;
-
-		return new URL(
-			`${this.repoBasePath()}/pullRequests/${pullRequestId}/reviewers/${encodeURIComponent(reviewerId)}?api-version=${API_VERSION}`,
-			apiBase,
-		);
-	}
 }
 
 const encode = (
@@ -181,5 +140,47 @@ const encode = (
 ): Effect.Effect<AzureTarget, UnknownFormat> =>
 	AzureTarget.of(url, configuredApiUrl);
 
-export type { AzureTarget };
-export { encode };
+const checkReviewable = (
+	pr: AzurePullSnapshot,
+	threads: readonly AzureThreadEntry[],
+): Effect.Effect<readonly [string, string], NotReviewable> => {
+	const reviewed = threads.some(
+		(thread) =>
+			!thread.deleted &&
+			typeof thread.firstComment === "string" &&
+			thread.firstComment.startsWith("**Verdict:") &&
+			thread.firstComment.includes(pr.headSha),
+	);
+
+	if (reviewed) {
+		return Effect.fail(AlreadyReviewed);
+	}
+
+	if (pr.status !== "active" || pr.mergeStatus === "conflicts") {
+		return Effect.fail(Refused);
+	}
+
+	return Effect.succeed([pr.baseSha, pr.headSha] as const);
+};
+
+const packageChange = (
+	url: TargetUrl,
+	load: () => Effect.Effect<readonly [Uint8Array, Uint8Array], HostError>,
+): PackagedChange => ({
+	readArchives: (): Effect.Effect<
+		readonly [TargetUrl, Archive, Archive],
+		HostError
+	> =>
+		load().pipe(
+			Effect.map(([baseZip, headZip]) => [
+				url,
+				Archive.of(baseZip),
+				Archive.of(headZip),
+			]),
+		),
+});
+
+const hostFailure = (): HostError => HostError;
+
+export type { AzurePullSnapshot, AzureTarget, AzureThreadEntry };
+export { checkReviewable, encode, hostFailure, packageChange };

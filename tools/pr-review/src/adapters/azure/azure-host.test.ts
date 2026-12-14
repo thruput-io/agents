@@ -6,7 +6,7 @@ import { strToU8, unzipSync, zipSync } from "fflate";
 import type {
 	AzurePullSnapshot,
 	AzureThreadEntry,
-} from "../../codecs/adapters/azure-change.ts";
+} from "../../codecs/adapters/azure-address.ts";
 import { AlreadyReviewed, HostError, Refused } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";

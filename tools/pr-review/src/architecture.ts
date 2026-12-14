@@ -88,7 +88,6 @@ const GUARDRAILS = [
 
 const ALLOWED_ADAPTER_CODECS = [
 	"azure-address.ts",
-	"azure-change.ts",
 	"git-address.ts",
 	"github-address.ts",
 ] as const;

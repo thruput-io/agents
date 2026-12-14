@@ -1,10 +1,10 @@
 import { Effect } from "effect";
-import type { AzureTarget } from "../../codecs/adapters/azure-address.ts";
 import {
 	type AzurePullSnapshot,
+	type AzureTarget,
 	type AzureThreadEntry,
 	hostFailure,
-} from "../../codecs/adapters/azure-change.ts";
+} from "../../codecs/adapters/azure-address.ts";
 import type { HostError } from "../../domain/index.ts";
 import {
 	type CreatedThreadOutput,
