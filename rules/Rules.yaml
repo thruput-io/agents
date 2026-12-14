@@ -570,7 +570,7 @@ rules:
   body: |
     Use the [[Latest version]] of every [[Runtime artifact]].
   smells:
-  - A [[Runtime artifact]] held back or downgraded below its [[Latest version]].
+  - A [[Runtime artifact]] on any version below its [[Latest version]].
 - id: Latest build-time versions
   marker: MUST
   group: Toolchain & Environment
@@ -579,7 +579,7 @@ rules:
     Use the [[Latest version]], or a newer pre-release whose result our [[Test]]s verify, of every
     [[Build-time artifact]].
   smells:
-  - A [[Build-time artifact]] held back or downgraded below its [[Latest version]].
+  - A [[Build-time artifact]] on any version below its [[Latest version]].
   - A [[Build-time artifact]] on a pre-release whose result no [[Test]] verifies.
 - id: No iteration over calls over the network
   marker: MUST NOT
