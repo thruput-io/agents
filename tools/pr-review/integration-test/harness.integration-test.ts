@@ -71,6 +71,7 @@ const ackedProbe = (
 
 export {
 	ackedProbe,
+	ackSentence,
 	FailureOutput,
 	mainBin,
 	prepareSession,

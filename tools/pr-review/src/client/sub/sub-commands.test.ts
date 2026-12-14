@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { recordingHost } from "../../controller/common/stand-in.test-support.ts";
+import {
+	emptyLedger,
+	type Ledger,
+	recordingHost,
+	stubPersistence,
+} from "../../controller/common/stand-in.test-support.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
 import { ProgressController } from "../../controller/sub/progress-controller.ts";
@@ -19,9 +24,7 @@ import type {
 	Persistence,
 	PostingState,
 	Probe,
-	ProbesFile,
 	Rule,
-	Rules,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
@@ -36,10 +39,6 @@ import { TargetUrl } from "../../domain/target-url.ts";
 import { run } from "../common/runner.ts";
 import { probeUsage, subTool } from "./sub-commands.ts";
 
-type Ledger = Awaited<ReturnType<Persistence["read"]>>;
-type ReviewRecord = Awaited<ReturnType<Persistence["readReview"]>>;
-type Principles = Awaited<ReturnType<Persistence["readPrinciples"]>>;
-type Rationales = Awaited<ReturnType<Persistence["readRationales"]>>;
 type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
 
 const sampleRule: Rule = {
@@ -49,57 +48,31 @@ const sampleRule: Rule = {
 	parent: "Fail fast",
 	body: "Never swallow [[Exception]]s.",
 };
+
 const handle = Buffer.from("Failure Handling\n/work/s").toString("base64url");
+
 const told = Instructions.of([
 	["Step 1"],
 	"Inspect errors",
 	["rules <probe>"],
 	"Ack",
 ]);
+
 const step = Forward.create();
 const hunk = SurfaceHunk.of([
 	SurfaceLine.added(Anchor.of("src/a.ts:1"), "const x = 1;"),
 ]);
 const pageView = PageView.of(Page.of("src/a.ts", [hunk]), [step], [step]);
+
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
-const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
-const pendingReview: ReviewRecord = {
-	targetUrl: "/r@a..b",
-	posting: "pending",
-};
-const probesFile: ProbesFile = {
-	workflow: ["Step 1"],
-	acknowledgementRequest: "Ack",
-	acknowledgementSentence: ackSentence,
-	probes: [
-		{
-			id: "Failure Handling",
-			surface: "diff",
-			permissions: ["review-tool"],
-			workflow: [],
-			task: "Inspect errors",
-		},
-	],
-};
 
 const persistence: Persistence = {
-	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),
-	write: (_path: URL, ledger: Ledger): Promise<Ledger> =>
-		Promise.resolve(ledger),
-	readReview: (): Promise<ReviewRecord> => Promise.resolve(pendingReview),
-	writeReview: (_path: URL, record: ReviewRecord): Promise<ReviewRecord> =>
-		Promise.resolve(record),
-	readRules: (): Promise<Rules> => Promise.resolve({ rules: [sampleRule] }),
-	readPrinciples: (): Promise<Principles> =>
-		Promise.resolve({ principles: [] }),
-	readRationales: (): Promise<Rationales> =>
-		Promise.resolve({ rationales: [] }),
+	...stubPersistence([sampleRule]),
 	readDefinitions: (): Promise<Definitions> =>
 		Promise.resolve({
 			definitions: [{ id: "Primitive", specification: "A scalar." }],
 		}),
-	readProbes: (): Promise<ProbesFile> => Promise.resolve(probesFile),
 };
 
 const validated: ValidatedWorkdir = {
@@ -127,22 +100,29 @@ const validated: ValidatedWorkdir = {
 const workdirOf = (): Workdir => ({
 	ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
 });
+
 const pagesOf = (): Pages => ({
 	total: (): Effect.Effect<readonly Forward[], NoPage> =>
 		Effect.succeed([step]),
 	at: (): Effect.Effect<Page, NoPage> => Effect.fail(NoPage),
 	viewAt: (): Effect.Effect<PageView, NoPage> => Effect.succeed(pageView),
 });
+
 const agent: Agent = {
 	spawn: (probe: Probe): Effect.Effect<Probe, NotStarted> =>
 		Effect.succeed(probe),
 	terminate: (probe: Probe): Effect.Effect<Probe> => Effect.succeed(probe),
 };
-const host = recordingHost([]);
+
 const commands = subTool(
 	BriefingController.over(workdirOf, persistence, probeUsage),
 	PagingController.over(workdirOf, pagesOf),
-	ProgressController.over({ workdirOf, persistence, agent, host }),
+	ProgressController.over({
+		workdirOf,
+		persistence,
+		agent,
+		host: recordingHost([]),
+	}),
 );
 
 it("subTool routes -h, instructions, rules, define, and page", async () => {
@@ -190,7 +170,7 @@ it("subTool routes ack (valid and invalid sentence) and report", async () => {
 		[
 			ackOk.exitCode,
 			ackBad.exitCode,
-			ackBad.line.includes('"workflow":["Step 1"]'),
+			ackBad.line.includes('"workflow":'),
 			reported.exitCode,
 			reported.line.includes('"remaining":[]'),
 		],

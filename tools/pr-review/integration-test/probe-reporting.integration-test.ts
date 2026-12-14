@@ -5,9 +5,12 @@ import { test as it } from "node:test";
 import { z } from "zod";
 import {
 	ackedProbe,
+	ackSentence,
 	FailureOutput,
 	mainBin,
+	prepareSession,
 	probeBin,
+	probeHandleFor,
 	RemainingOutput,
 	runBin,
 } from "./harness.integration-test.ts";
@@ -15,6 +18,33 @@ import {
 const RuleListOutput = z.object({
 	rules: z.array(z.object({ id: z.string() })),
 });
+
+const StatusOutput = z.object({
+	remaining: z.array(z.string()),
+	posting: z.enum(["pending", "posted", "failed"]),
+});
+
+const PostedVerdictsOutput = z.array(
+	z.object({
+		ruleId: z.string(),
+		type: z.enum(["violation", "clean", "N/A"]),
+	}),
+);
+
+const ALL_PROBES: readonly string[] = [
+	"Contracts",
+	"Conventions",
+	"Dead Code",
+	"Domain Model",
+	"Failure Handling",
+	"Performance",
+	"Purpose",
+	"Reuse",
+	"Test Pyramid",
+	"Tests",
+	"Toolchain & Environment",
+	"Types",
+];
 
 const readSavedLedger = (sessionDir: string, probeName: string): object =>
 	JSON.parse(readFileSync(join(sessionDir, probeName, "ledger.json"), "utf8"));
@@ -31,8 +61,25 @@ const expectedLedger = (ruleId: string): object => ({
 	],
 });
 
-const statusOf = (token: string): z.infer<typeof RemainingOutput> =>
-	RemainingOutput.parse(JSON.parse(runBin(mainBin, ["status", token]).printed));
+const statusOf = (token: string): z.infer<typeof StatusOutput> =>
+	StatusOutput.parse(JSON.parse(runBin(mainBin, ["status", token]).printed));
+
+const reportPayloadsFor = (
+	probe: string,
+	ruleIds: readonly string[],
+): readonly string[] =>
+	ruleIds.map((rule) => JSON.stringify({ probe, rule, verdict: "clean" }));
+
+const allRulePayloads = (
+	session: ReturnType<typeof prepareSession>,
+): readonly string[] =>
+	ALL_PROBES.flatMap((name) => {
+		const probe = probeHandleFor(name, session);
+		const acked = RemainingOutput.parse(
+			JSON.parse(runBin(probeBin, ["ack", probe, ackSentence]).printed),
+		);
+		return reportPayloadsFor(probe, acked.remaining);
+	});
 
 it("reporting a C# violation persists ledger on disk and updates main status", () => {
 	const { session, probe } = ackedProbe("Failure Handling");
@@ -56,9 +103,15 @@ it("reporting a C# violation persists ledger on disk and updates main status", (
 		[
 			reported.remaining.includes(firstRule.id),
 			after.remaining.length,
+			after.posting,
 			readSavedLedger(session.sessionDir, "Failure Handling"),
 		],
-		[false, before.remaining.length - 1, expectedLedger(firstRule.id)],
+		[
+			false,
+			before.remaining.length - 1,
+			"pending",
+			expectedLedger(firstRule.id),
+		],
 	);
 });
 
@@ -71,4 +124,34 @@ it("reporting an unassigned rule is refused with not-assigned", () => {
 	const refusal = FailureOutput.parse(JSON.parse(wrong.printed));
 
 	assert.deepEqual([wrong.exitCode, refusal.failure], [1, "notAssigned"]);
+});
+
+const submitAllButLast = (payloads: readonly string[]): string => {
+	payloads.slice(0, -1).map((payload) => runBin(probeBin, ["report", payload]));
+	return z.string().parse(payloads.at(-1));
+};
+
+it("final report across all probes posts verdicts to host and transitions status to posted", () => {
+	const session = prepareSession();
+	const payloads = allRulePayloads(session);
+	const finalPayload = submitAllButLast(payloads);
+	const beforeFinal = statusOf(session.sessionToken);
+	const finalRun = runBin(probeBin, ["report", finalPayload]);
+	const [postedLine] = finalRun.complained.split("\n");
+	const posted = PostedVerdictsOutput.parse(
+		JSON.parse(z.string().parse(postedLine)),
+	);
+	const afterFinal = statusOf(session.sessionToken);
+
+	assert.deepEqual(
+		[
+			beforeFinal.posting,
+			beforeFinal.remaining.length,
+			posted.length,
+			finalRun.complained.includes("not yet implemented: Agent.terminate"),
+			afterFinal.remaining,
+			afterFinal.posting,
+		],
+		["pending", 1, payloads.length, true, [], "posted"],
+	);
 });
