@@ -145,5 +145,30 @@
 				}
 			}
 		}
+	},
+	"azure": {
+		"input": {
+			"target": "schemas/azure.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": []
+				}
+			}
+		},
+		"output": {
+			"client": "zod",
+			"mode": "single",
+			"target": "src/generated/adapters/azure/azure.g.ts",
+			"override": {
+				"zod": {
+					"version": 4,
+					"generateReusableSchemas": true,
+					"generateCompanionTypes": true,
+					"unsupported": "error",
+					"generateXor": true,
+					"exactOptional": true
+				}
+			}
+		}
 	}
 }
