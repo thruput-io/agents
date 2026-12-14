@@ -20,17 +20,18 @@ import type {
 	NotReviewable,
 	PackagedChange,
 	Persistence,
+	PostingState,
 	Probe,
 	ProbesFile,
 	Rule,
 	Rules,
-	TargetUrl,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import { run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
 
@@ -98,11 +99,14 @@ const validated: ValidatedWorkdir = {
 			Effect.succeed(verdict),
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
 	}),
-	review: (): Effect.Effect<ReviewRecord, WorkdirFailed> =>
-		Effect.succeed(pendingReview),
+	review: (): Effect.Effect<
+		readonly [TargetUrl, PostingState],
+		WorkdirFailed
+	> => Effect.succeed([TargetUrl.of("/repo@a..b"), "pending"] as const),
 	saveReview: (
-		record: ReviewRecord,
-	): Effect.Effect<ReviewRecord, WorkdirFailed> => Effect.succeed(record),
+		_target: TargetUrl,
+		posting: PostingState,
+	): Effect.Effect<PostingState, WorkdirFailed> => Effect.succeed(posting),
 };
 
 const emptyZip = Archive.of(new Uint8Array());

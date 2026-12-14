@@ -14,6 +14,7 @@ import type {
 	Host,
 	NotReviewable,
 	PackagedChange,
+	PostingState,
 	Probe,
 	Rule,
 	ValidatedWorkdir,
@@ -39,13 +40,18 @@ const sampleRule: Rule = {
 	body: "Never swallow [[Exception]]s.",
 };
 const cleanVerdict: Verdict = { ruleId: sampleRule.id, type: "clean" };
-const stubFor = (verdicts: readonly Verdict[]): LedgerStub => ({
+const stubFor = (
+	verdicts: readonly Verdict[],
+	posting: PostingState = "pending",
+): LedgerStub => ({
 	acknowledged: Effect.void,
 	read: Effect.succeed(emptyLedger),
 	init: Effect.succeed(emptyLedger),
 	assign: Effect.succeed(cleanVerdict),
 	report: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
 	verdicts,
+	posting,
+	onSave: (): void => undefined,
 });
 
 const emptyArchive = Archive.of(new Uint8Array());
@@ -165,7 +171,7 @@ it("status lists only unjudged rules and fails on broken workdir", async () => {
 	const done = await Effect.runPromise(
 		controllerOf(
 			okHost(url),
-			workdirForStub(stubFor([cleanVerdict])),
+			workdirForStub(stubFor([cleanVerdict], "posted")),
 			silentAgent,
 		).status("/w/s"),
 	);
@@ -174,6 +180,6 @@ it("status lists only unjudged rules and fails on broken workdir", async () => {
 	);
 	assert.deepEqual(
 		[open, done, err],
-		[["/w/s", [sampleRule]], ["/w/s", []], WorkdirFailed],
+		[["/w/s", [sampleRule], "pending"], ["/w/s", [], "posted"], WorkdirFailed],
 	);
 });

@@ -10,6 +10,7 @@ import { Forward } from "../../domain/forward.ts";
 import type {
 	Pages,
 	Persistence,
+	PostingState,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
@@ -18,10 +19,10 @@ import { Instructions } from "../../domain/instructions.ts";
 import { Page } from "../../domain/page.ts";
 import { PageView } from "../../domain/page-view.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import { PagingController } from "./paging-controller.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
-type ReviewRecord = Awaited<ReturnType<Persistence["readReview"]>>;
 
 const workdirFor = (
 	ackEffect: Effect.Effect<void, NotAcknowledged>,
@@ -41,12 +42,14 @@ const workdirFor = (
 			Effect.succeed(verdict),
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
 	};
-	const pending: ReviewRecord = { targetUrl: "/r@a..b", posting: "pending" };
 	const validated: ValidatedWorkdir = {
 		probe: (): ProbeDir => dir,
-		review: (): Effect.Effect<ReviewRecord> => Effect.succeed(pending),
-		saveReview: (record: ReviewRecord): Effect.Effect<ReviewRecord> =>
-			Effect.succeed(record),
+		review: (): Effect.Effect<readonly [TargetUrl, PostingState]> =>
+			Effect.succeed([TargetUrl.of("/r@a..b"), "pending"] as const),
+		saveReview: (
+			_target: TargetUrl,
+			posting: PostingState,
+		): Effect.Effect<PostingState> => Effect.succeed(posting),
 	};
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),

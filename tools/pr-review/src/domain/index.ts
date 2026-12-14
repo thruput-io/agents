@@ -1,5 +1,6 @@
 export type {
 	AcknowledgementSentence,
+	PostingState,
 	ProbeId as Probe,
 	ProbesFile,
 	Rule,

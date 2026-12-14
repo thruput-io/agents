@@ -5,11 +5,11 @@ import {
 	Status200Response,
 	StatusDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
-import type { Rule } from "../../generated/domain/domain.g.ts";
+import type { PostingState, Rule } from "../../generated/domain/domain.g.ts";
 
 const encode = (
 	result: Effect.Effect<
-		readonly [string, readonly Rule[]],
+		readonly [string, readonly Rule[], PostingState],
 		StatusErrorResponse
 	>,
 ): Effect.Effect<
@@ -17,12 +17,17 @@ const encode = (
 	z.infer<typeof StatusDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map(([session, remaining]: readonly [string, readonly Rule[]]) =>
-			Status200Response.encode({
-				session,
-				remaining: remaining.map((rule: Rule) => rule.id),
-				posting: Status200Response.shape.posting.enum.pending,
-			}),
+		Effect.map(
+			([session, remaining, posting]: readonly [
+				string,
+				readonly Rule[],
+				PostingState,
+			]) =>
+				Status200Response.encode({
+					session,
+					remaining: remaining.map((rule: Rule) => rule.id),
+					posting,
+				}),
 		),
 		Effect.mapError((failure: StatusErrorResponse) =>
 			StatusDefaultResponse.encode({

@@ -159,17 +159,26 @@ it("unpack persists targetUrl and pending posting state and updates on saveRevie
 			emptyWorkdir(),
 		),
 	);
-	const initial = await Effect.runPromise(validated.review());
-	await Effect.runPromise(
-		validated.saveReview({ ...initial, posting: "posted" }),
+	const [initialUrl, initialPosting] = await Effect.runPromise(
+		validated.review(),
 	);
-	const updated = await Effect.runPromise(validated.review());
+	await Effect.runPromise(validated.saveReview(initialUrl, "posted"));
+	const [updatedUrl, updatedPosting] = await Effect.runPromise(
+		validated.review(),
+	);
 
 	assert.deepEqual(
-		[initial, updated],
 		[
-			{ targetUrl: "/repos/change.git@main..feature", posting: "pending" },
-			{ targetUrl: "/repos/change.git@main..feature", posting: "posted" },
+			initialUrl.address(),
+			initialPosting,
+			updatedUrl.address(),
+			updatedPosting,
+		],
+		[
+			"/repos/change.git@main..feature",
+			"pending",
+			"/repos/change.git@main..feature",
+			"posted",
 		],
 	);
 });

@@ -16,6 +16,7 @@ import type {
 	Agent,
 	Pages,
 	Persistence,
+	PostingState,
 	Probe,
 	ProbesFile,
 	Rule,
@@ -30,6 +31,7 @@ import { PageView } from "../../domain/page-view.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
 import { SurfaceHunk } from "../../domain/surface-hunk.ts";
 import { SurfaceLine } from "../../domain/surface-line.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import { run } from "../common/runner.ts";
 import { probeUsage, subTool } from "./sub-commands.ts";
 
@@ -113,9 +115,12 @@ const validated: ValidatedWorkdir = {
 			Effect.succeed(verdict),
 		instructions: (): Instructions => told,
 	}),
-	review: (): Effect.Effect<ReviewRecord> => Effect.succeed(pendingReview),
-	saveReview: (record: ReviewRecord): Effect.Effect<ReviewRecord> =>
-		Effect.succeed(record),
+	review: (): Effect.Effect<readonly [TargetUrl, PostingState]> =>
+		Effect.succeed([TargetUrl.of("/r@a..b"), "pending"] as const),
+	saveReview: (
+		_target: TargetUrl,
+		posting: PostingState,
+	): Effect.Effect<PostingState> => Effect.succeed(posting),
 };
 
 const workdirOf = (): Workdir => ({

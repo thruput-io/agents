@@ -98,7 +98,7 @@ const writeUnpacked = (
 		Effect.flatMap(() => diskWorkdir(sessionDir).ensure()),
 		Effect.flatMap((validated: ValidatedWorkdir) =>
 			validated
-				.saveReview({ targetUrl: url.address(), posting: "pending" })
+				.saveReview(url, "pending")
 				.pipe(
 					Effect.map((): readonly [string, ValidatedWorkdir] => [
 						sessionDir,

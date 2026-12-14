@@ -40,6 +40,8 @@ const baseStub: LedgerStub = {
 	assign: Effect.succeed(verdictA),
 	report: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
 	verdicts: [],
+	posting: "pending",
+	onSave: (): void => undefined,
 };
 
 const recordingAgent = (terminated: Probe[]): Agent => ({

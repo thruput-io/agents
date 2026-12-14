@@ -8,6 +8,7 @@ import {
 } from "../../domain/errors.ts";
 import type {
 	Persistence,
+	PostingState,
 	ProbesFile,
 	Rule,
 	Rules,
@@ -17,6 +18,7 @@ import type {
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import { Term } from "../../domain/term.ts";
 import { BriefingController } from "./briefing-controller.ts";
 
@@ -113,9 +115,12 @@ const workdirFor = (
 	};
 	const validated: ValidatedWorkdir = {
 		probe: (): ProbeDir => probeDir,
-		review: (): Effect.Effect<ReviewRecord> => Effect.succeed(pendingReview),
-		saveReview: (record: ReviewRecord): Effect.Effect<ReviewRecord> =>
-			Effect.succeed(record),
+		review: (): Effect.Effect<readonly [TargetUrl, PostingState]> =>
+			Effect.succeed([TargetUrl.of("/r@a..b"), "pending"] as const),
+		saveReview: (
+			_target: TargetUrl,
+			posting: PostingState,
+		): Effect.Effect<PostingState> => Effect.succeed(posting),
 	};
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),

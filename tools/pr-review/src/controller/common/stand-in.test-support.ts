@@ -6,6 +6,7 @@ import type {
 } from "../../domain/errors.ts";
 import type {
 	Persistence,
+	PostingState,
 	ProbesFile,
 	Rule,
 	Rules,
@@ -15,6 +16,7 @@ import type {
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
 type ReviewRecord = Awaited<ReturnType<Persistence["readReview"]>>;
@@ -69,6 +71,8 @@ interface LedgerStub {
 	readonly assign: Effect.Effect<Verdict, NotAssigned>;
 	readonly report: (verdict: Verdict) => Effect.Effect<Ledger, NotAcknowledged>;
 	readonly verdicts: readonly Verdict[];
+	readonly posting: PostingState;
+	readonly onSave: (posting: PostingState) => void;
 }
 
 const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
@@ -85,11 +89,19 @@ const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 		assign: (): Effect.Effect<Verdict, NotAssigned> => stub.assign,
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
 	}),
-	review: (): Effect.Effect<ReviewRecord, WorkdirFailed> =>
-		Effect.succeed(pendingReview),
+	review: (): Effect.Effect<
+		readonly [TargetUrl, PostingState],
+		WorkdirFailed
+	> =>
+		Effect.succeed([TargetUrl.of("/repo@main..head"), stub.posting] as const),
 	saveReview: (
-		record: ReviewRecord,
-	): Effect.Effect<ReviewRecord, WorkdirFailed> => Effect.succeed(record),
+		_target: TargetUrl,
+		posting: PostingState,
+	): Effect.Effect<PostingState, WorkdirFailed> =>
+		Effect.sync((): PostingState => {
+			stub.onSave(posting);
+			return posting;
+		}),
 });
 
 const workdirForStub =
