@@ -5,7 +5,6 @@ import { Anchor } from "../domain/anchor.ts";
 import { Forward } from "../domain/forward.ts";
 import { Instructions } from "../domain/instructions.ts";
 import { Page } from "../domain/page.ts";
-import { PageView } from "../domain/page-view.ts";
 import { SurfaceHunk } from "../domain/surface-hunk.ts";
 import { SurfaceLine } from "../domain/surface-line.ts";
 import type { Rule } from "../generated/domain/domain.g.ts";
@@ -64,9 +63,7 @@ it("a page view is answered with its 1-based page number, total, path, and ancho
 	assert.deepEqual(
 		Effect.runSync(
 			encodePage(
-				Effect.succeed(
-					PageView.of(page, [Forward.create()], [Forward.create()]),
-				),
+				Effect.succeed([[Forward.create()], [Forward.create()], page]),
 			),
 		),
 		{

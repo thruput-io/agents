@@ -58,6 +58,9 @@
 			"LedgerAnchor": { "$ref": "./ledger.schema.json#/$defs/LedgerAnchor" },
 			"LineAnchor": { "$ref": "./ledger.schema.json#/$defs/LineAnchor" },
 			"FileAnchor": { "$ref": "./ledger.schema.json#/$defs/FileAnchor" },
+			"SurfaceFile": {
+				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/SurfaceFile"
+			},
 			"PostingState": {
 				"type": "string",
 				"enum": ["pending", "posted", "failed"]

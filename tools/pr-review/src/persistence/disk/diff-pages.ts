@@ -1,24 +1,14 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type StructuredPatchHunk, structuredPatch } from "diff";
 import { Effect } from "effect";
 import { unzipSync } from "fflate";
-import { Anchor } from "../../domain/anchor.ts";
 import { NoPage } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
-import { Page } from "../../domain/page.ts";
-import { PageView } from "../../domain/page-view.ts";
-import type { Pages } from "../../domain/pages.ts";
-import { SurfaceHunk } from "../../domain/surface-hunk.ts";
-import { SurfaceLine } from "../../domain/surface-line.ts";
+import type { Page } from "../../domain/page.ts";
+import type { PageStanding, Pages } from "../../domain/pages.ts";
+import { surfaceForFile } from "./surface-fragments.ts";
 
 type ExtractedFiles = Readonly<Record<string, Uint8Array>>;
-
-interface HunkState {
-	readonly oldLine: number;
-	readonly newLine: number;
-	readonly lines: readonly SurfaceLine[];
-}
 
 const BASE_ARCHIVE = "base.zip";
 const REPO_DIR = "repo";
@@ -31,6 +21,7 @@ const sameBytes = (
 	if (left === undefined || right === undefined) {
 		return left === right;
 	}
+
 	return (
 		left.byteLength === right.byteLength &&
 		left.every((byte: number, index: number) => byte === right[index])
@@ -41,6 +32,7 @@ const textOf = (bytes: Uint8Array | undefined): string => {
 	if (bytes === undefined) {
 		return "";
 	}
+
 	return decoder.decode(bytes);
 };
 
@@ -48,6 +40,7 @@ const relPath = (prefix: string, name: string): string => {
 	if (prefix.length === 0) {
 		return name;
 	}
+
 	return `${prefix}/${name}`;
 };
 
@@ -59,94 +52,16 @@ const walkFiles = async (
 	const nested = await Promise.all(
 		entries.map(async (entry) => {
 			const rel = relPath(prefix, entry.name);
+
 			if (entry.isDirectory()) {
 				return walkFiles(root, rel);
 			}
+
 			return [[rel, await readFile(join(root, rel))] as const];
 		}),
 	);
+
 	return nested.flat();
-};
-
-const anchorAt = (filepath: string, line: number): Anchor =>
-	Anchor.of(`${filepath}:${line}`);
-
-const appendLine = (
-	state: HunkState,
-	[oldStep, newStep]: readonly [number, number],
-	line: SurfaceLine,
-): HunkState => ({
-	oldLine: state.oldLine + oldStep,
-	newLine: state.newLine + newStep,
-	lines: [...state.lines, line],
-});
-
-const stepLine = (
-	filepath: string,
-	state: HunkState,
-	raw: string,
-): HunkState => {
-	const [prefix] = raw;
-	const text = raw.slice(1);
-	if (prefix === "+") {
-		return appendLine(
-			state,
-			[0, 1],
-			SurfaceLine.added(anchorAt(filepath, state.newLine), text),
-		);
-	}
-	if (prefix === "-") {
-		return appendLine(
-			state,
-			[1, 0],
-			SurfaceLine.removed(anchorAt(filepath, state.oldLine), text),
-		);
-	}
-	if (prefix === " ") {
-		return appendLine(
-			state,
-			[1, 1],
-			SurfaceLine.context(
-				anchorAt(filepath, state.oldLine),
-				anchorAt(filepath, state.newLine),
-				text,
-			),
-		);
-	}
-	return state;
-};
-
-const hunkToDomain = (
-	filepath: string,
-	hunk: StructuredPatchHunk,
-): SurfaceHunk =>
-	SurfaceHunk.of(
-		hunk.lines.reduce<HunkState>(
-			(state, raw) => stepLine(filepath, state, raw),
-			{ oldLine: hunk.oldStart, newLine: hunk.newStart, lines: [] },
-		).lines,
-	);
-
-const pagesForFile = (
-	filepath: string,
-	baseFiles: ExtractedFiles,
-	headFiles: ExtractedFiles,
-): readonly Page[] => {
-	const { hunks } = structuredPatch(
-		filepath,
-		filepath,
-		textOf(baseFiles[filepath]),
-		textOf(headFiles[filepath]),
-	);
-	if (hunks.length === 0) {
-		return [];
-	}
-	return [
-		Page.of(
-			filepath,
-			hunks.map((hunk) => hunkToDomain(filepath, hunk)),
-		),
-	];
 };
 
 const readPages = async (directory: string): Promise<readonly Page[]> => {
@@ -167,7 +82,13 @@ const readPages = async (directory: string): Promise<readonly Page[]> => {
 
 	return paths
 		.filter((filepath) => !sameBytes(baseFiles[filepath], headFiles[filepath]))
-		.flatMap((filepath) => pagesForFile(filepath, baseFiles, headFiles));
+		.flatMap((filepath) =>
+			surfaceForFile(
+				filepath,
+				textOf(baseFiles[filepath]),
+				textOf(headFiles[filepath]),
+			),
+		);
 };
 
 const pagesIn = (directory: string): Pages => {
@@ -183,12 +104,13 @@ const pagesIn = (directory: string): Pages => {
 				),
 			),
 		);
+
 	return {
 		total,
 		at,
-		viewAt: (steps: readonly Forward[]): Effect.Effect<PageView, NoPage> =>
+		viewAt: (steps: readonly Forward[]): Effect.Effect<PageStanding, NoPage> =>
 			Effect.all([at(steps), total()]).pipe(
-				Effect.map(([page, all]) => PageView.of(page, steps, all)),
+				Effect.map(([page, all]): PageStanding => [steps, all, page]),
 			),
 	};
 };

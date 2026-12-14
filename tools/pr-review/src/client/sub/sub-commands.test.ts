@@ -20,6 +20,7 @@ import {
 import { Forward } from "../../domain/forward.ts";
 import type {
 	Agent,
+	PageStanding,
 	Pages,
 	Persistence,
 	PostingState,
@@ -31,7 +32,6 @@ import type {
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import { Page } from "../../domain/page.ts";
-import { PageView } from "../../domain/page-view.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
 import { SurfaceHunk } from "../../domain/surface-hunk.ts";
 import { SurfaceLine } from "../../domain/surface-line.ts";
@@ -62,7 +62,11 @@ const step = Forward.create();
 const hunk = SurfaceHunk.of([
 	SurfaceLine.added(Anchor.of("src/a.ts:1"), "const x = 1;"),
 ]);
-const pageView = PageView.of(Page.of("src/a.ts", [hunk]), [step], [step]);
+const pageStanding: PageStanding = [
+	[step],
+	[step],
+	Page.of("src/a.ts", [hunk]),
+];
 
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
@@ -105,7 +109,8 @@ const pagesOf = (): Pages => ({
 	total: (): Effect.Effect<readonly Forward[], NoPage> =>
 		Effect.succeed([step]),
 	at: (): Effect.Effect<Page, NoPage> => Effect.fail(NoPage),
-	viewAt: (): Effect.Effect<PageView, NoPage> => Effect.succeed(pageView),
+	viewAt: (): Effect.Effect<PageStanding, NoPage> =>
+		Effect.succeed(pageStanding),
 });
 
 const agent: Agent = {

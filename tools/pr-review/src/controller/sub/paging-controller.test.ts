@@ -8,6 +8,7 @@ import {
 } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import type {
+	PageStanding,
 	Pages,
 	Persistence,
 	PostingState,
@@ -17,7 +18,6 @@ import type {
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import { Page } from "../../domain/page.ts";
-import { PageView } from "../../domain/page-view.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { PagingController } from "./paging-controller.ts";
@@ -57,17 +57,17 @@ const workdirFor = (
 };
 
 const pagesReturning =
-	(view: Effect.Effect<PageView, NoPage>): (() => Pages) =>
+	(view: Effect.Effect<PageStanding, NoPage>): (() => Pages) =>
 	(): Pages => ({
 		total: (): Effect.Effect<readonly Forward[], NoPage> =>
 			Effect.succeed([Forward.create()]),
 		at: (): Effect.Effect<Page, NoPage> => Effect.fail(NoPage),
-		viewAt: (): Effect.Effect<PageView, NoPage> => view,
+		viewAt: (): Effect.Effect<PageStanding, NoPage> => view,
 	});
 
 it("page returns the page view when the probe is acknowledged", async () => {
 	const step = Forward.create();
-	const expected = PageView.of(Page.of("src/a.ts", []), [step], [step]);
+	const expected: PageStanding = [[step], [step], Page.of("src/a.ts", [])];
 	const controller = PagingController.over(
 		workdirFor(Effect.void),
 		pagesReturning(Effect.succeed(expected)),

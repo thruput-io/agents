@@ -3,14 +3,14 @@ import type {
 	Forward,
 	NoPage,
 	NotAcknowledged,
+	PageStanding,
 	Pages,
-	PageView,
 	Probe,
 	ValidatedWorkdir,
 	Workdir,
 } from "../../domain/index.ts";
 
-type Turned = Effect.Effect<PageView, NoPage | NotAcknowledged>;
+type Turned = Effect.Effect<PageStanding, NoPage | NotAcknowledged>;
 
 class PagingController {
 	private readonly workdirOf: (directory: string) => Workdir;

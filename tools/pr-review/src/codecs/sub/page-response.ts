@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { z } from "zod";
 import type { Anchor } from "../../domain/anchor.ts";
 import type { PageErrorResponse } from "../../domain/errors.ts";
-import type { PageView } from "../../domain/page-view.ts";
+import type { PageStanding } from "../../domain/pages.ts";
 import type { SurfaceHunk } from "../../domain/surface-hunk.ts";
 import type { SurfaceLine } from "../../domain/surface-line.ts";
 import {
@@ -48,18 +48,18 @@ const encodeHunk = (
 });
 
 const encode = (
-	result: Effect.Effect<PageView, PageErrorResponse>,
+	result: Effect.Effect<PageStanding, PageErrorResponse>,
 ): Effect.Effect<
 	z.infer<typeof Page200Response>,
 	z.infer<typeof PageDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map((view: PageView) =>
+		Effect.map(([steps, total, page]: PageStanding) =>
 			Page200Response.encode({
-				page: view.steps().length,
-				total: view.total().length,
-				path: view.page().path(),
-				hunks: view.page().hunks().map(encodeHunk),
+				page: steps.length,
+				total: total.length,
+				path: page.path(),
+				hunks: page.hunks().map(encodeHunk),
 			}),
 		),
 		Effect.mapError((failure: PageErrorResponse) =>

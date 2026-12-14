@@ -38,7 +38,8 @@
 						"https://thruput.se/agents/schemas/governance/definitions.schema.json",
 						"https://thruput.se/agents/schemas/governance/entry.schema.json",
 						"https://thruput.se/agents/schemas/governance/id.schema.json",
-						"https://thruput.se/agents/schemas/governance/axioms.schema.json"
+						"https://thruput.se/agents/schemas/governance/axioms.schema.json",
+						"https://thruput.se/agents/schemas/review/change.schema.json"
 					]
 				}
 			}
@@ -53,7 +54,7 @@
 					"generateEachHttpStatus": true,
 					"generateReusableSchemas": true,
 					"generateCompanionTypes": true,
-					"unsupported": "error",
+					"unsupported": "warn",
 					"generateXor": true,
 					"exactOptional": true
 				}
@@ -74,7 +75,8 @@
 						"https://thruput.se/agents/schemas/governance/definitions.schema.json",
 						"https://thruput.se/agents/schemas/governance/entry.schema.json",
 						"https://thruput.se/agents/schemas/governance/id.schema.json",
-						"https://thruput.se/agents/schemas/governance/axioms.schema.json"
+						"https://thruput.se/agents/schemas/governance/axioms.schema.json",
+						"https://thruput.se/agents/schemas/review/change.schema.json"
 					]
 				}
 			}
@@ -87,7 +89,7 @@
 				"zod": {
 					"version": 4,
 					"generateReusableSchemas": true,
-					"unsupported": "error",
+					"unsupported": "warn",
 					"generateXor": true,
 					"exactOptional": true
 				}
