@@ -113,4 +113,4 @@ const localGitClient = {
 } as const;
 
 export type { RefName, RepoDir };
-export { checkLocalRepo, localGitClient, zipLocalRepoRange };
+export { localGitClient };

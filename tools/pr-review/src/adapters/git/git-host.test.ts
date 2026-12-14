@@ -9,7 +9,9 @@ import type { NotReviewable } from "../../domain/host.ts";
 import type { Verdict } from "../../domain/index.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import { type GitClient, GitHost } from "./git-host.ts";
+import { GitHost } from "./git-host.ts";
+
+type GitClient = Parameters<typeof GitHost.create>[0];
 
 type Recorded = readonly (string | readonly [string, string])[];
 

@@ -71,5 +71,4 @@ class GitHost implements Host {
 	}
 }
 
-export type { GitClient };
 export { GitHost };

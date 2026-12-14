@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { test as it } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import git from "isomorphic-git";
-import { checkLocalRepo, zipLocalRepoRange } from "./git-tree.ts";
+import { localGitClient } from "./git-tree.ts";
 
 const author = { name: "Test", email: "test@example.invalid" };
 
@@ -50,8 +50,11 @@ it("checks refs and zips base and head trees from a local repository without mut
 	await commitBase(repo);
 	await commitFeature(repo);
 
-	await checkLocalRepo(repo, ["main", "feature"]);
-	const [baseZip, headZip] = await zipLocalRepoRange(repo, ["main", "feature"]);
+	await localGitClient.checkRepo(repo, ["main", "feature"]);
+	const [baseZip, headZip] = await localGitClient.zipRange(repo, [
+		"main",
+		"feature",
+	]);
 
 	assert.deepEqual(
 		[unzipStrings(baseZip), unzipStrings(headZip)],

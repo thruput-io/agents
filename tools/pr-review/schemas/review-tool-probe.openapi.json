@@ -262,10 +262,7 @@
 						"$ref": "#/components/schemas/SentAcknowledgement"
 					}
 				},
-				"required": [
-					"probe",
-					"acknowledgement"
-				]
+				"required": ["probe", "acknowledgement"]
 			},
 			"AcknowledgementRequestText": {
 				"description": "What a sub agent sends back to show it read its instructions",
@@ -310,12 +307,7 @@
 								"$ref": "#/components/schemas/ViolationDescription"
 							}
 						},
-						"required": [
-							"probe",
-							"rule",
-							"anchor",
-							"description"
-						],
+						"required": ["probe", "rule", "anchor", "description"],
 						"additionalProperties": false
 					},
 					{
@@ -332,11 +324,7 @@
 								"const": "clean"
 							}
 						},
-						"required": [
-							"probe",
-							"rule",
-							"verdict"
-						],
+						"required": ["probe", "rule", "verdict"],
 						"additionalProperties": false
 					},
 					{
@@ -353,11 +341,7 @@
 								"const": "N/A"
 							}
 						},
-						"required": [
-							"probe",
-							"rule",
-							"verdict"
-						],
+						"required": ["probe", "rule", "verdict"],
 						"additionalProperties": false
 					}
 				]
@@ -373,10 +357,7 @@
 						"$ref": "#/components/schemas/AskedTerm"
 					}
 				},
-				"required": [
-					"probe",
-					"term"
-				]
+				"required": ["probe", "term"]
 			},
 			"DefineFailure": {
 				"description": "Why define failed",
@@ -384,15 +365,10 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": [
-							"notValid",
-							"notDefined"
-						]
+						"enum": ["notValid", "notDefined"]
 					}
 				},
-				"required": [
-					"failure"
-				],
+				"required": ["failure"],
 				"additionalProperties": false
 			},
 			"DefinitionText": {
@@ -411,15 +387,10 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": [
-							"notValid",
-							"notAcknowledged"
-						]
+						"enum": ["notValid", "notAcknowledged"]
 					}
 				},
-				"required": [
-					"failure"
-				],
+				"required": ["failure"],
 				"additionalProperties": false
 			},
 			"Instructions": {
@@ -447,12 +418,7 @@
 						"$ref": "#/components/schemas/AcknowledgementRequestText"
 					}
 				},
-				"required": [
-					"workflow",
-					"context",
-					"usage",
-					"request"
-				],
+				"required": ["workflow", "context", "usage", "request"],
 				"additionalProperties": false
 			},
 			"LookupFailure": {
@@ -461,14 +427,10 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": [
-							"notValid"
-						]
+						"enum": ["notValid"]
 					}
 				},
-				"required": [
-					"failure"
-				],
+				"required": ["failure"],
 				"additionalProperties": false
 			},
 			"PageArguments": {
@@ -482,10 +444,7 @@
 						"$ref": "#/components/schemas/AskedPage"
 					}
 				},
-				"required": [
-					"probe",
-					"page"
-				]
+				"required": ["probe", "page"]
 			},
 			"PageFailure": {
 				"description": "Why paging failed",
@@ -493,16 +452,10 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": [
-							"notValid",
-							"notAcknowledged",
-							"noPage"
-						]
+						"enum": ["notValid", "notAcknowledged", "noPage"]
 					}
 				},
-				"required": [
-					"failure"
-				],
+				"required": ["failure"],
 				"additionalProperties": false
 			},
 			"PageView": {
@@ -530,12 +483,7 @@
 						}
 					}
 				},
-				"required": [
-					"page",
-					"total",
-					"path",
-					"hunks"
-				],
+				"required": ["page", "total", "path", "hunks"],
 				"additionalProperties": false
 			},
 			"ProbeArguments": {
@@ -546,9 +494,7 @@
 						"$ref": "#/components/schemas/ProbeHandle"
 					}
 				},
-				"required": [
-					"probe"
-				]
+				"required": ["probe"]
 			},
 			"ProbeHandle": {
 				"description": "What a sub agent holds for its part of a review",
@@ -569,16 +515,10 @@
 				"properties": {
 					"failure": {
 						"type": "string",
-						"enum": [
-							"notValid",
-							"notAcknowledged",
-							"notAssigned"
-						]
+						"enum": ["notValid", "notAcknowledged", "notAssigned"]
 					}
 				},
-				"required": [
-					"failure"
-				],
+				"required": ["failure"],
 				"additionalProperties": false
 			},
 			"RuleId": {
@@ -594,9 +534,7 @@
 						"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/properties/rules"
 					}
 				},
-				"required": [
-					"rules"
-				]
+				"required": ["rules"]
 			},
 			"SentAcknowledgement": {
 				"description": "The text a sub agent sent to acknowledge its instructions",
@@ -615,9 +553,7 @@
 						}
 					}
 				},
-				"required": [
-					"remaining"
-				]
+				"required": ["remaining"]
 			},
 			"SurfaceHunk": {
 				"description": "One contiguous hunk of anchored lines on the surface",
@@ -631,9 +567,7 @@
 						}
 					}
 				},
-				"required": [
-					"lines"
-				],
+				"required": ["lines"],
 				"additionalProperties": false
 			},
 			"SurfaceLine": {
@@ -653,11 +587,7 @@
 								"type": "string"
 							}
 						},
-						"required": [
-							"kind",
-							"anchor",
-							"text"
-						],
+						"required": ["kind", "anchor", "text"],
 						"additionalProperties": false
 					},
 					{
@@ -674,11 +604,7 @@
 								"type": "string"
 							}
 						},
-						"required": [
-							"kind",
-							"anchor",
-							"text"
-						],
+						"required": ["kind", "anchor", "text"],
 						"additionalProperties": false
 					},
 					{
@@ -698,12 +624,7 @@
 								"type": "string"
 							}
 						},
-						"required": [
-							"kind",
-							"baseAnchor",
-							"headAnchor",
-							"text"
-						],
+						"required": ["kind", "baseAnchor", "headAnchor", "text"],
 						"additionalProperties": false
 					}
 				]
