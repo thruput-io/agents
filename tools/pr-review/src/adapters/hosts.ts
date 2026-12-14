@@ -12,6 +12,7 @@ import type {
 } from "../domain/index.ts";
 import { GitHost } from "./git/git-host.ts";
 import { localGitClient } from "./git/git-tree.ts";
+import { GitHubHost } from "./github/github-host.ts";
 
 const tryHost = (
 	host: Host,
@@ -28,7 +29,10 @@ class Hosts implements Host {
 	}
 
 	static create(): Hosts {
-		return new Hosts([GitHost.create(localGitClient, process.stderr)]);
+		return new Hosts([
+			GitHubHost.create(),
+			GitHost.create(localGitClient, process.stderr),
+		]);
 	}
 
 	static over(implementing: readonly [Host, ...Host[]]): Hosts {

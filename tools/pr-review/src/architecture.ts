@@ -86,7 +86,7 @@ const GUARDRAILS = [
 	"src/architecture-codecs.test.ts",
 ] as const;
 
-const ALLOWED_ADAPTER_CODECS = ["git-address.ts"] as const;
+const ALLOWED_ADAPTER_CODECS = ["git-address.ts", "github-address.ts"] as const;
 
 const SRC_LAYOUT = globOf(
 	PRODUCTION_LAYERS.domain.source,
