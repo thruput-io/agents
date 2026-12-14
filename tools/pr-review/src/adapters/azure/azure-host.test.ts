@@ -10,6 +10,7 @@ import type {
 import { AlreadyReviewed, HostError, Refused } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
+import type { CreatedThreadOutput } from "../../generated/adapters/azure/azure.g.ts";
 import { type AzureClient, createAzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
 
@@ -30,6 +31,9 @@ const clientWith = (overrides: Partial<AzureClient> = {}): AzureClient => ({
 	listThreads: (): Promise<readonly AzureThreadEntry[]> => Promise.resolve([]),
 	downloadZipball: (): Promise<Uint8Array> =>
 		Promise.resolve(zipSync({ "src/a.cs": strToU8("class A {}") })),
+	createThread: (): Promise<CreatedThreadOutput> => Promise.resolve({ id: 1 }),
+	getReviewerId: (): Promise<string> => Promise.resolve("rev-1"),
+	castVote: (): Promise<void> => Promise.resolve(),
 	...overrides,
 });
 

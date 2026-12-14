@@ -6,8 +6,15 @@ import type {
 	AzureThreadEntry,
 } from "../../codecs/adapters/azure-change.ts";
 import {
+	ConnectionDataGetResponse,
+	type CreatedThreadOutput,
+	type CreateThreadBody,
+	PullRequestReviewersVoteBody,
 	PullRequestsGetResponse,
+	PullRequestThreadsCreateBody,
+	PullRequestThreadsCreateResponse,
 	PullRequestThreadsListResponse,
+	type VoteBody,
 } from "../../generated/adapters/azure/azure.g.ts";
 
 interface AzureClient {
@@ -19,6 +26,16 @@ interface AzureClient {
 		target: AzureTarget,
 		sha: string,
 	) => Promise<Uint8Array>;
+	readonly createThread: (
+		target: AzureTarget,
+		body: CreateThreadBody,
+	) => Promise<CreatedThreadOutput>;
+	readonly getReviewerId: (target: AzureTarget) => Promise<string>;
+	readonly castVote: (
+		target: AzureTarget,
+		reviewerId: string,
+		vote: VoteBody,
+	) => Promise<void>;
 }
 
 type Fetcher = typeof globalThis.fetch;
@@ -95,6 +112,48 @@ const fetchZipball = async (
 	return new Uint8Array(await res.arrayBuffer());
 };
 
+const postThread = async (
+	fetcher: Fetcher,
+	target: AzureTarget,
+	body: CreateThreadBody,
+): Promise<CreatedThreadOutput> => {
+	const res = ensureOk(
+		await fetcher(target.reportUrl(), {
+			method: "POST",
+			headers: { ...headersFor(), "content-type": "application/json" },
+			body: JSON.stringify(PullRequestThreadsCreateBody.encode(body)),
+		}),
+	);
+
+	return PullRequestThreadsCreateResponse.decode(JSON.parse(await res.text()));
+};
+
+const fetchReviewerId = async (
+	fetcher: Fetcher,
+	target: AzureTarget,
+): Promise<string> => {
+	const res = ensureOk(
+		await fetcher(target.connectionDataUrl(), { headers: headersFor() }),
+	);
+	const wire = ConnectionDataGetResponse.decode(JSON.parse(await res.text()));
+
+	return wire.authenticatedUser.id;
+};
+
+const putVote = async (
+	fetcher: Fetcher,
+	target: AzureTarget,
+	[reviewerId, vote]: readonly [string, VoteBody],
+): Promise<void> => {
+	ensureOk(
+		await fetcher(target.voteUrl(reviewerId), {
+			method: "PUT",
+			headers: { ...headersFor(), "content-type": "application/json" },
+			body: JSON.stringify(PullRequestReviewersVoteBody.encode(vote)),
+		}),
+	);
+};
+
 const createAzureClient = (
 	fetcher: Fetcher = globalThis.fetch,
 ): AzureClient => ({
@@ -104,6 +163,17 @@ const createAzureClient = (
 		fetchThreads(fetcher, target),
 	downloadZipball: (target: AzureTarget, sha: string): Promise<Uint8Array> =>
 		fetchZipball(fetcher, target, sha),
+	createThread: (
+		target: AzureTarget,
+		body: CreateThreadBody,
+	): Promise<CreatedThreadOutput> => postThread(fetcher, target, body),
+	getReviewerId: (target: AzureTarget): Promise<string> =>
+		fetchReviewerId(fetcher, target),
+	castVote: (
+		target: AzureTarget,
+		reviewerId: string,
+		vote: VoteBody,
+	): Promise<void> => putVote(fetcher, target, [reviewerId, vote]),
 });
 
 export type { AzureClient };
