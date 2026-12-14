@@ -3,14 +3,12 @@ import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import type {
-	AzurePullSnapshot,
-	AzureThreadEntry,
-} from "../../codecs/adapters/azure-address.ts";
 import { AlreadyReviewed, HostError, Refused } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import type {
+	AzurePullRequest,
+	AzureThreadsList,
 	ConnectionData,
 	CreatedThread,
 } from "../../generated/adapters/azure/client.g.ts";
@@ -26,25 +24,25 @@ const prUrl = TargetUrl.of(
 	"https://dev.azure.com/org/proj/_git/repo/pullrequest/42",
 );
 
-const samplePr: AzurePullSnapshot = {
+const samplePr: AzurePullRequest = {
 	status: "active",
 	mergeStatus: "succeeded",
-	baseSha: "base111",
-	headSha: "head222",
+	lastMergeTargetCommit: { commitId: "base111" },
+	lastMergeSourceCommit: { commitId: "head222" },
 };
 
 const clientWith = (overrides: Partial<AzureClient> = {}): AzureClient => ({
-	getPull: (): Effect.Effect<AzurePullSnapshot, HostError> =>
+	getPull: (): Effect.Effect<AzurePullRequest, Error> =>
 		Effect.succeed(samplePr),
-	listThreads: (): Effect.Effect<readonly AzureThreadEntry[], HostError> =>
-		Effect.succeed([]),
-	downloadZipball: (): Effect.Effect<Uint8Array, HostError> =>
+	listThreads: (): Effect.Effect<AzureThreadsList, Error> =>
+		Effect.succeed({ value: [] }),
+	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "src/a.cs": strToU8("class A {}") })),
-	createThread: (): Effect.Effect<CreatedThread, HostError> =>
+	createThread: (): Effect.Effect<CreatedThread, Error> =>
 		Effect.succeed({ id: 1 }),
-	getConnectionData: (): Effect.Effect<ConnectionData, HostError> =>
+	getConnectionData: (): Effect.Effect<ConnectionData, Error> =>
 		Effect.succeed({ authenticatedUser: { id: "rev-1" } }),
-	castVote: (): Effect.Effect<void, HostError> => Effect.void,
+	castVote: (): Effect.Effect<void, Error> => Effect.void,
 	...overrides,
 });
 
@@ -72,20 +70,25 @@ it("getChange fetches base and head zipballs for an active Azure PR", async () =
 });
 
 it("getChange rejects already-reviewed, conflicted, completed, and failing PRs", async () => {
-	const reviewedThread: AzureThreadEntry = {
-		deleted: false,
-		firstComment: "**Verdict: approve**\n\nChecked at head222",
+	const reviewedThreads: AzureThreadsList = {
+		value: [
+			{
+				id: 1,
+				isDeleted: false,
+				comments: [{ content: "**Verdict: approve**\n\nChecked at head222" }],
+			},
+		],
 	};
 
 	const results = await Promise.all([
-		failureOf({ listThreads: () => Effect.succeed([reviewedThread]) }),
+		failureOf({ listThreads: () => Effect.succeed(reviewedThreads) }),
 		failureOf({
 			getPull: () => Effect.succeed({ ...samplePr, status: "completed" }),
 		}),
 		failureOf({
 			getPull: () => Effect.succeed({ ...samplePr, mergeStatus: "conflicts" }),
 		}),
-		failureOf({ getPull: () => Effect.fail(HostError) }),
+		failureOf({ getPull: () => Effect.fail(new Error("boom")) }),
 	]);
 
 	assert.deepEqual(results, [AlreadyReviewed, Refused, Refused, HostError]);
@@ -133,12 +136,12 @@ it("createAzureClient downloads zipball via generated itemsGet endpoint", async 
 	);
 });
 
-it("checkStatus rejects HTTP 203 sign-in pages as HostError", async () => {
+it("checkStatus rejects HTTP 203 sign-in pages", async () => {
 	const signInFail = await Effect.runPromise(
 		Effect.flip(
 			checkStatus(() => Promise.resolve({ status: HTTP_NON_AUTHORITATIVE })),
 		),
 	);
 
-	assert.equal(signInFail, HostError);
+	assert.equal(signInFail instanceof Error, true);
 });

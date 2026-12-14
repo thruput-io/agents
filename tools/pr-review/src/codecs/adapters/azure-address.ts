@@ -9,21 +9,17 @@ import {
 import type { NotReviewable } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
+import {
+	PullRequestsGetResponse,
+	PullRequestThreadsListResponse,
+} from "../../generated/adapters/azure/azure.g.ts";
+import type {
+	AzurePullRequest,
+	AzureThreadsList,
+} from "../../generated/adapters/azure/client.g.ts";
 
 const DEV_AZURE_PATH =
 	/^\/(?<org>[^/]+)\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<id>[1-9]\d*)(?:\/.*)?$/iu;
-
-interface AzurePullSnapshot {
-	readonly status: string;
-	readonly mergeStatus: string | null | undefined;
-	readonly baseSha: string;
-	readonly headSha: string;
-}
-
-interface AzureThreadEntry {
-	readonly deleted: boolean;
-	readonly firstComment: string | null | undefined;
-}
 
 interface AzureParts {
 	readonly organization: string;
@@ -119,17 +115,20 @@ const encode = (
 ): Effect.Effect<AzureTarget, UnknownFormat> =>
 	AzureTarget.of(url, configuredApiUrl);
 
-const checkReviewable = (
-	pr: AzurePullSnapshot,
-	threads: readonly AzureThreadEntry[],
+const checkValidated = (
+	pr: AzurePullRequest,
+	threads: AzureThreadsList,
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
-	const reviewed = threads.some(
-		(thread) =>
-			!thread.deleted &&
-			typeof thread.firstComment === "string" &&
-			thread.firstComment.startsWith("**Verdict:") &&
-			thread.firstComment.includes(pr.headSha),
-	);
+	const headSha = pr.lastMergeSourceCommit.commitId;
+	const reviewed = threads.value.some((thread) => {
+		const content = thread.comments[0]?.content;
+		return (
+			thread.isDeleted !== true &&
+			typeof content === "string" &&
+			content.startsWith("**Verdict:") &&
+			content.includes(headSha)
+		);
+	});
 
 	if (reviewed) {
 		return Effect.fail(AlreadyReviewed);
@@ -139,18 +138,32 @@ const checkReviewable = (
 		return Effect.fail(Refused);
 	}
 
-	return Effect.succeed([pr.baseSha, pr.headSha] as const);
+	return Effect.succeed([pr.lastMergeTargetCommit.commitId, headSha] as const);
 };
+
+const checkReviewable = (
+	rawPr: AzurePullRequest,
+	rawThreads: AzureThreadsList,
+): Effect.Effect<readonly [string, string], NotReviewable> =>
+	Effect.try({
+		try: () =>
+			[
+				PullRequestsGetResponse.decode(rawPr),
+				PullRequestThreadsListResponse.decode(rawThreads),
+			] as const,
+		catch: hostFailure,
+	}).pipe(Effect.flatMap(([pr, threads]) => checkValidated(pr, threads)));
 
 const packageChange = (
 	url: TargetUrl,
-	load: () => Effect.Effect<readonly [Uint8Array, Uint8Array], HostError>,
+	load: () => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
 ): PackagedChange => ({
 	readArchives: (): Effect.Effect<
 		readonly [TargetUrl, Archive, Archive],
 		HostError
 	> =>
 		load().pipe(
+			Effect.mapError(hostFailure),
 			Effect.map(([baseZip, headZip]) => [
 				url,
 				Archive.of(baseZip),
@@ -161,5 +174,5 @@ const packageChange = (
 
 const hostFailure = (): HostError => HostError;
 
-export type { AzurePullSnapshot, AzureTarget, AzureThreadEntry };
+export type { AzureTarget };
 export { checkReviewable, encode, hostFailure, packageChange };

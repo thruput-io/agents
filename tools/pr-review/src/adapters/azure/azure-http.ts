@@ -1,8 +1,6 @@
 import { Buffer } from "node:buffer";
 import { env } from "node:process";
 import { Effect } from "effect";
-import { hostFailure } from "../../codecs/adapters/azure-address.ts";
-import type { HostError } from "../../domain/index.ts";
 import {
 	connectionDataGet,
 	itemsGet,
@@ -67,22 +65,26 @@ const isAuthorizedOk = (status: number): boolean =>
 	status < HTTP_OK_MAX &&
 	status !== HTTP_NON_AUTHORITATIVE;
 
+const httpError = (status: number): Error =>
+	new Error(`Azure DevOps HTTP ${status}`);
+const callError = (): Error => new Error("Azure DevOps request failed");
+
 const checkStatus = <R extends { readonly status: number }>(
 	call: () => Promise<R>,
-): Effect.Effect<R, HostError> =>
-	Effect.tryPromise({ try: call, catch: hostFailure }).pipe(
-		Effect.filterOrFail((res) => isAuthorizedOk(res.status), hostFailure),
+): Effect.Effect<R, Error> =>
+	Effect.tryPromise({ try: call, catch: callError }).pipe(
+		Effect.filterOrFail(
+			(res) => isAuthorizedOk(res.status),
+			(res) => httpError(res.status),
+		),
 	);
-
-const decodeWith = <T>(fn: () => T): Effect.Effect<T, HostError> =>
-	Effect.try({ try: fn, catch: hostFailure });
 
 export type { GeneratedAzureApi };
 export {
 	API_VERSION,
 	CONNECTION_VERSION,
+	callError,
 	checkStatus,
-	decodeWith,
 	generatedApi,
 	itemsParams,
 	requestInit,

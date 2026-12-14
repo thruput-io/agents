@@ -4,6 +4,7 @@ import {
 	type AzureTarget,
 	checkReviewable,
 	encode,
+	hostFailure,
 	packageChange,
 } from "../../codecs/adapters/azure-address.ts";
 import {
@@ -68,13 +69,13 @@ class AzureHost implements Host {
 	private submitReview(
 		target: AzureTarget,
 		verdicts: readonly Verdict[],
-	): Effect.Effect<readonly CreatedThread[], HostError> {
+	): Effect.Effect<readonly CreatedThread[], Error | HostError> {
 		return Effect.all(
 			[this.client.getPull(target), this.client.getConnectionData(target)],
 			{ concurrency: "unbounded" },
 		).pipe(
 			Effect.flatMap(([pr, connection]) =>
-				encodeReview([pr.headSha, connection], verdicts),
+				encodeReview([pr, connection], verdicts),
 			),
 			Effect.flatMap(([reviewerId, threads, vote]) =>
 				Effect.all(
@@ -99,6 +100,7 @@ class AzureHost implements Host {
 			[this.client.getPull(target), this.client.listThreads(target)],
 			{ concurrency: "unbounded" },
 		).pipe(
+			Effect.mapError(hostFailure),
 			Effect.flatMap(([pr, threads]) => checkReviewable(pr, threads)),
 			Effect.map(([baseSha, headSha]) =>
 				packageChange(url, () =>

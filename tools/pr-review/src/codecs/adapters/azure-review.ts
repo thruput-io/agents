@@ -4,10 +4,12 @@ import type { Verdict } from "../../domain/index.ts";
 import {
 	ConnectionDataGetResponse,
 	PullRequestReviewersVoteBody,
+	PullRequestsGetResponse,
 	PullRequestThreadsCreateBody,
 	PullRequestThreadsCreateResponse,
 } from "../../generated/adapters/azure/azure.g.ts";
 import type {
+	AzurePullRequest,
 	ConnectionData,
 	CreatedThread,
 	CreateThreadBody,
@@ -99,7 +101,7 @@ const classifyVerdicts = (
 };
 
 const encode = (
-	context: readonly [string, ConnectionData],
+	context: readonly [AzurePullRequest, ConnectionData],
 	verdicts: readonly Verdict[],
 ): Effect.Effect<
 	readonly [string, readonly CreateThreadBody[], VoteBody],
@@ -107,7 +109,9 @@ const encode = (
 > =>
 	Effect.try({
 		try: () => {
-			const [headSha, rawConnection] = context;
+			const [rawPull, rawConnection] = context;
+			const headSha =
+				PullRequestsGetResponse.decode(rawPull).lastMergeSourceCommit.commitId;
 			const reviewerId =
 				ConnectionDataGetResponse.decode(rawConnection).authenticatedUser.id;
 			const [inlineThreads, fileLevel] = classifyVerdicts(verdicts);

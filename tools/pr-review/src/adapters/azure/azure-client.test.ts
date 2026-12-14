@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { encode } from "../../codecs/adapters/azure-address.ts";
-import { HostError } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import type { CreateThreadBody } from "../../generated/adapters/azure/azure.g.ts";
+import type { CreateThreadBody } from "../../generated/adapters/azure/client.g.ts";
 import { createAzureClient } from "./azure-client.ts";
 
 type GeneratedAzureApi = NonNullable<Parameters<typeof createAzureClient>[0]>;
@@ -87,12 +86,12 @@ it("createAzureClient decodes generated responses and fails with HostError on HT
 
 	assert.deepEqual(
 		[
-			pr.headSha,
-			threads[0]?.firstComment,
+			pr.lastMergeSourceCommit.commitId,
+			threads.value[0]?.comments[0]?.content,
 			created.id,
 			connection.authenticatedUser.id,
-			bad,
+			bad instanceof Error,
 		],
-		["h2", "note", CREATED_THREAD_ID, "user-42", HostError],
+		["h2", "note", CREATED_THREAD_ID, "user-42", true],
 	);
 });

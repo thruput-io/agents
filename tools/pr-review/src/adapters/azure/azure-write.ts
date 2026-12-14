@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { AzureTarget } from "../../codecs/adapters/azure-address.ts";
-import type { HostError } from "../../domain/index.ts";
 import type {
 	ConnectionData,
 	CreatedThread,
@@ -19,7 +18,7 @@ const postThread = (
 	api: GeneratedAzureApi,
 	target: AzureTarget,
 	body: CreateThreadBody,
-): Effect.Effect<CreatedThread, HostError> => {
+): Effect.Effect<CreatedThread, Error> => {
 	const [org, proj, repo, prId] = target.coordinates();
 
 	return checkStatus(() =>
@@ -38,7 +37,7 @@ const postThread = (
 const fetchConnectionData = (
 	api: GeneratedAzureApi,
 	target: AzureTarget,
-): Effect.Effect<ConnectionData, HostError> => {
+): Effect.Effect<ConnectionData, Error> => {
 	const [org] = target.coordinates();
 
 	return checkStatus(() =>
@@ -50,7 +49,7 @@ const putVote = (
 	api: GeneratedAzureApi,
 	target: AzureTarget,
 	[reviewerId, vote]: readonly [string, VoteBody],
-): Effect.Effect<void, HostError> => {
+): Effect.Effect<void, Error> => {
 	const [org, proj, repo, prId] = target.coordinates();
 
 	return checkStatus(() =>

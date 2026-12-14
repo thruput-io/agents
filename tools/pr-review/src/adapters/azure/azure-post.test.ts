@@ -2,15 +2,13 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
-import type {
-	AzurePullSnapshot,
-	AzureTarget,
-	AzureThreadEntry,
-} from "../../codecs/adapters/azure-address.ts";
+import type { AzureTarget } from "../../codecs/adapters/azure-address.ts";
 import { HostError } from "../../domain/errors.ts";
 import type { Verdict } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import type {
+	AzurePullRequest,
+	AzureThreadsList,
 	ConnectionData,
 	CreatedThread,
 	CreateThreadBody,
@@ -28,11 +26,11 @@ const prUrl = TargetUrl.of(
 	"https://dev.azure.com/org/proj/_git/repo/pullrequest/42",
 );
 
-const samplePr: AzurePullSnapshot = {
+const samplePr: AzurePullRequest = {
 	status: "active",
 	mergeStatus: "succeeded",
-	baseSha: "base111",
-	headSha: "head222",
+	lastMergeTargetCommit: { commitId: "base111" },
+	lastMergeSourceCommit: { commitId: "head222" },
 };
 
 const cleanVerdicts: readonly Verdict[] = [{ ruleId: "R1", type: "clean" }];
@@ -62,27 +60,27 @@ const recordingClient = (
 	threads: CreateThreadBody[],
 	votes: VoteBody[],
 ): AzureClient => ({
-	getPull: (): Effect.Effect<AzurePullSnapshot, HostError> =>
+	getPull: (): Effect.Effect<AzurePullRequest, Error> =>
 		Effect.succeed(samplePr),
-	listThreads: (): Effect.Effect<readonly AzureThreadEntry[], HostError> =>
-		Effect.succeed([]),
-	downloadZipball: (): Effect.Effect<Uint8Array, HostError> =>
+	listThreads: (): Effect.Effect<AzureThreadsList, Error> =>
+		Effect.succeed({ value: [] }),
+	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
 	createThread: (
 		_target: AzureTarget,
 		body: CreateThreadBody,
-	): Effect.Effect<CreatedThread, HostError> =>
+	): Effect.Effect<CreatedThread, Error> =>
 		Effect.sync(() => {
 			threads.push(body);
 			return { id: threads.length };
 		}),
-	getConnectionData: (): Effect.Effect<ConnectionData, HostError> =>
+	getConnectionData: (): Effect.Effect<ConnectionData, Error> =>
 		Effect.succeed({ authenticatedUser: { id: "rev-1" } }),
 	castVote: (
 		_target: AzureTarget,
 		_reviewerId: string,
 		vote: VoteBody,
-	): Effect.Effect<void, HostError> =>
+	): Effect.Effect<void, Error> =>
 		Effect.sync(() => {
 			votes.push(vote);
 		}),
@@ -111,7 +109,8 @@ it("postReport posts inline threads, file-level findings, summary, and votes", a
 it("postReport propagates HostError from the client", async () => {
 	const failing = AzureHost.create({
 		...recordingClient([], []),
-		castVote: (): Effect.Effect<void, HostError> => Effect.fail(HostError),
+		castVote: (): Effect.Effect<void, Error> =>
+			Effect.fail(new Error("vote failed")),
 	});
 
 	const error = await Effect.runPromise(
