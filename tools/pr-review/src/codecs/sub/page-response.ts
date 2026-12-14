@@ -4,48 +4,41 @@ import type { Anchor } from "../../domain/anchor.ts";
 import type { PageErrorResponse } from "../../domain/errors.ts";
 import type { PageStanding } from "../../domain/pages.ts";
 import type { SurfaceHunk } from "../../domain/surface-hunk.ts";
-import type { SurfaceLine } from "../../domain/surface-line.ts";
 import {
 	Page200Response,
 	PageDefaultResponse,
 } from "../../generated/client/review-tool-probe.g.ts";
 
-const encodeLine = (
-	line: SurfaceLine,
-): z.input<typeof Page200Response.shape.hunks.element.shape.lines.element> => {
-	const [added, removed, context] =
-		Page200Response.shape.hunks.element.shape.lines.element.options;
-	return line.fold<
-		z.input<typeof Page200Response.shape.hunks.element.shape.lines.element>
-	>({
-		added: (anchor: Anchor, text: z.input<typeof added.shape.text>) => ({
-			kind: added.shape.kind.value,
-			anchor: anchor.location(),
-			text,
-		}),
-		removed: (anchor: Anchor, text: z.input<typeof removed.shape.text>) => ({
-			kind: removed.shape.kind.value,
-			anchor: anchor.location(),
-			text,
-		}),
-		context: (
-			baseAnchor: Anchor,
-			headAnchor: Anchor,
-			text: z.input<typeof context.shape.text>,
-		) => ({
-			kind: context.shape.kind.value,
-			baseAnchor: baseAnchor.location(),
-			headAnchor: headAnchor.location(),
-			text,
-		}),
-	});
-};
+type WireFragment = z.input<typeof Page200Response.shape.fragments.element>;
 
-const encodeHunk = (
-	hunk: SurfaceHunk,
-): z.input<typeof Page200Response.shape.hunks.element> => ({
-	lines: hunk.lines().map(encodeLine),
-});
+const encodeHunk = (hunk: SurfaceHunk): WireFragment => {
+	const [surfaceOpt, contextOpt] =
+		Page200Response.shape.fragments.element.options;
+	const surfaceLines: { idToReportViolationOn: string; text: string }[] = [];
+	const contextLines: string[] = [];
+
+	for (const line of hunk.lines()) {
+		line.fold<void>({
+			added: (anchor: Anchor, text: string) => {
+				surfaceLines.push({ idToReportViolationOn: anchor.location(), text });
+			},
+			removed: () => undefined,
+			context: (_b: Anchor, _h: Anchor, text: string) => {
+				contextLines.push(text);
+			},
+		});
+	}
+
+	if (surfaceLines.length > 0) {
+		return {
+			kind: surfaceOpt.shape.kind.value,
+			side: surfaceOpt.shape.side.value,
+			lines: surfaceLines,
+		};
+	}
+
+	return { kind: contextOpt.shape.kind.value, lines: contextLines };
+};
 
 const encode = (
 	result: Effect.Effect<PageStanding, PageErrorResponse>,
@@ -59,7 +52,7 @@ const encode = (
 				page: steps.length,
 				total: total.length,
 				path: page.path(),
-				hunks: page.hunks().map(encodeHunk),
+				fragments: page.hunks().map(encodeHunk),
 			}),
 		),
 		Effect.mapError((failure: PageErrorResponse) =>

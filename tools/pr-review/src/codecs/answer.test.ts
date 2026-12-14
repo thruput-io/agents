@@ -55,9 +55,12 @@ it("a definition is answered as its text", () => {
 	);
 });
 
-it("a page view is answered with its 1-based page number, total, path, and anchored hunks", () => {
+it("a page view is answered with its 1-based page number, total, path, and surface/context fragments", () => {
 	const page = Page.of("a.ts", [
-		SurfaceHunk.of([SurfaceLine.added(Anchor.of("a.ts:1"), "a page")]),
+		SurfaceHunk.of([
+			SurfaceLine.context(Anchor.of("a.ts:1"), Anchor.of("a.ts:1"), "ctx"),
+		]),
+		SurfaceHunk.of([SurfaceLine.added(Anchor.of("a.ts:2"), "a page")]),
 	]);
 
 	assert.deepEqual(
@@ -70,9 +73,12 @@ it("a page view is answered with its 1-based page number, total, path, and ancho
 			page: 1,
 			total: 1,
 			path: "a.ts",
-			hunks: [
+			fragments: [
+				{ kind: "context", lines: ["ctx"] },
 				{
-					lines: [{ kind: "added", anchor: "a.ts:1", text: "a page" }],
+					kind: "surface",
+					side: "head",
+					lines: [{ idToReportViolationOn: "a.ts:2", text: "a page" }],
 				},
 			],
 		},

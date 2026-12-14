@@ -27,25 +27,24 @@ const RulesOutput = z.object({
 	),
 });
 const DefineOutput = z.string();
-const SurfaceLineOutput = z.xor([
-	z.object({ kind: z.literal("added"), anchor: z.string(), text: z.string() }),
+const FragmentOutput = z.xor([
 	z.object({
-		kind: z.literal("removed"),
-		anchor: z.string(),
-		text: z.string(),
+		kind: z.literal("surface"),
+		side: z.literal("head"),
+		lines: z.array(
+			z.object({ idToReportViolationOn: z.string(), text: z.string() }),
+		),
 	}),
 	z.object({
 		kind: z.literal("context"),
-		baseAnchor: z.string(),
-		headAnchor: z.string(),
-		text: z.string(),
+		lines: z.array(z.string()),
 	}),
 ]);
 const PageOutput = z.object({
 	page: z.number(),
 	total: z.number(),
 	path: z.string(),
-	hunks: z.array(z.object({ lines: z.array(SurfaceLineOutput) })),
+	fragments: z.array(FragmentOutput),
 });
 
 it("instructions resolves the probe handle, omits instructions from usage, and gates rules until ack", () => {
@@ -95,7 +94,7 @@ it("an acknowledged probe reads its C# rules and climbs from Rule parent to Prin
 	);
 });
 
-const TOTAL_CHANGED_FILES = 3;
+const TOTAL_SURFACE_FILES = 2;
 
 const askPage = (
 	probe: string,
@@ -108,15 +107,14 @@ const askPage = (
 	return [parsed.page, parsed.total, parsed.path];
 };
 
-it("page answers the asked 1-based page and the total across the changed C# files", () => {
+it("page answers the asked 1-based page and the total across the surface C# files", () => {
 	const { probe } = ackedProbe("Failure Handling");
 
 	assert.deepEqual(
-		[askPage(probe, 1), askPage(probe, 2), askPage(probe, TOTAL_CHANGED_FILES)],
+		[askPage(probe, 1), askPage(probe, TOTAL_SURFACE_FILES)],
 		[
-			[1, TOTAL_CHANGED_FILES, "src/Orders/LegacyHelper.cs"],
-			[2, TOTAL_CHANGED_FILES, "src/Orders/OrderService.cs"],
-			[TOTAL_CHANGED_FILES, TOTAL_CHANGED_FILES, "src/Orders/PaymentClient.cs"],
+			[1, TOTAL_SURFACE_FILES, "src/Orders/OrderService.cs"],
+			[TOTAL_SURFACE_FILES, TOTAL_SURFACE_FILES, "src/Orders/PaymentClient.cs"],
 		],
 	);
 });

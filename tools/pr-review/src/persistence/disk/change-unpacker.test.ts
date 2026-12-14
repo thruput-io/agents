@@ -81,10 +81,6 @@ const sampleHead = zipOf({
 });
 const expectedPages: readonly object[] = [
 	{
-		path: "gone.ts",
-		hunks: [[{ kind: "removed", anchor: "gone.ts:1", text: "removed" }]],
-	},
-	{
 		path: "src/one.ts",
 		hunks: [
 			[
@@ -94,7 +90,8 @@ const expectedPages: readonly object[] = [
 					headAnchor: "src/one.ts:1",
 					text: "first",
 				},
-				{ kind: "removed", anchor: "src/one.ts:2", text: "old" },
+			],
+			[
 				{ kind: "added", anchor: "src/one.ts:2", text: "new" },
 				{ kind: "added", anchor: "src/one.ts:3", text: "added" },
 			],
