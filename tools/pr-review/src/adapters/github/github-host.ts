@@ -55,17 +55,15 @@ class GitHubHost implements Host {
 		return encode(url, configuredApiUrl()).pipe(
 			Effect.mapError(hostFailure),
 			Effect.flatMap((target: GitHubTarget) =>
-				Effect.tryPromise({
-					try: async (): Promise<readonly Verdict[]> => {
-						const pr = await this.client.getPull(target);
-						await this.client.createReview(
+				this.client.getPull(target).pipe(
+					Effect.flatMap((pr) =>
+						this.client.createReview(
 							target,
 							encodeSubmission(pr.headSha, verdicts),
-						);
-						return verdicts;
-					},
-					catch: hostFailure,
-				}),
+						),
+					),
+					Effect.map((): readonly Verdict[] => verdicts),
+				),
 			),
 		);
 	}
@@ -74,21 +72,20 @@ class GitHubHost implements Host {
 		url: TargetUrl,
 		target: GitHubTarget,
 	): Effect.Effect<PackagedChange, NotReviewable> {
-		return Effect.tryPromise({
-			try: () =>
-				Promise.all([
-					this.client.getPull(target),
-					this.client.listReviews(target),
-				]),
-			catch: hostFailure,
-		}).pipe(
+		return Effect.all(
+			[this.client.getPull(target), this.client.listReviews(target)],
+			{ concurrency: "unbounded" },
+		).pipe(
 			Effect.flatMap(([pr, reviews]) => checkReviewable(pr, reviews)),
 			Effect.map(([baseSha, headSha]) =>
 				packageChange(url, () =>
-					Promise.all([
-						this.client.downloadZipball(target, baseSha),
-						this.client.downloadZipball(target, headSha),
-					]),
+					Effect.all(
+						[
+							this.client.downloadZipball(target, baseSha),
+							this.client.downloadZipball(target, headSha),
+						],
+						{ concurrency: "unbounded" },
+					),
 				),
 			),
 		);

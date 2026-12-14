@@ -20,7 +20,6 @@ import { GitHubHost } from "./github-host.ts";
 
 const VIOLATION_LINE = 23;
 const HTTP_NOT_FOUND = 404;
-const HTTP_ERROR_PATTERN = /GitHub HTTP 404/u;
 const HTML_URL_KEY = "html_url";
 const COMMIT_ID_KEY = "commit_id";
 const CHANGED_FILES_KEY = "changed_files";
@@ -85,17 +84,20 @@ const wireReviews = [
 ];
 
 const recordingClient = (sent: CreateReviewBody[]): GitHubClient => ({
-	getPull: (): Promise<PullSnapshot> => Promise.resolve(samplePr),
-	listReviews: (): Promise<readonly ReviewEntry[]> => Promise.resolve([]),
-	downloadZipball: (): Promise<Uint8Array> =>
-		Promise.resolve(zipSync({ "a.ts": strToU8("x") })),
+	getPull: (): Effect.Effect<PullSnapshot, HostError> =>
+		Effect.succeed(samplePr),
+	listReviews: (): Effect.Effect<readonly ReviewEntry[], HostError> =>
+		Effect.succeed([]),
+	downloadZipball: (): Effect.Effect<Uint8Array, HostError> =>
+		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
 	createReview: (
 		_target: GitHubTarget,
 		body: CreateReviewBody,
-	): Promise<CreatedReviewOutput> => {
-		sent.push(body);
-		return Promise.resolve(createdReview);
-	},
+	): Effect.Effect<CreatedReviewOutput, HostError> =>
+		Effect.sync(() => {
+			sent.push(body);
+			return createdReview;
+		}),
 });
 
 it("postReport sends APPROVE, LineAnchor inline comments, and FileAnchor body findings", async () => {
@@ -119,11 +121,11 @@ it("postReport sends APPROVE, LineAnchor inline comments, and FileAnchor body fi
 	);
 });
 
-it("postReport maps client failures to HostError", async () => {
+it("postReport propagates HostError from the client", async () => {
 	const failing = GitHubHost.create({
 		...recordingClient([]),
-		createReview: (): Promise<CreatedReviewOutput> =>
-			Promise.reject(new Error("422")),
+		createReview: (): Effect.Effect<CreatedReviewOutput, HostError> =>
+			Effect.fail(HostError),
 	});
 
 	const error = await Effect.runPromise(
@@ -133,7 +135,7 @@ it("postReport maps client failures to HostError", async () => {
 	assert.equal(error, HostError);
 });
 
-it("createGitHubClient decodes getPull, listReviews, createReview and rejects HTTP errors", async () => {
+it("createGitHubClient decodes responses and fails with HostError on HTTP errors", async () => {
 	const target = Effect.runSync(encode(prUrl, undefined));
 	const queue = [
 		Response.json(wirePull),
@@ -150,18 +152,20 @@ it("createGitHubClient decodes getPull, listReviews, createReview and rejects HT
 		);
 	});
 
-	const pr = await client.getPull(target);
-	const reviews = await client.listReviews(target);
-	const created = await client.createReview(target, {
-		[COMMIT_ID_KEY]: "h2",
-		event: "APPROVE",
-		body: "**Verdict: approve**",
-		comments: [],
-	});
+	const pr = await Effect.runPromise(client.getPull(target));
+	const reviews = await Effect.runPromise(client.listReviews(target));
+	const created = await Effect.runPromise(
+		client.createReview(target, {
+			[COMMIT_ID_KEY]: "h2",
+			event: "APPROVE",
+			body: "**Verdict: approve**",
+			comments: [],
+		}),
+	);
+	const notFound = await Effect.runPromise(Effect.flip(client.getPull(target)));
 
-	await assert.rejects(() => client.getPull(target), HTTP_ERROR_PATTERN);
 	assert.deepEqual(
-		[pr.headSha, reviews[0]?.commitId, created.id],
-		["h2", "h2", 2],
+		[pr.headSha, reviews[0]?.commitId, created.id, notFound],
+		["h2", "h2", 2, HostError],
 	);
 });

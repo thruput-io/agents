@@ -1,10 +1,12 @@
 import { env } from "node:process";
-import { unzipSync, zipSync } from "fflate";
-import type {
-	GitHubTarget,
-	PullSnapshot,
-	ReviewEntry,
+import { Effect } from "effect";
+import {
+	type GitHubTarget,
+	hostFailure,
+	type PullSnapshot,
+	type ReviewEntry,
 } from "../../codecs/adapters/github-address.ts";
+import type { HostError } from "../../domain/index.ts";
 import {
 	type CreatedReviewOutput,
 	type CreateReviewBody,
@@ -13,20 +15,23 @@ import {
 	PullsGetResponse,
 	PullsListReviewsResponse,
 } from "../../generated/adapters/github/github.g.ts";
+import { stripTopDirectory } from "./github-zip.ts";
 
 interface GitHubClient {
-	readonly getPull: (target: GitHubTarget) => Promise<PullSnapshot>;
+	readonly getPull: (
+		target: GitHubTarget,
+	) => Effect.Effect<PullSnapshot, HostError>;
 	readonly listReviews: (
 		target: GitHubTarget,
-	) => Promise<readonly ReviewEntry[]>;
+	) => Effect.Effect<readonly ReviewEntry[], HostError>;
 	readonly downloadZipball: (
 		target: GitHubTarget,
 		ref: string,
-	) => Promise<Uint8Array>;
+	) => Effect.Effect<Uint8Array, HostError>;
 	readonly createReview: (
 		target: GitHubTarget,
 		body: CreateReviewBody,
-	) => Promise<CreatedReviewOutput>;
+	) => Effect.Effect<CreatedReviewOutput, HostError>;
 }
 
 type Fetcher = typeof globalThis.fetch;
@@ -48,116 +53,119 @@ const headersFor = (): Record<string, string> => {
 	return base;
 };
 
-const relativeName = (name: string): string => {
-	const slash = name.indexOf("/");
+const requestOk = (
+	fetcher: Fetcher,
+	url: URL,
+	init: RequestInit,
+): Effect.Effect<Response, HostError> =>
+	Effect.tryPromise({
+		try: () => fetcher(url, init),
+		catch: hostFailure,
+	}).pipe(Effect.filterOrFail((res) => res.ok, hostFailure));
 
-	if (slash >= 0) {
-		return name.slice(slash + 1);
-	}
+const readJson = <T>(
+	res: Response,
+	decode: (text: string) => T,
+): Effect.Effect<T, HostError> =>
+	Effect.tryPromise({
+		try: async () => decode(await res.text()),
+		catch: hostFailure,
+	});
 
-	return name;
-};
-
-const stripTopDirectory = (zipBytes: Uint8Array): Uint8Array => {
-	const entries = Object.entries(unzipSync(zipBytes));
-	const stripped: Record<string, Uint8Array> = {};
-
-	for (const [name, content] of entries) {
-		const relative = relativeName(name);
-
-		if (relative.length > 0 && !relative.endsWith("/")) {
-			stripped[relative] = content;
-		}
-	}
-
-	return zipSync(stripped);
-};
-
-const ensureOk = (response: Response): Response => {
-	if (!response.ok) {
-		throw new Error(`GitHub HTTP ${response.status}`);
-	}
-
-	return response;
-};
-
-const fetchPull = async (
+const fetchPull = (
 	fetcher: Fetcher,
 	target: GitHubTarget,
-): Promise<PullSnapshot> => {
-	const res = ensureOk(
-		await fetcher(target.pullRequest(), { headers: headersFor() }),
+): Effect.Effect<PullSnapshot, HostError> =>
+	requestOk(fetcher, target.pullRequest(), { headers: headersFor() }).pipe(
+		Effect.flatMap((res) =>
+			readJson(res, (text) => PullsGetResponse.decode(JSON.parse(text))),
+		),
+		Effect.map((wire) => ({
+			state: wire.state,
+			mergeableState: wire.mergeable_state ?? "",
+			changedFiles: wire.changed_files,
+			additions: wire.additions,
+			deletions: wire.deletions,
+			baseSha: wire.base.sha,
+			headSha: wire.head.sha,
+		})),
 	);
-	const wire = PullsGetResponse.decode(JSON.parse(await res.text()));
 
-	return {
-		state: wire.state,
-		mergeableState: wire.mergeable_state ?? "",
-		changedFiles: wire.changed_files,
-		additions: wire.additions,
-		deletions: wire.deletions,
-		baseSha: wire.base.sha,
-		headSha: wire.head.sha,
-	};
-};
-
-const fetchReviews = async (
+const fetchReviews = (
 	fetcher: Fetcher,
 	target: GitHubTarget,
-): Promise<readonly ReviewEntry[]> => {
-	const res = ensureOk(
-		await fetcher(target.reportUrl(), { headers: headersFor() }),
+): Effect.Effect<readonly ReviewEntry[], HostError> =>
+	requestOk(fetcher, target.reportUrl(), { headers: headersFor() }).pipe(
+		Effect.flatMap((res) =>
+			readJson(res, (text) =>
+				PullsListReviewsResponse.decode(JSON.parse(text)),
+			),
+		),
+		Effect.map((wire) =>
+			wire.map((entry) => ({
+				state: entry.state,
+				commitId: entry.commit_id ?? "",
+				body: entry.body,
+			})),
+		),
 	);
-	const wire = PullsListReviewsResponse.decode(JSON.parse(await res.text()));
 
-	return wire.map((entry) => ({
-		state: entry.state,
-		commitId: entry.commit_id ?? "",
-		body: entry.body,
-	}));
-};
-
-const fetchZipball = async (
+const fetchZipball = (
 	fetcher: Fetcher,
 	target: GitHubTarget,
 	ref: string,
-): Promise<Uint8Array> => {
-	const res = ensureOk(
-		await fetcher(target.zipballUrl(ref), { headers: headersFor() }),
+): Effect.Effect<Uint8Array, HostError> =>
+	requestOk(fetcher, target.zipballUrl(ref), { headers: headersFor() }).pipe(
+		Effect.flatMap((res) =>
+			Effect.tryPromise({
+				try: async () =>
+					stripTopDirectory(new Uint8Array(await res.arrayBuffer())),
+				catch: hostFailure,
+			}),
+		),
 	);
 
-	return stripTopDirectory(new Uint8Array(await res.arrayBuffer()));
-};
-
-const postReview = async (
+const postReview = (
 	fetcher: Fetcher,
 	target: GitHubTarget,
 	body: CreateReviewBody,
-): Promise<CreatedReviewOutput> => {
-	const res = ensureOk(
-		await fetcher(target.reportUrl(), {
-			method: "POST",
-			headers: { ...headersFor(), "content-type": "application/json" },
-			body: JSON.stringify(PullsCreateReviewBody.encode(body)),
-		}),
+): Effect.Effect<CreatedReviewOutput, HostError> =>
+	Effect.try({
+		try: () => JSON.stringify(PullsCreateReviewBody.encode(body)),
+		catch: hostFailure,
+	}).pipe(
+		Effect.flatMap((encoded) =>
+			requestOk(fetcher, target.reportUrl(), {
+				method: "POST",
+				headers: { ...headersFor(), "content-type": "application/json" },
+				body: encoded,
+			}),
+		),
+		Effect.flatMap((res) =>
+			readJson(res, (text) =>
+				PullsCreateReviewResponse.decode(JSON.parse(text)),
+			),
+		),
 	);
-
-	return PullsCreateReviewResponse.decode(JSON.parse(await res.text()));
-};
 
 const createGitHubClient = (
 	fetcher: Fetcher = globalThis.fetch,
 ): GitHubClient => ({
-	getPull: (target: GitHubTarget): Promise<PullSnapshot> =>
+	getPull: (target: GitHubTarget): Effect.Effect<PullSnapshot, HostError> =>
 		fetchPull(fetcher, target),
-	listReviews: (target: GitHubTarget): Promise<readonly ReviewEntry[]> =>
+	listReviews: (
+		target: GitHubTarget,
+	): Effect.Effect<readonly ReviewEntry[], HostError> =>
 		fetchReviews(fetcher, target),
-	downloadZipball: (target: GitHubTarget, ref: string): Promise<Uint8Array> =>
-		fetchZipball(fetcher, target, ref),
+	downloadZipball: (
+		target: GitHubTarget,
+		ref: string,
+	): Effect.Effect<Uint8Array, HostError> => fetchZipball(fetcher, target, ref),
 	createReview: (
 		target: GitHubTarget,
 		body: CreateReviewBody,
-	): Promise<CreatedReviewOutput> => postReview(fetcher, target, body),
+	): Effect.Effect<CreatedReviewOutput, HostError> =>
+		postReview(fetcher, target, body),
 });
 
 export type { GitHubClient };

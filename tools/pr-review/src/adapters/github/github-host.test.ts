@@ -40,12 +40,14 @@ const createdReview: CreatedReviewOutput = {
 };
 
 const clientWith = (overrides: Partial<GitHubClient> = {}): GitHubClient => ({
-	getPull: (): Promise<PullSnapshot> => Promise.resolve(samplePr),
-	listReviews: (): Promise<readonly ReviewEntry[]> => Promise.resolve([]),
-	downloadZipball: (): Promise<Uint8Array> =>
-		Promise.resolve(zipSync({ "a.ts": strToU8("x") })),
-	createReview: (): Promise<CreatedReviewOutput> =>
-		Promise.resolve(createdReview),
+	getPull: (): Effect.Effect<PullSnapshot, HostError> =>
+		Effect.succeed(samplePr),
+	listReviews: (): Effect.Effect<readonly ReviewEntry[], HostError> =>
+		Effect.succeed([]),
+	downloadZipball: (): Effect.Effect<Uint8Array, HostError> =>
+		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
+	createReview: (): Effect.Effect<CreatedReviewOutput, HostError> =>
+		Effect.succeed(createdReview),
 	...overrides,
 });
 
@@ -80,15 +82,15 @@ it("getChange rejects already-reviewed, closed, oversized, and failing PRs", asy
 	};
 
 	const results = await Promise.all([
-		failureOf({ listReviews: () => Promise.resolve([reviewedEntry]) }),
+		failureOf({ listReviews: () => Effect.succeed([reviewedEntry]) }),
 		failureOf({
-			getPull: () => Promise.resolve({ ...samplePr, state: "closed" }),
+			getPull: () => Effect.succeed({ ...samplePr, state: "closed" }),
 		}),
 		failureOf({
 			getPull: () =>
-				Promise.resolve({ ...samplePr, changedFiles: OVERSIZED_FILES }),
+				Effect.succeed({ ...samplePr, changedFiles: OVERSIZED_FILES }),
 		}),
-		failureOf({ getPull: () => Promise.reject(new Error("boom")) }),
+		failureOf({ getPull: () => Effect.fail(HostError) }),
 	]);
 
 	assert.deepEqual(results, [AlreadyReviewed, Refused, TooLarge, HostError]);
