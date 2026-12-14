@@ -30,8 +30,11 @@ type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
 
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
+
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
+
 const sampleTarget = TargetUrl.of("/repo@main..head");
+
 const pendingReview: ReviewRecord = {
 	targetUrl: sampleTarget.address(),
 	posting: "pending",

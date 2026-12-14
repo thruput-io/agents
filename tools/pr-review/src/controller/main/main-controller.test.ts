@@ -39,7 +39,9 @@ const sampleRule: Rule = {
 	parent: "Fail fast",
 	body: "Never swallow [[Exception]]s.",
 };
+
 const cleanVerdict: Verdict = { ruleId: sampleRule.id, type: "clean" };
+
 const stubFor = (
 	verdicts: readonly Verdict[],
 	posting: PostingState = "pending",
@@ -55,6 +57,7 @@ const stubFor = (
 });
 
 const emptyArchive = Archive.of(new Uint8Array());
+
 const okHost = (url: TargetUrl): Host => ({
 	canHandle: (): Effect.Effect<TargetUrl, UnknownFormat> => Effect.succeed(url),
 	getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
@@ -111,17 +114,30 @@ it("prepare unpacks, spawns probes, and returns session and rules", async () => 
 			}),
 		terminate: (probe: Probe): Effect.Effect<Probe> => Effect.succeed(probe),
 	};
+
 	const result = await Effect.runPromise(
 		controllerOf(okHost(url), workdirForStub(stubFor([])), agent).prepare(
 			url,
 			"/work",
 		),
 	);
+
 	assert.deepEqual(
 		[result, spawned],
 		[["/work/session-1", [sampleRule]], ["Failure Handling"]],
 	);
 });
+
+const prepareFailureOf = (
+	host: Host,
+	agent: Agent,
+	url: TargetUrl,
+): Promise<NotReviewable | NotStarted | WorkdirFailed> =>
+	Effect.runPromise(
+		Effect.flip(
+			controllerOf(host, workdirForStub(stubFor([])), agent).prepare(url, "/w"),
+		),
+	);
 
 it("prepare propagates host and agent failures", async () => {
 	const url = TargetUrl.of("bad");
@@ -134,26 +150,12 @@ it("prepare propagates host and agent failures", async () => {
 		...silentAgent,
 		spawn: (): Effect.Effect<Probe, NotStarted> => Effect.fail(NotStarted),
 	};
+
 	const [hostErr, agentErr] = await Promise.all([
-		Effect.runPromise(
-			Effect.flip(
-				controllerOf(
-					failingHost,
-					workdirForStub(stubFor([])),
-					failingAgent,
-				).prepare(url, "/w"),
-			),
-		),
-		Effect.runPromise(
-			Effect.flip(
-				controllerOf(
-					okHost(url),
-					workdirForStub(stubFor([])),
-					failingAgent,
-				).prepare(url, "/w"),
-			),
-		),
+		prepareFailureOf(failingHost, failingAgent, url),
+		prepareFailureOf(okHost(url), failingAgent, url),
 	]);
+
 	assert.deepEqual([hostErr, agentErr], [UnknownFormat, NotStarted]);
 });
 
@@ -163,6 +165,7 @@ it("status lists only unjudged rules and fails on broken workdir", async () => {
 		ensure: (): Effect.Effect<ValidatedWorkdir, WorkdirFailed> =>
 			Effect.fail(WorkdirFailed),
 	});
+
 	const open = await Effect.runPromise(
 		controllerOf(okHost(url), workdirForStub(stubFor([])), silentAgent).status(
 			"/w/s",
@@ -178,6 +181,7 @@ it("status lists only unjudged rules and fails on broken workdir", async () => {
 	const err = await Effect.runPromise(
 		Effect.flip(controllerOf(okHost(url), broken, silentAgent).status("/w/s")),
 	);
+
 	assert.deepEqual(
 		[open, done, err],
 		[["/w/s", [sampleRule], "pending"], ["/w/s", [], "posted"], WorkdirFailed],
