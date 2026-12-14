@@ -59,12 +59,12 @@ const pendingReview: ReviewRecord = {
 };
 
 const memoryPersistence = (): Persistence => {
-	const state = { ledger: emptyLedger };
+	let current: Ledger = emptyLedger;
 	return {
-		read: (): Promise<Ledger> => Promise.resolve(state.ledger),
+		read: (): Promise<Ledger> => Promise.resolve(current),
 		write: (filePath: URL, ledger: Ledger): Promise<Ledger> => {
-			writeFileSync(filePath, JSON.stringify(ledger));
-			state.ledger = ledger;
+			writeFileSync(filePath, "saved");
+			current = ledger;
 			return Promise.resolve(ledger);
 		},
 		readReview: (): Promise<ReviewRecord> => Promise.resolve(pendingReview),

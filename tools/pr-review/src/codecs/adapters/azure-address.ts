@@ -22,46 +22,48 @@ const toParts = (
 	apiBase: string,
 	org: string | undefined,
 	groups: Record<string, string | undefined> | undefined,
-): AzureParts | undefined => {
+): Effect.Effect<AzureParts, UnknownFormat> => {
 	if (org === undefined || groups === undefined) {
-		return undefined;
+		return Effect.fail(UnknownFormat);
 	}
 
 	const { project, repo, id } = groups;
 
 	if (project === undefined || repo === undefined || id === undefined) {
-		return undefined;
+		return Effect.fail(UnknownFormat);
 	}
 
-	return {
+	return Effect.succeed({
 		apiBase,
 		organization: org,
 		project,
 		repository: repo,
 		pullRequestId: Number(id),
-	};
+	});
 };
 
 const devAzureParts = (
 	apiBase: string,
 	pathname: string,
-): AzureParts | undefined => {
+): Effect.Effect<AzureParts, UnknownFormat> => {
 	const groups = DEV_AZURE_PATH.exec(pathname)?.groups;
 
 	if (groups === undefined) {
-		return undefined;
+		return Effect.fail(UnknownFormat);
 	}
 
 	const { org } = groups;
 	return toParts(apiBase, org, groups);
 };
 
-const visualStudioParts = (parsed: URL): AzureParts | undefined => {
+const visualStudioParts = (
+	parsed: URL,
+): Effect.Effect<AzureParts, UnknownFormat> => {
 	const hostGroups = VISUALSTUDIO_HOST.exec(parsed.hostname)?.groups;
 	const pathGroups = VISUALSTUDIO_PATH.exec(parsed.pathname)?.groups;
 
 	if (hostGroups === undefined) {
-		return undefined;
+		return Effect.fail(UnknownFormat);
 	}
 
 	const { org } = hostGroups;
@@ -71,17 +73,9 @@ const visualStudioParts = (parsed: URL): AzureParts | undefined => {
 const partsFrom = (
 	parsed: URL,
 	configuredApiUrl: string | undefined,
-): AzureParts | undefined => {
+): Effect.Effect<AzureParts, UnknownFormat> => {
 	if (parsed.protocol === "https:" && parsed.hostname === "dev.azure.com") {
 		return devAzureParts("https://dev.azure.com", parsed.pathname);
-	}
-
-	if (parsed.protocol === "https:") {
-		const legacy = visualStudioParts(parsed);
-
-		if (legacy !== undefined) {
-			return legacy;
-		}
 	}
 
 	if (
@@ -91,7 +85,11 @@ const partsFrom = (
 		return devAzureParts(configuredApiUrl, parsed.pathname);
 	}
 
-	return undefined;
+	if (parsed.protocol === "https:") {
+		return visualStudioParts(parsed);
+	}
+
+	return Effect.fail(UnknownFormat);
 };
 
 class AzureTarget {
@@ -110,15 +108,8 @@ class AzureTarget {
 			try: () => new URL(url.address()),
 			catch: (): UnknownFormat => UnknownFormat,
 		}).pipe(
-			Effect.flatMap((parsed) => {
-				const parts = partsFrom(parsed, configuredApiUrl);
-
-				if (parts === undefined) {
-					return Effect.fail(UnknownFormat);
-				}
-
-				return Effect.succeed(new AzureTarget(parts));
-			}),
+			Effect.flatMap((parsed) => partsFrom(parsed, configuredApiUrl)),
+			Effect.map((parts) => new AzureTarget(parts)),
 		);
 	}
 

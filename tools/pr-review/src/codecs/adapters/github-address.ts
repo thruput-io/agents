@@ -19,7 +19,7 @@ const MAX_DIFF = 3000;
 
 interface PullSnapshot {
 	readonly state: string;
-	readonly mergeableState: string;
+	readonly mergeableState: string | null | undefined;
 	readonly changedFiles: number;
 	readonly additions: number;
 	readonly deletions: number;
@@ -29,7 +29,7 @@ interface PullSnapshot {
 
 interface ReviewEntry {
 	readonly state: string;
-	readonly commitId: string;
+	readonly commitId: string | null;
 	readonly body: string;
 }
 
@@ -43,19 +43,19 @@ interface GitHubParts {
 const apiBaseFor = (
 	parsed: URL,
 	configuredApiUrl: string | undefined,
-): string | undefined => {
+): Effect.Effect<string, UnknownFormat> => {
 	if (parsed.protocol === "https:" && parsed.hostname === "github.com") {
-		return "https://api.github.com";
+		return Effect.succeed("https://api.github.com");
 	}
 
 	if (
 		configuredApiUrl !== undefined &&
 		parsed.origin === new URL(configuredApiUrl).origin
 	) {
-		return configuredApiUrl;
+		return Effect.succeed(configuredApiUrl);
 	}
 
-	return undefined;
+	return Effect.fail(UnknownFormat);
 };
 
 class GitHubTarget {
@@ -84,10 +84,9 @@ class GitHubTarget {
 		parsed: URL,
 		configuredApiUrl: string | undefined,
 	): Effect.Effect<GitHubTarget, UnknownFormat> {
-		const apiBase = apiBaseFor(parsed, configuredApiUrl);
 		const groups = PULL_PATH.exec(parsed.pathname)?.groups;
 
-		if (apiBase === undefined || groups === undefined) {
+		if (groups === undefined) {
 			return Effect.fail(UnknownFormat);
 		}
 
@@ -97,13 +96,16 @@ class GitHubTarget {
 			return Effect.fail(UnknownFormat);
 		}
 
-		return Effect.succeed(
-			new GitHubTarget({
-				apiBase,
-				owner,
-				repo,
-				pullNumber: Number(pullNumber),
-			}),
+		return apiBaseFor(parsed, configuredApiUrl).pipe(
+			Effect.map(
+				(apiBase) =>
+					new GitHubTarget({
+						apiBase,
+						owner,
+						repo,
+						pullNumber: Number(pullNumber),
+					}),
+			),
 		);
 	}
 

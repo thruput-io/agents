@@ -63,7 +63,7 @@ const fetchPull = (
 		),
 		Effect.map((wire) => ({
 			status: wire.status,
-			mergeStatus: wire.mergeStatus ?? "",
+			mergeStatus: wire.mergeStatus,
 			baseSha: wire.lastMergeTargetCommit.commitId,
 			headSha: wire.lastMergeSourceCommit.commitId,
 		})),
@@ -92,7 +92,7 @@ const fetchThreads = (
 		Effect.map((wire) =>
 			wire.value.map((thread) => ({
 				deleted: thread.isDeleted === true,
-				firstComment: thread.comments[0]?.content ?? "",
+				firstComment: thread.comments[0]?.content,
 			})),
 		),
 	);

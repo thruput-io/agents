@@ -7,14 +7,14 @@ import type { TargetUrl } from "../../domain/target-url.ts";
 
 interface AzurePullSnapshot {
 	readonly status: string;
-	readonly mergeStatus: string;
+	readonly mergeStatus: string | null | undefined;
 	readonly baseSha: string;
 	readonly headSha: string;
 }
 
 interface AzureThreadEntry {
 	readonly deleted: boolean;
-	readonly firstComment: string;
+	readonly firstComment: string | null | undefined;
 }
 
 const checkReviewable = (
@@ -24,6 +24,7 @@ const checkReviewable = (
 	const reviewed = threads.some(
 		(thread) =>
 			!thread.deleted &&
+			typeof thread.firstComment === "string" &&
 			thread.firstComment.startsWith("**Verdict:") &&
 			thread.firstComment.includes(pr.headSha),
 	);

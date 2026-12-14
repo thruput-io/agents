@@ -42,6 +42,8 @@ const sampleRule: Rule = {
 
 const cleanVerdict: Verdict = { ruleId: sampleRule.id, type: "clean" };
 
+const savedPostings: PostingState[] = [];
+
 const stubFor = (
 	verdicts: readonly Verdict[],
 	posting: PostingState = "pending",
@@ -53,7 +55,9 @@ const stubFor = (
 	report: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
 	verdicts,
 	posting,
-	onSave: (): void => undefined,
+	onSave: (state: PostingState): void => {
+		savedPostings.push(state);
+	},
 });
 
 const emptyArchive = Archive.of(new Uint8Array());

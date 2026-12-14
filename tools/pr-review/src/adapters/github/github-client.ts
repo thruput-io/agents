@@ -98,7 +98,7 @@ const fetchPull = (
 		),
 		Effect.map((wire) => ({
 			state: wire.state,
-			mergeableState: wire.mergeable_state ?? "",
+			mergeableState: wire.mergeable_state,
 			changedFiles: wire.changed_files,
 			additions: wire.additions,
 			deletions: wire.deletions,
@@ -123,7 +123,7 @@ const fetchReviews = (
 		Effect.map((wire) =>
 			wire.map((entry) => ({
 				state: entry.state,
-				commitId: entry.commit_id ?? "",
+				commitId: entry.commit_id,
 				body: entry.body,
 			})),
 		),

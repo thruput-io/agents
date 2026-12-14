@@ -99,7 +99,7 @@ it("postReport posts inline threads, file-level findings, summary, and votes", a
 	const inlinePaths = threads
 		.filter(isInlineThread)
 		.map((t) => t.threadContext.filePath);
-	const fileSummary = threads.at(-1)?.comments[0]?.content ?? "";
+	const fileSummary = String(threads.at(-1)?.comments[0]?.content);
 
 	assert.deepEqual(
 		[votes.map((v) => v.vote), inlinePaths, fileSummary.includes("`src/b.cs`")],

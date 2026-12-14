@@ -11,18 +11,19 @@ const relativeName = (name: string): string => {
 };
 
 const stripTopDirectory = (zipBytes: Uint8Array): Uint8Array => {
-	const entries = Object.entries(unzipSync(zipBytes));
-	const stripped: Record<string, Uint8Array> = {};
+	const entries = Object.entries(unzipSync(zipBytes)).flatMap(
+		([name, content]): (readonly [string, Uint8Array])[] => {
+			const relative = relativeName(name);
 
-	for (const [name, content] of entries) {
-		const relative = relativeName(name);
+			if (relative.length > 0 && !relative.endsWith("/")) {
+				return [[relative, content] as const];
+			}
 
-		if (relative.length > 0 && !relative.endsWith("/")) {
-			stripped[relative] = content;
-		}
-	}
+			return [];
+		},
+	);
 
-	return zipSync(stripped);
+	return zipSync(Object.fromEntries(entries));
 };
 
 export { stripTopDirectory };
