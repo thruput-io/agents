@@ -1,8 +1,8 @@
 import { Effect } from "effect";
 import type { z } from "zod";
 import type { PageErrorResponse } from "../../domain/errors.ts";
-import { Page } from "../../domain/page.ts";
 import type { PageStanding } from "../../domain/pages.ts";
+import { Surface } from "../../domain/surface.ts";
 import {
 	Page200Response,
 	PageDefaultResponse,
@@ -16,7 +16,7 @@ const encode = (
 > =>
 	result.pipe(
 		Effect.map(([steps, total, surface]: PageStanding) => {
-			const file = Page.shapeOf(surface);
+			const file = Surface.shapeOf(surface);
 
 			return Page200Response.encode({
 				page: steps.length,

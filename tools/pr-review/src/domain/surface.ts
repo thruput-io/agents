@@ -3,7 +3,7 @@ import type {
 	SurfaceFile,
 } from "../generated/domain/domain.g.ts";
 
-class Page {
+class Surface {
 	private readonly file: SurfaceFile;
 
 	private constructor(file: SurfaceFile) {
@@ -11,11 +11,11 @@ class Page {
 		Object.freeze(this);
 	}
 
-	static of(file: SurfaceFile): Page {
-		return new Page(file);
+	static of(file: SurfaceFile): Surface {
+		return new Surface(file);
 	}
 
-	static shapeOf(surface: Page): SurfaceFile {
+	static shapeOf(surface: Surface): SurfaceFile {
 		return surface.file;
 	}
 
@@ -36,4 +36,4 @@ class Page {
 	}
 }
 
-export { Page };
+export { Surface };

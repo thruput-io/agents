@@ -3,7 +3,7 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { Forward } from "../domain/forward.ts";
 import { Instructions } from "../domain/instructions.ts";
-import { Page } from "../domain/page.ts";
+import { Surface } from "../domain/surface.ts";
 import type { Rule } from "../generated/domain/domain.g.ts";
 import { encode as encodeAck } from "./sub/ack-response.ts";
 import { encode as encodeDefine } from "./sub/define-response.ts";
@@ -53,7 +53,7 @@ it("a definition is answered as its text", () => {
 });
 
 it("a page view is answered with its 1-based page number, total, path, and surface/context fragments", () => {
-	const surface = Page.of({
+	const surface = Surface.of({
 		path: "a.ts",
 		fragments: [
 			{ kind: "context", lines: ["before"] },

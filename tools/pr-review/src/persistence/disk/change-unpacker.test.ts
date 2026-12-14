@@ -9,8 +9,8 @@ import { Archive } from "../../domain/archive.ts";
 import { HostError } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
-import { Page } from "../../domain/page.ts";
 import type { Pages } from "../../domain/pages.ts";
+import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { diskChangeUnpacker } from "./change-unpacker.ts";
 import { pagesIn } from "./diff-pages.ts";
@@ -82,7 +82,7 @@ const expectedSurfaces: readonly object[] = [
 const stepsOf = (count: number): readonly Forward[] =>
 	Array.from({ length: count }, () => Forward.create());
 
-const allSurfacesFrom = (pages: Pages): Promise<readonly Page[]> =>
+const allSurfacesFrom = (pages: Pages): Promise<readonly Surface[]> =>
 	Effect.runPromise(
 		pages
 			.total()
@@ -108,7 +108,7 @@ it("unpacks head files, strips .git, and emits whole-file surface and context fr
 
 	assert.deepEqual(
 		[
-			surfaces.map(Page.shapeOf),
+			surfaces.map(Surface.shapeOf),
 			firstSurface.covers({ file: "src/one.ts", line: 7 }),
 			firstSurface.covers({ file: "src/one.ts", line: 1 }),
 			firstSurface.covers({ file: "src/one.ts" }),

@@ -46,12 +46,14 @@ interface PageView {
 	readonly page: number;
 	readonly total: number;
 	readonly path: string;
-	readonly hunks: readonly {
-		readonly lines: readonly {
-			readonly kind: string;
-			readonly anchor?: string;
-		}[];
-	}[];
+	readonly fragments: readonly (
+		| {
+				readonly kind: "surface";
+				readonly side: "head";
+				readonly lines: readonly { readonly idToReportViolationOn: string }[];
+		  }
+		| { readonly kind: "context"; readonly lines: readonly string[] }
+	)[];
 }
 
 interface AzurePull {
@@ -200,10 +202,10 @@ it("tools/pr-review reviews real Azure DevOps PR #64528 end-to-end and posts inl
 			`Missing expected changed files in ${JSON.stringify(paths)}`,
 		);
 		const anchors = pages
-			.flatMap((p) => p.hunks)
-			.flatMap((h) => h.lines)
-			.filter((l) => l.kind === "added")
-			.map((l) => l.anchor);
+			.flatMap((p) => p.fragments)
+			.filter((f) => f.kind === "surface")
+			.flatMap((f) => f.lines)
+			.map((l) => l.idToReportViolationOn);
 		assert.equal(anchors.includes(VIOLATION_ANCHOR), true);
 
 		const allPayloads = ALL_PROBES.flatMap((name) => {

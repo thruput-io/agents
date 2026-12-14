@@ -17,8 +17,8 @@ import type {
 	Workdir,
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
-import { Page } from "../../domain/page.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { PagingController } from "./paging-controller.ts";
 
@@ -61,13 +61,13 @@ const pagesReturning =
 	(): Pages => ({
 		total: (): Effect.Effect<readonly Forward[], NoPage> =>
 			Effect.succeed([Forward.create()]),
-		at: (): Effect.Effect<Page, NoPage> => Effect.fail(NoPage),
+		at: (): Effect.Effect<Surface, NoPage> => Effect.fail(NoPage),
 		viewAt: (): Effect.Effect<PageStanding, NoPage> => view,
 	});
 
 it("page returns the opaque surface standing when the probe is acknowledged", async () => {
 	const step = Forward.create();
-	const surface = Page.of({
+	const surface = Surface.of({
 		path: "src/a.ts",
 		fragments: [
 			{

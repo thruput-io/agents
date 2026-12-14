@@ -1,5 +1,5 @@
 import { structuredPatch } from "diff";
-import { Page } from "../../domain/page.ts";
+import { Surface } from "../../domain/surface.ts";
 import { SurfaceFile } from "../../generated/domain/domain.g.ts";
 
 type SurfaceFragmentItem = SurfaceFile["fragments"][number];
@@ -90,11 +90,7 @@ const surfaceForFile = (
 	filepath: string,
 	baseText: string,
 	headText: string,
-): readonly Page[] => {
-	if (headText.length === 0) {
-		return [];
-	}
-
+): readonly Surface[] => {
 	const added = addedLineNumbers(filepath, baseText, headText);
 
 	if (added.size === 0) {
@@ -102,7 +98,7 @@ const surfaceForFile = (
 	}
 
 	return [
-		Page.of(
+		Surface.of(
 			SurfaceFile.decode({
 				path: filepath,
 				fragments: buildFragments(filepath, linesOf(headText), added),

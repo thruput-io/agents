@@ -4,8 +4,8 @@ import { Effect } from "effect";
 import { unzipSync } from "fflate";
 import { NoPage } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
-import type { Page } from "../../domain/page.ts";
 import type { PageStanding, Pages } from "../../domain/pages.ts";
+import type { Surface } from "../../domain/surface.ts";
 import { surfaceForFile } from "./surface-fragments.ts";
 
 type ExtractedFiles = Readonly<Record<string, Uint8Array>>;
@@ -64,7 +64,25 @@ const walkFiles = async (
 	return nested.flat();
 };
 
-const readPages = async (directory: string): Promise<readonly Page[]> => {
+const pagesForFile = (
+	filepath: string,
+	baseFiles: ExtractedFiles,
+	headFiles: ExtractedFiles,
+): readonly Surface[] => {
+	const headBytes = headFiles[filepath];
+
+	if (headBytes === undefined) {
+		return [];
+	}
+
+	return surfaceForFile(
+		filepath,
+		textOf(baseFiles[filepath]),
+		textOf(headBytes),
+	);
+};
+
+const readPages = async (directory: string): Promise<readonly Surface[]> => {
 	const [baseBytes, headEntries] = await Promise.all([
 		readFile(join(directory, BASE_ARCHIVE)),
 		walkFiles(join(directory, REPO_DIR), ""),
@@ -82,21 +100,15 @@ const readPages = async (directory: string): Promise<readonly Page[]> => {
 
 	return paths
 		.filter((filepath) => !sameBytes(baseFiles[filepath], headFiles[filepath]))
-		.flatMap((filepath) =>
-			surfaceForFile(
-				filepath,
-				textOf(baseFiles[filepath]),
-				textOf(headFiles[filepath]),
-			),
-		);
+		.flatMap((filepath) => pagesForFile(filepath, baseFiles, headFiles));
 };
 
 const pagesIn = (directory: string): Pages => {
-	const load = (): Effect.Effect<readonly Page[], NoPage> =>
+	const load = (): Effect.Effect<readonly Surface[], NoPage> =>
 		Effect.tryPromise({ try: () => readPages(directory), catch: () => NoPage });
 	const total = (): Effect.Effect<readonly Forward[], NoPage> =>
 		load().pipe(Effect.map((pages) => pages.map(() => Forward.create())));
-	const at = (steps: readonly Forward[]): Effect.Effect<Page, NoPage> =>
+	const at = (steps: readonly Forward[]): Effect.Effect<Surface, NoPage> =>
 		load().pipe(
 			Effect.flatMap((pages) =>
 				Effect.fromNullishOr(pages[steps.length - 1]).pipe(
@@ -110,7 +122,7 @@ const pagesIn = (directory: string): Pages => {
 		at,
 		viewAt: (steps: readonly Forward[]): Effect.Effect<PageStanding, NoPage> =>
 			Effect.all([at(steps), total()]).pipe(
-				Effect.map(([page, all]): PageStanding => [steps, all, page]),
+				Effect.map(([surface, all]): PageStanding => [steps, all, surface]),
 			),
 	};
 };

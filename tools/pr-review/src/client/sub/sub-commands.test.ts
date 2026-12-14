@@ -30,8 +30,8 @@ import type {
 	Workdir,
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
-import { Page } from "../../domain/page.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { run } from "../common/runner.ts";
 import { probeUsage, subTool } from "./sub-commands.ts";
@@ -56,7 +56,7 @@ const told = Instructions.of([
 ]);
 
 const step = Forward.create();
-const surface = Page.of({
+const surface = Surface.of({
 	path: "src/a.ts",
 	fragments: [
 		{
@@ -108,7 +108,7 @@ const workdirOf = (): Workdir => ({
 const pagesOf = (): Pages => ({
 	total: (): Effect.Effect<readonly Forward[], NoPage> =>
 		Effect.succeed([step]),
-	at: (): Effect.Effect<Page, NoPage> => Effect.fail(NoPage),
+	at: (): Effect.Effect<Surface, NoPage> => Effect.fail(NoPage),
 	viewAt: (): Effect.Effect<PageStanding, NoPage> =>
 		Effect.succeed(pageStanding),
 });
