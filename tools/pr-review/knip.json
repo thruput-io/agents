@@ -1,0 +1,19 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"entry": [
+		"src/client/main/review-tool.ts!",
+		"src/client/sub/review-tool-probe.ts!",
+		"mock-server/serve.ts",
+		"src/**/*.narrow-test.ts",
+		"integration-test/*.integration-test.ts"
+	],
+	"project": [
+		"src/**/*.ts!",
+		"!src/**/*.test.ts!",
+		"!src/**/*.narrow-test.ts!",
+		"!src/**/*.test-support.ts!",
+		"!src/architecture.ts!",
+		"integration-test/**/*.ts",
+		"mock-server/**/*.ts"
+	]
+}
