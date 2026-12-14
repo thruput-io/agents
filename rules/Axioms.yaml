@@ -71,11 +71,3 @@ axioms:
     passage: Analects XIII.III
     text: If names be not correct, language is not in accordance with the truth of things. If language be not in accordance with the truth of things, affairs cannot be carried on to success.
     url: https://en.wikisource.org/wiki/The_Chinese_Classics/Volume_1/Confucian_Analects/XIII
-- id: Standing Still Is Falling Behind
-  parent: Joy Through Craft
-  body: |
-    Software surrounded by a moving ecosystem decays the moment it stops moving with it.
-  analect:
-    passage: Analects IX.XVI
-    text: The Master standing by a stream, said, "It passes on just like this, not ceasing day or night!"
-    url: https://en.wikisource.org/wiki/The_Chinese_Classics/Volume_1/Confucian_Analects/IX

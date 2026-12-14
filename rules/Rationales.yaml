@@ -260,17 +260,16 @@ rationales:
   - marker: SHOULD
     body: |
       Group [[Calls over the network]] together and minimize round-trips.
-- id: Live at head over version pinning
-  parent: Standing Still Is Falling Behind
+- id: Standing Still Is Falling Behind
+  parent: Easy to Change
   body: |
-    Holding software on an older release trades small, predictable updates for silent drift and Hyrum's Law coupling
-    until a security disclosure or transitive diamond conflict forces an unpracticed multi-version leap under pressure,
-    as Titus Winters details in *Software Engineering at Google*
+    Software surrounded by a moving ecosystem decays the moment it stops moving with it. Holding dependencies on older
+    releases sacrifices [[Currency of Tools and Libraries]], trading small, predictable updates for silent drift and
+    Hyrum's Law coupling until a security disclosure or transitive conflict forces an unpracticed multi-version leap
+    under pressure, as Titus Winters details in *Software Engineering at Google*
     ([Nothing Changes](https://abseil.io/resources/swe-book/html/ch21.html#nothing_changes_left_parenthesisaka_the);
     [Importing](https://abseil.io/resources/swe-book/html/ch21.html#how_google_handles_importing_dependende)).
-    Depending on the [[Latest version]] removes version choice
-    ([Live at Head](https://abseil.io/resources/swe-book/html/ch21.html#live_at_head)), and absorbing each release as
-    it arrives keeps every upgrade small and routine
+    Absorbing each [[Latest version]] as it arrives keeps every upgrade small and routine
     ([Martin Fowler, Frequency Reduces Difficulty](https://martinfowler.com/bliki/FrequencyReducesDifficulty.html)).
     Where [[Static code analysis]] and [[Test]]s verify the result of a [[Build-time artifact]] before merge,
     pre-releases carry no unverified risk into production while surfacing upstream changes earliest.
