@@ -15,17 +15,17 @@ it("parses a GitHub PR URL, strips trailing path/query/hash, and extracts coordi
 		`https://github.com/thruput-io/agents/pull/${PUBLIC_PR}/files?w=1#diff-1`,
 	);
 
-	const target = Effect.runSync(encode(url, undefined));
+	const coords = Effect.runSync(encode(url, undefined));
 
-	assert.deepEqual(target.coordinates(), ["thruput-io", "agents", PUBLIC_PR]);
+	assert.deepEqual(coords, ["thruput-io", "agents", PUBLIC_PR]);
 });
 
 it("accepts a PR URL matching configured GITHUB_API_URL origin", () => {
 	const url = TargetUrl.of(`http://127.0.0.1:4321/org/repo/pull/${CUSTOM_PR}`);
 
-	const target = Effect.runSync(encode(url, "http://127.0.0.1:4321"));
+	const coords = Effect.runSync(encode(url, "http://127.0.0.1:4321"));
 
-	assert.deepEqual(target.coordinates(), ["org", "repo", CUSTOM_PR]);
+	assert.deepEqual(coords, ["org", "repo", CUSTOM_PR]);
 });
 
 it("rejects non-GitHub URLs, local git ranges, and non-PR paths", () => {

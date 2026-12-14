@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
-import {
-	encode,
-	type GitHubTarget,
-} from "../../codecs/adapters/github-address.ts";
+import { encode } from "../../codecs/adapters/github-address.ts";
 import { HostError } from "../../domain/errors.ts";
 import type { Verdict } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
@@ -82,7 +79,7 @@ const recordingClient = (sent: CreateReviewBody[]): GitHubClient => ({
 	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
 	createReview: (
-		_target: GitHubTarget,
+		_coords: readonly [string, string, number],
 		body: CreateReviewBody,
 	): Effect.Effect<CreatedReview, Error> =>
 		Effect.sync(() => {

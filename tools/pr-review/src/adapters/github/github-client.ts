@@ -1,6 +1,5 @@
 import { env } from "node:process";
 import { Effect } from "effect";
-import type { GitHubTarget } from "../../codecs/adapters/github-address.ts";
 import {
 	type CreatedReview,
 	type CreateReviewBody,
@@ -14,16 +13,18 @@ import {
 import { stripTopDirectory } from "./github-zip.ts";
 
 interface GitHubClient {
-	readonly getPull: (target: GitHubTarget) => Effect.Effect<PullRequest, Error>;
+	readonly getPull: (
+		coords: readonly [string, string, number],
+	) => Effect.Effect<PullRequest, Error>;
 	readonly listReviews: (
-		target: GitHubTarget,
+		coords: readonly [string, string, number],
 	) => Effect.Effect<readonly PullRequestReview[], Error>;
 	readonly downloadZipball: (
-		target: GitHubTarget,
+		coords: readonly [string, string],
 		ref: string,
 	) => Effect.Effect<Uint8Array, Error>;
 	readonly createReview: (
-		target: GitHubTarget,
+		coords: readonly [string, string, number],
 		body: CreateReviewBody,
 	) => Effect.Effect<CreatedReview, Error>;
 }
@@ -62,6 +63,7 @@ const requestInit = (): RequestInit => {
 };
 
 const httpError = (status: number): Error => new Error(`GitHub HTTP ${status}`);
+
 const callError = (): Error => new Error("GitHub request failed");
 
 const checkStatus = <R extends { readonly status: number }>(
@@ -76,12 +78,10 @@ const checkStatus = <R extends { readonly status: number }>(
 
 const fetchZipball = (
 	api: GeneratedGitHubApi,
-	target: GitHubTarget,
+	[owner, repo]: readonly [string, string],
 	ref: string,
-): Effect.Effect<Uint8Array, Error> => {
-	const [owner, repo] = target.coordinates();
-
-	return checkStatus(() =>
+): Effect.Effect<Uint8Array, Error> =>
+	checkStatus(() =>
 		api.reposDownloadZipballArchive(owner, repo, ref, requestInit()),
 	).pipe(
 		Effect.flatMap((res) =>
@@ -92,38 +92,37 @@ const fetchZipball = (
 			}),
 		),
 	);
-};
 
 const createGitHubClient = (
 	api: GeneratedGitHubApi = generatedApi,
 ): GitHubClient => ({
-	getPull: (target: GitHubTarget): Effect.Effect<PullRequest, Error> => {
-		const [owner, repo, num] = target.coordinates();
-		return checkStatus(() =>
-			api.pullsGet(owner, repo, num, requestInit()),
-		).pipe(Effect.map((res) => res.data));
-	},
-	listReviews: (
-		target: GitHubTarget,
-	): Effect.Effect<readonly PullRequestReview[], Error> => {
-		const [owner, repo, num] = target.coordinates();
-		return checkStatus(() =>
+	getPull: ([owner, repo, num]: readonly [
+		string,
+		string,
+		number,
+	]): Effect.Effect<PullRequest, Error> =>
+		checkStatus(() => api.pullsGet(owner, repo, num, requestInit())).pipe(
+			Effect.map((res) => res.data),
+		),
+	listReviews: ([owner, repo, num]: readonly [
+		string,
+		string,
+		number,
+	]): Effect.Effect<readonly PullRequestReview[], Error> =>
+		checkStatus(() =>
 			api.pullsListReviews(owner, repo, num, requestInit()),
-		).pipe(Effect.map((res) => res.data));
-	},
+		).pipe(Effect.map((res) => res.data)),
 	downloadZipball: (
-		target: GitHubTarget,
+		coords: readonly [string, string],
 		ref: string,
-	): Effect.Effect<Uint8Array, Error> => fetchZipball(api, target, ref),
+	): Effect.Effect<Uint8Array, Error> => fetchZipball(api, coords, ref),
 	createReview: (
-		target: GitHubTarget,
+		[owner, repo, num]: readonly [string, string, number],
 		body: CreateReviewBody,
-	): Effect.Effect<CreatedReview, Error> => {
-		const [owner, repo, num] = target.coordinates();
-		return checkStatus(() =>
+	): Effect.Effect<CreatedReview, Error> =>
+		checkStatus(() =>
 			api.pullsCreateReview(owner, repo, num, body, requestInit()),
-		).pipe(Effect.map((res) => res.data));
-	},
+		).pipe(Effect.map((res) => res.data)),
 });
 
 export type { GitHubClient };

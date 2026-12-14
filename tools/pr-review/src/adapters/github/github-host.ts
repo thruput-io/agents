@@ -1,11 +1,8 @@
 import { env } from "node:process";
 import { Effect } from "effect";
 import {
-	checkReviewable,
-	encode,
-	type GitHubTarget,
-	hostFailure,
-	packageChange,
+	decode as decodeChange,
+	encode as encodeAddress,
 } from "../../codecs/adapters/github-address.ts";
 import {
 	decode as decodeReview,
@@ -29,7 +26,7 @@ const configuredApiUrl = (): string | undefined => env[GITHUB_API_URL_KEY];
 const canHandleGitHub = (
 	url: TargetUrl,
 ): Effect.Effect<TargetUrl, UnknownFormat> =>
-	encode(url, configuredApiUrl()).pipe(Effect.map((): TargetUrl => url));
+	encodeAddress(url, configuredApiUrl()).pipe(Effect.map((): TargetUrl => url));
 
 class GitHubHost implements Host {
 	private readonly client: GitHubClient;
@@ -46,8 +43,24 @@ class GitHubHost implements Host {
 	readonly canHandle = canHandleGitHub;
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
-		return encode(url, configuredApiUrl()).pipe(
-			Effect.flatMap((target: GitHubTarget) => this.resolvePull(url, target)),
+		return encodeAddress(url, configuredApiUrl()).pipe(
+			Effect.flatMap((coords) =>
+				decodeChange(
+					url,
+					Effect.all(
+						[this.client.getPull(coords), this.client.listReviews(coords)],
+						{ concurrency: "unbounded" },
+					),
+					([baseSha, headSha]) =>
+						Effect.all(
+							[
+								this.client.downloadZipball([coords[0], coords[1]], baseSha),
+								this.client.downloadZipball([coords[0], coords[1]], headSha),
+							],
+							{ concurrency: "unbounded" },
+						),
+				),
+			),
 		);
 	}
 
@@ -56,39 +69,15 @@ class GitHubHost implements Host {
 		verdicts: readonly Verdict[],
 	): Effect.Effect<readonly Verdict[], HostError> {
 		return decodeReview(
-			encode(url, configuredApiUrl()).pipe(
-				Effect.flatMap((target: GitHubTarget) =>
-					this.client.getPull(target).pipe(
+			encodeAddress(url, configuredApiUrl()).pipe(
+				Effect.flatMap((coords) =>
+					this.client.getPull(coords).pipe(
 						Effect.flatMap((pr) => encodeReview(pr, verdicts)),
-						Effect.flatMap((body) => this.client.createReview(target, body)),
+						Effect.flatMap((body) => this.client.createReview(coords, body)),
 					),
 				),
 			),
 			verdicts,
-		);
-	}
-
-	private resolvePull(
-		url: TargetUrl,
-		target: GitHubTarget,
-	): Effect.Effect<PackagedChange, NotReviewable> {
-		return Effect.all(
-			[this.client.getPull(target), this.client.listReviews(target)],
-			{ concurrency: "unbounded" },
-		).pipe(
-			Effect.mapError(hostFailure),
-			Effect.flatMap(([pr, reviews]) => checkReviewable(pr, reviews)),
-			Effect.map(([baseSha, headSha]) =>
-				packageChange(url, () =>
-					Effect.all(
-						[
-							this.client.downloadZipball(target, baseSha),
-							this.client.downloadZipball(target, headSha),
-						],
-						{ concurrency: "unbounded" },
-					),
-				),
-			),
 		);
 	}
 }
