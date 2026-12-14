@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
+import { test as it } from "node:test";
+import { Effect } from "effect";
+import { strToU8, unzipSync, zipSync } from "fflate";
+import type {
+	PullSnapshot,
+	ReviewEntry,
+} from "../../codecs/adapters/github-address.ts";
+import {
+	AlreadyReviewed,
+	HostError,
+	Refused,
+	TooLarge,
+} from "../../domain/errors.ts";
+import type { NotReviewable } from "../../domain/index.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
+import { createGitHubClient, type GitHubClient } from "./github-client.ts";
+import { GitHubHost } from "./github-host.ts";
+
+const OVERSIZED_FILES = 51;
+const prUrl = TargetUrl.of("https://github.com/org/repo/pull/65/files?w=1");
+
+const samplePr: PullSnapshot = {
+	state: "open",
+	mergeableState: "clean",
+	changedFiles: 2,
+	additions: 10,
+	deletions: 4,
+	baseSha: "base111",
+	headSha: "head222",
+};
+
+const clientWith = (overrides: Partial<GitHubClient> = {}): GitHubClient => ({
+	getPull: (): Promise<PullSnapshot> => Promise.resolve(samplePr),
+	listReviews: (): Promise<readonly ReviewEntry[]> => Promise.resolve([]),
+	downloadZipball: (): Promise<Uint8Array> =>
+		Promise.resolve(zipSync({ "a.ts": strToU8("x") })),
+	...overrides,
+});
+
+const failureOf = (overrides: Partial<GitHubClient>): Promise<NotReviewable> =>
+	Effect.runPromise(
+		Effect.flip(GitHubHost.create(clientWith(overrides)).getChange(prUrl)),
+	);
+
+it("getChange fetches base and head zipballs for an open reviewable PR", async () => {
+	const host = GitHubHost.create(clientWith());
+
+	const packaged = await Effect.runPromise(host.getChange(prUrl));
+	const [returnedUrl, base, head] = await Effect.runPromise(
+		packaged.readArchives(),
+	);
+
+	assert.deepEqual(
+		[
+			returnedUrl,
+			base.readBytes((b) => b.byteLength > 0),
+			head.readBytes((b) => b.byteLength > 0),
+		],
+		[prUrl, true, true],
+	);
+});
+
+it("getChange rejects already-reviewed, closed, oversized, and failing PRs", async () => {
+	const reviewedEntry: ReviewEntry = {
+		state: "CHANGES_REQUESTED",
+		commitId: "head222",
+		body: "**Verdict: request-changes**",
+	};
+
+	const results = await Promise.all([
+		failureOf({ listReviews: () => Promise.resolve([reviewedEntry]) }),
+		failureOf({
+			getPull: () => Promise.resolve({ ...samplePr, state: "closed" }),
+		}),
+		failureOf({
+			getPull: () =>
+				Promise.resolve({ ...samplePr, changedFiles: OVERSIZED_FILES }),
+		}),
+		failureOf({ getPull: () => Promise.reject(new Error("boom")) }),
+	]);
+
+	assert.deepEqual(results, [AlreadyReviewed, Refused, TooLarge, HostError]);
+});
+
+it("createGitHubClient strips zipball prefix and calls parsed target URLs", async () => {
+	const seen: string[] = [];
+	const prefixedZip = zipSync({
+		"org-repo-abc/src/a.cs": strToU8("class A {}"),
+	});
+	const client = createGitHubClient((input) => {
+		seen.push(String(input));
+		return Promise.resolve(new Response(Buffer.from(prefixedZip)));
+	});
+	const host = GitHubHost.create({
+		...clientWith(),
+		downloadZipball: client.downloadZipball,
+	});
+
+	const packaged = await Effect.runPromise(host.getChange(prUrl));
+	const [, base] = await Effect.runPromise(packaged.readArchives());
+
+	assert.deepEqual(
+		[seen[0], base.readBytes((b) => Object.keys(unzipSync(b)))],
+		["https://api.github.com/repos/org/repo/zipball/base111", ["src/a.cs"]],
+	);
+});

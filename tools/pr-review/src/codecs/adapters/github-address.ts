@@ -1,9 +1,37 @@
 import { Effect } from "effect";
-import { HostError, UnknownFormat } from "../../domain/errors.ts";
+import { Archive } from "../../domain/archive.ts";
+import {
+	AlreadyReviewed,
+	HostError,
+	Refused,
+	TooLarge,
+	UnknownFormat,
+} from "../../domain/errors.ts";
+import type { NotReviewable } from "../../domain/host.ts";
+import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 
 const PULL_PATH =
 	/^\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pull\/(?<pullNumber>[1-9]\d*)(?:\/.*)?$/u;
+const MAX_FILES = 50;
+const MAX_ADDED = 1500;
+const MAX_DIFF = 3000;
+
+interface PullSnapshot {
+	readonly state: string;
+	readonly mergeableState: string;
+	readonly changedFiles: number;
+	readonly additions: number;
+	readonly deletions: number;
+	readonly baseSha: string;
+	readonly headSha: string;
+}
+
+interface ReviewEntry {
+	readonly state: string;
+	readonly commitId: string;
+	readonly body: string;
+}
 
 interface GitHubParts {
 	readonly apiBase: string;
@@ -110,6 +138,59 @@ const encode = (
 ): Effect.Effect<GitHubTarget, UnknownFormat> =>
 	GitHubTarget.of(url, configuredApiUrl);
 
+const checkReviewable = (
+	pr: PullSnapshot,
+	reviews: readonly ReviewEntry[],
+): Effect.Effect<readonly [string, string], NotReviewable> => {
+	const reviewed = reviews.some(
+		(review) =>
+			review.commitId === pr.headSha &&
+			review.state !== "DISMISSED" &&
+			review.body.startsWith("**Verdict:"),
+	);
+
+	if (reviewed) {
+		return Effect.fail(AlreadyReviewed);
+	}
+
+	if (pr.state !== "open" || pr.mergeableState === "dirty") {
+		return Effect.fail(Refused);
+	}
+
+	const changed = pr.additions + pr.deletions;
+
+	if (
+		pr.changedFiles > MAX_FILES ||
+		pr.additions > MAX_ADDED ||
+		changed > MAX_DIFF
+	) {
+		return Effect.fail(TooLarge);
+	}
+
+	return Effect.succeed([pr.baseSha, pr.headSha] as const);
+};
+
+const packageChange = (
+	url: TargetUrl,
+	load: () => Promise<readonly [Uint8Array, Uint8Array]>,
+): PackagedChange => ({
+	readArchives: (): Effect.Effect<
+		readonly [TargetUrl, Archive, Archive],
+		HostError
+	> =>
+		Effect.tryPromise({
+			try: load,
+			catch: (): HostError => HostError,
+		}).pipe(
+			Effect.map(([baseZip, headZip]) => [
+				url,
+				Archive.of(baseZip),
+				Archive.of(headZip),
+			]),
+		),
+});
+
 const hostFailure = (): HostError => HostError;
 
-export { encode, hostFailure };
+export type { GitHubTarget, PullSnapshot, ReviewEntry };
+export { checkReviewable, encode, hostFailure, packageChange };

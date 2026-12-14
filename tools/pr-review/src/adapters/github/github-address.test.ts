@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { encode } from "../../codecs/adapters/github-address.ts";
 import { UnknownFormat } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
+import { createGitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
 it("parses a GitHub PR URL, strips trailing path/query/hash, and derives PR, report, and zipball URLs", () => {
@@ -42,7 +43,7 @@ it("accepts a PR URL matching configured GITHUB_API_URL origin", () => {
 });
 
 it("rejects non-GitHub URLs, local git ranges, and non-PR paths", () => {
-	const host = GitHubHost.create();
+	const host = GitHubHost.create(createGitHubClient());
 	const cases = [
 		TargetUrl.of("/repos/change.git@main..feature"),
 		TargetUrl.of("https://github.com/thruput-io/agents/issues/65"),
