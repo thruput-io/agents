@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { HostError, UnknownFormat } from "../../domain/errors.ts";
+import { UnknownFormat } from "../../domain/errors.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 
 const DEV_AZURE_PATH =
@@ -184,6 +184,5 @@ const encode = (
 ): Effect.Effect<AzureTarget, UnknownFormat> =>
 	AzureTarget.of(url, configuredApiUrl);
 
-const hostFailure = (): HostError => HostError;
-
-export { encode, hostFailure };
+export type { AzureTarget };
+export { encode };

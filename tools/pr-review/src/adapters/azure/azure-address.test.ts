@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { encode } from "../../codecs/adapters/azure-address.ts";
 import { UnknownFormat } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
+import { createAzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
 
 it("parses dev.azure.com PR URLs, strips query/hash, and derives PR, report, zipball, and vote URLs", () => {
@@ -55,7 +56,7 @@ it("parses visualstudio.com and configured AZURE_DEVOPS_API_URL PR URLs", () => 
 });
 
 it("rejects non-Azure URLs, GitHub PRs, and invalid paths", () => {
-	const host = AzureHost.create();
+	const host = AzureHost.create(createAzureClient());
 	const cases = [
 		TargetUrl.of("https://github.com/org/repo/pull/65"),
 		TargetUrl.of("/repos/change.git@main..feature"),
