@@ -4,10 +4,12 @@ import {
 	checkReviewable,
 	encode,
 	type GitHubTarget,
-	hostFailure,
 	packageChange,
 } from "../../codecs/adapters/github-address.ts";
-import { encodeSubmission } from "../../codecs/adapters/github-review.ts";
+import {
+	decode as decodeReview,
+	encode as encodeReview,
+} from "../../codecs/adapters/github-review.ts";
 import type {
 	Host,
 	HostError,
@@ -52,19 +54,16 @@ class GitHubHost implements Host {
 		url: TargetUrl,
 		verdicts: readonly Verdict[],
 	): Effect.Effect<readonly Verdict[], HostError> {
-		return encode(url, configuredApiUrl()).pipe(
-			Effect.mapError(hostFailure),
-			Effect.flatMap((target: GitHubTarget) =>
-				this.client.getPull(target).pipe(
-					Effect.flatMap((pr) =>
-						this.client.createReview(
-							target,
-							encodeSubmission(pr.headSha, verdicts),
-						),
+		return decodeReview(
+			encode(url, configuredApiUrl()).pipe(
+				Effect.flatMap((target: GitHubTarget) =>
+					this.client.getPull(target).pipe(
+						Effect.flatMap((pr) => encodeReview(pr.headSha, verdicts)),
+						Effect.flatMap((body) => this.client.createReview(target, body)),
 					),
-					Effect.map((): readonly Verdict[] => verdicts),
 				),
 			),
+			verdicts,
 		);
 	}
 

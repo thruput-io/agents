@@ -8,16 +8,14 @@ import {
 } from "../../codecs/adapters/github-address.ts";
 import type { HostError } from "../../domain/index.ts";
 import {
+	type CreatedReview,
+	type CreateReviewBody,
 	pullsCreateReview,
 	pullsGet,
 	pullsListReviews,
 	reposDownloadZipballArchive,
 } from "../../generated/adapters/github/client.g.ts";
 import {
-	type CreatedReviewOutput,
-	type CreateReviewBody,
-	PullsCreateReviewBody,
-	PullsCreateReviewResponse,
 	PullsGetResponse,
 	PullsListReviewsResponse,
 } from "../../generated/adapters/github/github.g.ts";
@@ -37,7 +35,7 @@ interface GitHubClient {
 	readonly createReview: (
 		target: GitHubTarget,
 		body: CreateReviewBody,
-	) => Effect.Effect<CreatedReviewOutput, HostError>;
+	) => Effect.Effect<CreatedReview, HostError>;
 }
 
 interface GeneratedGitHubApi {
@@ -154,19 +152,12 @@ const postReview = (
 	api: GeneratedGitHubApi,
 	target: GitHubTarget,
 	body: CreateReviewBody,
-): Effect.Effect<CreatedReviewOutput, HostError> => {
+): Effect.Effect<CreatedReview, HostError> => {
 	const [owner, repo, num] = target.coordinates();
 
-	return decodeWith(() => PullsCreateReviewBody.encode(body)).pipe(
-		Effect.flatMap((encoded) =>
-			checkStatus(() =>
-				api.pullsCreateReview(owner, repo, num, encoded, requestInit()),
-			),
-		),
-		Effect.flatMap((res) =>
-			decodeWith(() => PullsCreateReviewResponse.decode(res.data)),
-		),
-	);
+	return checkStatus(() =>
+		api.pullsCreateReview(owner, repo, num, body, requestInit()),
+	).pipe(Effect.map((res) => res.data));
 };
 
 const createGitHubClient = (
@@ -185,8 +176,7 @@ const createGitHubClient = (
 	createReview: (
 		target: GitHubTarget,
 		body: CreateReviewBody,
-	): Effect.Effect<CreatedReviewOutput, HostError> =>
-		postReview(api, target, body),
+	): Effect.Effect<CreatedReview, HostError> => postReview(api, target, body),
 });
 
 export type { GitHubClient };
