@@ -15,10 +15,12 @@ import {
 } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
+import type { CreatedReviewOutput } from "../../generated/adapters/github/github.g.ts";
 import { createGitHubClient, type GitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
 const OVERSIZED_FILES = 51;
+const HTML_URL_KEY = "html_url";
 const prUrl = TargetUrl.of("https://github.com/org/repo/pull/65/files?w=1");
 
 const samplePr: PullSnapshot = {
@@ -31,11 +33,19 @@ const samplePr: PullSnapshot = {
 	headSha: "head222",
 };
 
+const createdReview: CreatedReviewOutput = {
+	id: 1,
+	state: "COMMENTED",
+	[HTML_URL_KEY]: "https://gh/r/1",
+};
+
 const clientWith = (overrides: Partial<GitHubClient> = {}): GitHubClient => ({
 	getPull: (): Promise<PullSnapshot> => Promise.resolve(samplePr),
 	listReviews: (): Promise<readonly ReviewEntry[]> => Promise.resolve([]),
 	downloadZipball: (): Promise<Uint8Array> =>
 		Promise.resolve(zipSync({ "a.ts": strToU8("x") })),
+	createReview: (): Promise<CreatedReviewOutput> =>
+		Promise.resolve(createdReview),
 	...overrides,
 });
 

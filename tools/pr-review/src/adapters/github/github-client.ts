@@ -6,6 +6,10 @@ import type {
 	ReviewEntry,
 } from "../../codecs/adapters/github-address.ts";
 import {
+	type CreatedReviewOutput,
+	type CreateReviewBody,
+	PullsCreateReviewBody,
+	PullsCreateReviewResponse,
 	PullsGetResponse,
 	PullsListReviewsResponse,
 } from "../../generated/adapters/github/github.g.ts";
@@ -19,6 +23,10 @@ interface GitHubClient {
 		target: GitHubTarget,
 		ref: string,
 	) => Promise<Uint8Array>;
+	readonly createReview: (
+		target: GitHubTarget,
+		body: CreateReviewBody,
+	) => Promise<CreatedReviewOutput>;
 }
 
 type Fetcher = typeof globalThis.fetch;
@@ -121,6 +129,22 @@ const fetchZipball = async (
 	return stripTopDirectory(new Uint8Array(await res.arrayBuffer()));
 };
 
+const postReview = async (
+	fetcher: Fetcher,
+	target: GitHubTarget,
+	body: CreateReviewBody,
+): Promise<CreatedReviewOutput> => {
+	const res = ensureOk(
+		await fetcher(target.reportUrl(), {
+			method: "POST",
+			headers: { ...headersFor(), "content-type": "application/json" },
+			body: JSON.stringify(PullsCreateReviewBody.encode(body)),
+		}),
+	);
+
+	return PullsCreateReviewResponse.decode(JSON.parse(await res.text()));
+};
+
 const createGitHubClient = (
 	fetcher: Fetcher = globalThis.fetch,
 ): GitHubClient => ({
@@ -130,6 +154,10 @@ const createGitHubClient = (
 		fetchReviews(fetcher, target),
 	downloadZipball: (target: GitHubTarget, ref: string): Promise<Uint8Array> =>
 		fetchZipball(fetcher, target, ref),
+	createReview: (
+		target: GitHubTarget,
+		body: CreateReviewBody,
+	): Promise<CreatedReviewOutput> => postReview(fetcher, target, body),
 });
 
 export type { GitHubClient };
