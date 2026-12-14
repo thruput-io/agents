@@ -63,6 +63,8 @@ const pagesReturning =
 			Effect.succeed([Forward.create()]),
 		at: (): Effect.Effect<Surface, NoPage> => Effect.fail(NoPage),
 		viewAt: (): Effect.Effect<PageStanding, NoPage> => view,
+		onSurface: (verdict: Verdict): Effect.Effect<Verdict> =>
+			Effect.succeed(verdict),
 	});
 
 it("page returns the opaque surface standing when the probe is acknowledged", async () => {

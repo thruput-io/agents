@@ -1,7 +1,9 @@
 import { Effect } from "effect";
 import {
+	NoPage,
 	type NotAcknowledged,
 	type NotAssigned,
+	type NotValid,
 	UnknownFormat,
 	type WorkdirFailed,
 } from "../../domain/errors.ts";
@@ -9,6 +11,8 @@ import type {
 	Host,
 	NotReviewable,
 	PackagedChange,
+	PageStanding,
+	Pages,
 	Persistence,
 	PostingState,
 	ProbesFile,
@@ -20,6 +24,7 @@ import type {
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import type { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
@@ -134,10 +139,24 @@ const recordingHost = (posted: (readonly Verdict[])[]): Host =>
 		}),
 	);
 
+const pagesAllowing =
+	(
+		onSurface: (verdict: Verdict) => Effect.Effect<Verdict, NotValid> = (
+			verdict: Verdict,
+		): Effect.Effect<Verdict, NotValid> => Effect.succeed(verdict),
+	): (() => Pages) =>
+	(): Pages => ({
+		total: (): Effect.Effect<readonly [], NoPage> => Effect.fail(NoPage),
+		at: (): Effect.Effect<Surface, NoPage> => Effect.fail(NoPage),
+		viewAt: (): Effect.Effect<PageStanding, NoPage> => Effect.fail(NoPage),
+		onSurface,
+	});
+
 export type { Ledger, LedgerStub };
 export {
 	emptyLedger,
 	hostPosting,
+	pagesAllowing,
 	recordingHost,
 	stubPersistence,
 	validatedWorkdirFor,

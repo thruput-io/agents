@@ -5,12 +5,14 @@ import {
 	NotAcknowledged,
 	NotAssigned,
 	type NotStarted,
+	NotValid,
 } from "../../domain/errors.ts";
-import type { Agent, Probe, Rule, Verdict } from "../../domain/index.ts";
+import type { Agent, Pages, Probe, Rule, Verdict } from "../../domain/index.ts";
 import {
 	emptyLedger,
 	type Ledger,
 	type LedgerStub,
+	pagesAllowing,
 	recordingHost,
 	stubPersistence,
 	workdirForStub,
@@ -55,9 +57,11 @@ const silentAgent: Agent = {
 const controllerOf = (
 	stub: LedgerStub,
 	rules: readonly Rule[],
+	pagesOf: () => Pages = pagesAllowing(),
 ): ProgressController =>
 	ProgressController.over({
 		workdirOf: workdirForStub(stub),
+		pagesOf,
 		persistence: stubPersistence(rules),
 		agent: silentAgent,
 		host: recordingHost([]),
@@ -105,4 +109,24 @@ it("report rejects unacknowledged or unassigned verdicts", async () => {
 	);
 
 	assert.deepEqual([first, second], [NotAcknowledged, NotAssigned]);
+});
+
+it("report rejects violations anchored outside the surface with NotValid", async () => {
+	const offSurface = controllerOf(
+		baseStub,
+		[ruleA],
+		pagesAllowing(() => Effect.fail(NotValid)),
+	);
+	const violation: Verdict = {
+		ruleId: ruleA.id,
+		type: "violation",
+		description: "Reported on context line",
+		anchor: { file: "src/a.cs", line: 1 },
+	};
+
+	const error = await Effect.runPromise(
+		Effect.flip(offSurface.report(["Failure Handling", "/w"], violation)),
+	);
+
+	assert.equal(error, NotValid);
 });

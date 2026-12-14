@@ -4,6 +4,8 @@ import type {
 	Host,
 	NotAcknowledged,
 	NotAssigned,
+	NotValid,
+	Pages,
 	Persistence,
 	PostingState,
 	Probe,
@@ -18,6 +20,7 @@ import { allStanding, unjudged } from "../common/standing.ts";
 
 interface ProgressPorts {
 	readonly workdirOf: (directory: string) => Workdir;
+	readonly pagesOf: (directory: string) => Pages;
 	readonly persistence: Persistence;
 	readonly agent: Agent;
 	readonly host: Host;
@@ -131,16 +134,19 @@ class ProgressController {
 
 	private recordVerdict(
 		workdir: ValidatedWorkdir,
-		probe: Probe,
+		[probe, directory]: readonly [Probe, string],
 		verdict: Verdict,
-	): Effect.Effect<readonly Rule[], NotAcknowledged | NotAssigned> {
+	): Effect.Effect<readonly Rule[], NotValid | NotAcknowledged | NotAssigned> {
 		const ledger = workdir.probe(probe).ledger();
 		return ledger.acknowledged().pipe(
 			Effect.flatMap(() =>
-				Effect.promise(() => this.ports.persistence.readRules()),
+				Effect.all([
+					this.ports.pagesOf(directory).onSurface(verdict),
+					Effect.promise(() => this.ports.persistence.readRules()),
+				]),
 			),
-			Effect.flatMap((rules) =>
-				writeVerdict(workdir, [probe, verdict], rules).pipe(
+			Effect.flatMap(([checked, rules]) =>
+				writeVerdict(workdir, [probe, checked], rules).pipe(
 					Effect.flatMap((remaining) =>
 						this.finishIfDone(workdir, [probe, rules], remaining),
 					),
@@ -152,14 +158,14 @@ class ProgressController {
 	report(
 		[probe, directory]: readonly [Probe, string],
 		verdict: Verdict,
-	): Effect.Effect<readonly Rule[], NotAcknowledged | NotAssigned> {
+	): Effect.Effect<readonly Rule[], NotValid | NotAcknowledged | NotAssigned> {
 		return this.ports
 			.workdirOf(directory)
 			.ensure()
 			.pipe(
 				Effect.orDie,
 				Effect.flatMap((workdir: ValidatedWorkdir) =>
-					this.recordVerdict(workdir, probe, verdict),
+					this.recordVerdict(workdir, [probe, directory], verdict),
 				),
 			);
 	}

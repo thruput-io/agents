@@ -115,6 +115,26 @@ it("reporting a C# violation persists ledger on disk and updates main status", (
 	);
 });
 
+it("reporting a violation on a context line outside the surface is refused with notValid", () => {
+	const { probe } = ackedProbe("Failure Handling");
+	const [firstRule] = RuleListOutput.parse(
+		JSON.parse(runBin(probeBin, ["rules", probe]).printed),
+	).rules;
+	assert.ok(firstRule !== undefined);
+	const offSurface = runBin(probeBin, [
+		"report",
+		JSON.stringify({
+			probe,
+			rule: firstRule.id,
+			anchor: "src/Orders/OrderService.cs:7",
+			description: "Context line cannot be reported on",
+		}),
+	]);
+	const refusal = FailureOutput.parse(JSON.parse(offSurface.printed));
+
+	assert.deepEqual([offSurface.exitCode, refusal.failure], [1, "notValid"]);
+});
+
 it("reporting an unassigned rule is refused with not-assigned", () => {
 	const { probe } = ackedProbe("Failure Handling");
 	const wrong = runBin(probeBin, [

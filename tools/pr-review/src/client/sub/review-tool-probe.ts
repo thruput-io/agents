@@ -19,6 +19,7 @@ const printed: Printed = await Effect.runPromise(
 			PagingController.over(diskWorkdir, pagesIn),
 			ProgressController.over({
 				workdirOf: diskWorkdir,
+				pagesOf: pagesIn,
 				persistence: diskPersistence,
 				agent: notYetImplementedAgent,
 				host: Hosts.create(),

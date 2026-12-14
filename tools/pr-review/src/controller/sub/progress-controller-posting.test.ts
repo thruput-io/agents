@@ -15,6 +15,7 @@ import {
 	hostPosting,
 	type Ledger,
 	type LedgerStub,
+	pagesAllowing,
 	recordingHost,
 	stubPersistence,
 	workdirForStub,
@@ -75,6 +76,7 @@ const makeController = (
 ): ProgressController =>
 	ProgressController.over({
 		workdirOf: workdirForStub(stub),
+		pagesOf: pagesAllowing(),
 		persistence: stubPersistence(rules),
 		agent: ports[0],
 		host: ports[1],

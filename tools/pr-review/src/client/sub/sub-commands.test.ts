@@ -111,6 +111,8 @@ const pagesOf = (): Pages => ({
 	at: (): Effect.Effect<Surface, NoPage> => Effect.fail(NoPage),
 	viewAt: (): Effect.Effect<PageStanding, NoPage> =>
 		Effect.succeed(pageStanding),
+	onSurface: (verdict: Verdict): Effect.Effect<Verdict> =>
+		Effect.succeed(verdict),
 });
 
 const agent: Agent = {
@@ -124,6 +126,7 @@ const commands = subTool(
 	PagingController.over(workdirOf, pagesOf),
 	ProgressController.over({
 		workdirOf,
+		pagesOf,
 		persistence,
 		agent,
 		host: recordingHost([]),

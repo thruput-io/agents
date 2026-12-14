@@ -2,10 +2,11 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { unzipSync } from "fflate";
-import { NoPage } from "../../domain/errors.ts";
+import { NoPage, NotValid } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import type { PageStanding, Pages } from "../../domain/pages.ts";
 import type { Surface } from "../../domain/surface.ts";
+import type { Verdict } from "../../generated/domain/domain.g.ts";
 import { surfaceForFile } from "./surface-fragments.ts";
 
 type ExtractedFiles = Readonly<Record<string, Uint8Array>>;
@@ -103,6 +104,24 @@ const readPages = async (directory: string): Promise<readonly Surface[]> => {
 		.flatMap((filepath) => pagesForFile(filepath, baseFiles, headFiles));
 };
 
+const checkOnSurface = (
+	load: () => Effect.Effect<readonly Surface[], NoPage>,
+	verdict: Verdict,
+): Effect.Effect<Verdict, NotValid> => {
+	if (verdict.type !== "violation") {
+		return Effect.succeed(verdict);
+	}
+
+	return load().pipe(
+		Effect.mapError((): NotValid => NotValid),
+		Effect.filterOrFail(
+			(surfaces) => surfaces.some((surface) => surface.covers(verdict.anchor)),
+			(): NotValid => NotValid,
+		),
+		Effect.map((): Verdict => verdict),
+	);
+};
+
 const pagesIn = (directory: string): Pages => {
 	const load = (): Effect.Effect<readonly Surface[], NoPage> =>
 		Effect.tryPromise({ try: () => readPages(directory), catch: () => NoPage });
@@ -124,6 +143,8 @@ const pagesIn = (directory: string): Pages => {
 			Effect.all([at(steps), total()]).pipe(
 				Effect.map(([surface, all]): PageStanding => [steps, all, surface]),
 			),
+		onSurface: (verdict: Verdict): Effect.Effect<Verdict, NotValid> =>
+			checkOnSurface(load, verdict),
 	};
 };
 

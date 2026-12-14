@@ -6,7 +6,7 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
 import { Archive } from "../../domain/archive.ts";
-import { HostError } from "../../domain/errors.ts";
+import { HostError, NotValid } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { Pages } from "../../domain/pages.ts";
@@ -103,20 +103,50 @@ it("unpacks head files, strips .git, and emits whole-file surface and context fr
 	const sessionDir = join(parent, entry);
 	const repoDir = join(sessionDir, "repo");
 	const surfaces = await allSurfacesFrom(pagesIn(sessionDir));
-	const [firstSurface] = surfaces;
-	assert.ok(firstSurface !== undefined);
 
 	assert.deepEqual(
 		[
 			surfaces.map(Surface.shapeOf),
-			firstSurface.covers({ file: "src/one.ts", line: 7 }),
-			firstSurface.covers({ file: "src/one.ts", line: 1 }),
-			firstSurface.covers({ file: "src/one.ts" }),
-			firstSurface.covers({ file: "same.ts" }),
 			readFileSync(join(repoDir, "two.ts"), "utf8"),
 			existsSync(join(repoDir, ".git")),
 		],
-		[expectedSurfaces, true, false, true, false, "eleven\n", false],
+		[expectedSurfaces, "eleven\n", false],
+	);
+});
+
+const surfaceVerdict = {
+	ruleId: "R1",
+	type: "violation" as const,
+	description: "added line",
+	anchor: { file: "src/one.ts", line: 7 },
+};
+
+const contextVerdict = {
+	ruleId: "R1",
+	type: "violation" as const,
+	description: "context line",
+	anchor: { file: "src/one.ts", line: 1 },
+};
+
+it("onSurface accepts surface lines and clean verdicts and rejects context lines", async () => {
+	const [sessionDir] = await Effect.runPromise(
+		diskChangeUnpacker.unpack(
+			packagedOf(sampleBase, sampleHead),
+			emptyWorkdir(),
+		),
+	);
+	const pages = pagesIn(sessionDir);
+	const surfaceOk = await Effect.runPromise(pages.onSurface(surfaceVerdict));
+	const contextErr = await Effect.runPromise(
+		Effect.flip(pages.onSurface(contextVerdict)),
+	);
+	const cleanOk = await Effect.runPromise(
+		pages.onSurface({ ruleId: "R1", type: "clean" }),
+	);
+
+	assert.deepEqual(
+		[surfaceOk.type, contextErr, cleanOk.type],
+		["violation", NotValid, "clean"],
 	);
 });
 
