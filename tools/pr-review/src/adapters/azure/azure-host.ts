@@ -1,4 +1,3 @@
-import { env } from "node:process";
 import { Effect } from "effect";
 import {
 	decode as decodeChange,
@@ -22,14 +21,10 @@ import type { AzureClient } from "./azure-client.ts";
 
 type AzureCoords = readonly [string, string, string, number];
 
-const AZURE_API_URL_KEY = "AZURE_DEVOPS_API_URL";
-
-const configuredApiUrl = (): string | undefined => env[AZURE_API_URL_KEY];
-
 const canHandleAzure = (
 	url: TargetUrl,
 ): Effect.Effect<TargetUrl, UnknownFormat> =>
-	encodeAddress(url, configuredApiUrl()).pipe(Effect.map((): TargetUrl => url));
+	encodeAddress(url).pipe(Effect.map((): TargetUrl => url));
 
 class AzureHost implements Host {
 	private readonly client: AzureClient;
@@ -46,7 +41,7 @@ class AzureHost implements Host {
 	readonly canHandle = canHandleAzure;
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
-		return encodeAddress(url, configuredApiUrl()).pipe(
+		return encodeAddress(url).pipe(
 			Effect.flatMap((coords) =>
 				decodeChange(
 					url,
@@ -72,7 +67,7 @@ class AzureHost implements Host {
 		verdicts: readonly Verdict[],
 	): Effect.Effect<readonly Verdict[], HostError> {
 		return decodeReview(
-			encodeAddress(url, configuredApiUrl()).pipe(
+			encodeAddress(url).pipe(
 				Effect.flatMap((coords) => this.submitReview(coords, verdicts)),
 			),
 			verdicts,

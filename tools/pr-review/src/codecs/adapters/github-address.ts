@@ -29,23 +29,11 @@ const MAX_DIFF = 3000;
 const hostError = (): HostError => HostError;
 const unknownFormat = (): UnknownFormat => UnknownFormat;
 
-const isAllowedOrigin = (
-	parsed: URL,
-	configuredApiUrl: string | undefined,
-): boolean => {
-	if (parsed.protocol === "https:" && parsed.hostname === "github.com") {
-		return true;
-	}
-
-	return (
-		configuredApiUrl !== undefined &&
-		parsed.origin === new URL(configuredApiUrl).origin
-	);
-};
+const isGitHubUrl = (parsed: URL): boolean =>
+	parsed.protocol === "https:" && parsed.hostname === "github.com";
 
 const encode = (
 	url: TargetUrl,
-	configuredApiUrl: string | undefined,
 ): Effect.Effect<
 	readonly [
 		Parameters<typeof pullsGet>[0],
@@ -58,10 +46,7 @@ const encode = (
 		try: () => new URL(url.address()),
 		catch: unknownFormat,
 	}).pipe(
-		Effect.filterOrFail(
-			(parsed) => isAllowedOrigin(parsed, configuredApiUrl),
-			unknownFormat,
-		),
+		Effect.filterOrFail(isGitHubUrl, unknownFormat),
 		Effect.flatMap((parsed) => {
 			const groups = PULL_PATH.exec(parsed.pathname)?.groups;
 

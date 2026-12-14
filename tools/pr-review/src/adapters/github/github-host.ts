@@ -1,4 +1,3 @@
-import { env } from "node:process";
 import { Effect } from "effect";
 import {
 	decode as decodeChange,
@@ -19,14 +18,10 @@ import type {
 } from "../../domain/index.ts";
 import type { GitHubClient } from "./github-client.ts";
 
-const GITHUB_API_URL_KEY = "GITHUB_API_URL";
-
-const configuredApiUrl = (): string | undefined => env[GITHUB_API_URL_KEY];
-
 const canHandleGitHub = (
 	url: TargetUrl,
 ): Effect.Effect<TargetUrl, UnknownFormat> =>
-	encodeAddress(url, configuredApiUrl()).pipe(Effect.map((): TargetUrl => url));
+	encodeAddress(url).pipe(Effect.map((): TargetUrl => url));
 
 class GitHubHost implements Host {
 	private readonly client: GitHubClient;
@@ -43,7 +38,7 @@ class GitHubHost implements Host {
 	readonly canHandle = canHandleGitHub;
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
-		return encodeAddress(url, configuredApiUrl()).pipe(
+		return encodeAddress(url).pipe(
 			Effect.flatMap((coords) =>
 				decodeChange(
 					url,
@@ -69,7 +64,7 @@ class GitHubHost implements Host {
 		verdicts: readonly Verdict[],
 	): Effect.Effect<readonly Verdict[], HostError> {
 		return decodeReview(
-			encodeAddress(url, configuredApiUrl()).pipe(
+			encodeAddress(url).pipe(
 				Effect.flatMap((coords) =>
 					this.client.getPull(coords).pipe(
 						Effect.flatMap((pr) => encodeReview(pr, verdicts)),

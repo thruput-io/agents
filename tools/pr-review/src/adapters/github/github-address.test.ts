@@ -8,24 +8,15 @@ import { createGitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
 const PUBLIC_PR = 65;
-const CUSTOM_PR = 7;
 
 it("parses a GitHub PR URL, strips trailing path/query/hash, and extracts coordinates", () => {
 	const url = TargetUrl.of(
 		`https://github.com/thruput-io/agents/pull/${PUBLIC_PR}/files?w=1#diff-1`,
 	);
 
-	const coords = Effect.runSync(encode(url, undefined));
+	const coords = Effect.runSync(encode(url));
 
 	assert.deepEqual(coords, ["thruput-io", "agents", PUBLIC_PR]);
-});
-
-it("accepts a PR URL matching configured GITHUB_API_URL origin", () => {
-	const url = TargetUrl.of(`http://127.0.0.1:4321/org/repo/pull/${CUSTOM_PR}`);
-
-	const coords = Effect.runSync(encode(url, "http://127.0.0.1:4321"));
-
-	assert.deepEqual(coords, ["org", "repo", CUSTOM_PR]);
 });
 
 it("rejects non-GitHub URLs, local git ranges, and non-PR paths", () => {

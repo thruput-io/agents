@@ -25,23 +25,11 @@ const DEV_AZURE_PATH =
 const hostError = (): HostError => HostError;
 const unknownFormat = (): UnknownFormat => UnknownFormat;
 
-const isAllowedOrigin = (
-	parsed: URL,
-	configuredApiUrl: string | undefined,
-): boolean => {
-	if (parsed.protocol === "https:" && parsed.hostname === "dev.azure.com") {
-		return true;
-	}
-
-	return (
-		configuredApiUrl !== undefined &&
-		parsed.origin === new URL(configuredApiUrl).origin
-	);
-};
+const isAzureUrl = (parsed: URL): boolean =>
+	parsed.protocol === "https:" && parsed.hostname === "dev.azure.com";
 
 const encode = (
 	url: TargetUrl,
-	configuredApiUrl: string | undefined,
 ): Effect.Effect<
 	readonly [
 		Parameters<typeof pullRequestsGet>[0],
@@ -55,10 +43,7 @@ const encode = (
 		try: () => new URL(url.address()),
 		catch: unknownFormat,
 	}).pipe(
-		Effect.filterOrFail(
-			(parsed) => isAllowedOrigin(parsed, configuredApiUrl),
-			unknownFormat,
-		),
+		Effect.filterOrFail(isAzureUrl, unknownFormat),
 		Effect.flatMap((parsed) => {
 			const groups = DEV_AZURE_PATH.exec(parsed.pathname)?.groups;
 

@@ -65,7 +65,7 @@ const failingApi: GeneratedAzureApi = {
 };
 
 it("createAzureClient decodes generated responses and fails with HostError on HTTP errors", async () => {
-	const target = Effect.runSync(encode(prUrl, undefined));
+	const target = Effect.runSync(encode(prUrl));
 	const okClient = createAzureClient(okApi);
 	const failClient = createAzureClient(failingApi);
 

@@ -159,7 +159,7 @@ it("postReport propagates HostError from the client", async () => {
 });
 
 it("createGitHubClient calls generated endpoints and fails on HTTP errors", async () => {
-	const coords = Effect.runSync(encode(prUrl, undefined));
+	const coords = Effect.runSync(encode(prUrl));
 	const okClient = createGitHubClient(okApi);
 	const failClient = createGitHubClient(failingApi);
 
