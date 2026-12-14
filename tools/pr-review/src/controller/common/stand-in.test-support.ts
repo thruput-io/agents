@@ -1,10 +1,14 @@
 import { Effect } from "effect";
-import type {
-	NotAcknowledged,
-	NotAssigned,
-	WorkdirFailed,
+import {
+	type NotAcknowledged,
+	type NotAssigned,
+	UnknownFormat,
+	type WorkdirFailed,
 } from "../../domain/errors.ts";
 import type {
+	Host,
+	NotReviewable,
+	PackagedChange,
 	Persistence,
 	PostingState,
 	ProbesFile,
@@ -27,8 +31,9 @@ type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
+const sampleTarget = TargetUrl.of("/repo@main..head");
 const pendingReview: ReviewRecord = {
-	targetUrl: "/repo@main..head",
+	targetUrl: sampleTarget.address(),
 	posting: "pending",
 };
 
@@ -92,8 +97,7 @@ const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 	review: (): Effect.Effect<
 		readonly [TargetUrl, PostingState],
 		WorkdirFailed
-	> =>
-		Effect.succeed([TargetUrl.of("/repo@main..head"), stub.posting] as const),
+	> => Effect.succeed([sampleTarget, stub.posting] as const),
 	saveReview: (
 		_target: TargetUrl,
 		posting: PostingState,
@@ -111,5 +115,28 @@ const workdirForStub =
 			Effect.succeed(validatedWorkdirFor(stub)),
 	});
 
+const hostPosting = (postReport: Host["postReport"]): Host => ({
+	canHandle: (): Effect.Effect<TargetUrl, UnknownFormat> =>
+		Effect.fail(UnknownFormat),
+	getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
+		Effect.fail(UnknownFormat),
+	postReport,
+});
+
+const recordingHost = (posted: (readonly Verdict[])[]): Host =>
+	hostPosting((_url: TargetUrl, verdicts: readonly Verdict[]) =>
+		Effect.sync((): readonly Verdict[] => {
+			posted.push(verdicts);
+			return verdicts;
+		}),
+	);
+
 export type { Ledger, LedgerStub };
-export { emptyLedger, stubPersistence, validatedWorkdirFor, workdirForStub };
+export {
+	emptyLedger,
+	hostPosting,
+	recordingHost,
+	stubPersistence,
+	validatedWorkdirFor,
+	workdirForStub,
+};

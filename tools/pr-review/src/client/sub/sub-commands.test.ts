@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { recordingHost } from "../../controller/common/stand-in.test-support.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
 import { ProgressController } from "../../controller/sub/progress-controller.ts";
@@ -137,11 +138,11 @@ const agent: Agent = {
 		Effect.succeed(probe),
 	terminate: (probe: Probe): Effect.Effect<Probe> => Effect.succeed(probe),
 };
-
+const host = recordingHost([]);
 const commands = subTool(
 	BriefingController.over(workdirOf, persistence, probeUsage),
 	PagingController.over(workdirOf, pagesOf),
-	ProgressController.over(workdirOf, persistence, agent),
+	ProgressController.over({ workdirOf, persistence, agent, host }),
 );
 
 it("subTool routes -h, instructions, rules, define, and page", async () => {

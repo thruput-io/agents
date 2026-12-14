@@ -1,27 +1,30 @@
 import { Effect } from "effect";
 import type {
 	Agent,
+	Host,
 	NotAcknowledged,
 	NotAssigned,
 	Persistence,
+	PostingState,
 	Probe,
 	Rule,
 	Rules,
+	TargetUrl,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
 } from "../../domain/index.ts";
+import { allStanding, unjudged } from "../common/standing.ts";
 
-const unjudged = (
-	probe: Probe,
-	rules: Rules,
-	verdicts: readonly Verdict[],
-): readonly Rule[] =>
-	rules.rules.filter(
-		(rule) =>
-			rule.group === probe &&
-			!verdicts.some((entry) => entry.ruleId === rule.id),
-	);
+interface ProgressPorts {
+	readonly workdirOf: (directory: string) => Workdir;
+	readonly persistence: Persistence;
+	readonly agent: Agent;
+	readonly host: Host;
+}
+
+const POSTED: PostingState = "posted";
+const FAILED: PostingState = "failed";
 
 const writeVerdict = (
 	workdir: ValidatedWorkdir,
@@ -36,33 +39,21 @@ const writeVerdict = (
 };
 
 class ProgressController {
-	private readonly workdirOf: (directory: string) => Workdir;
-	private readonly persistence: Persistence;
-	private readonly agent: Agent;
+	private readonly ports: ProgressPorts;
 
-	private constructor(
-		workdirOf: (directory: string) => Workdir,
-		persistence: Persistence,
-		agent: Agent,
-	) {
-		this.workdirOf = workdirOf;
-		this.persistence = persistence;
-		this.agent = agent;
+	private constructor(ports: ProgressPorts) {
+		this.ports = ports;
 	}
 
-	static over(
-		workdirOf: (directory: string) => Workdir,
-		persistence: Persistence,
-		agent: Agent,
-	): ProgressController {
-		return new ProgressController(workdirOf, persistence, agent);
+	static over(ports: ProgressPorts): ProgressController {
+		return new ProgressController(ports);
 	}
 
 	private remainingRules(
 		probe: Probe,
 		verdicts: readonly Verdict[],
 	): Effect.Effect<readonly Rule[]> {
-		return Effect.promise(() => this.persistence.readRules()).pipe(
+		return Effect.promise(() => this.ports.persistence.readRules()).pipe(
 			Effect.map((rules) => unjudged(probe, rules, verdicts)),
 		);
 	}
@@ -70,7 +61,8 @@ class ProgressController {
 	ack([probe, directory]: readonly [Probe, string]): Effect.Effect<
 		readonly Rule[]
 	> {
-		return this.workdirOf(directory)
+		return this.ports
+			.workdirOf(directory)
 			.ensure()
 			.pipe(
 				Effect.orDie,
@@ -87,14 +79,54 @@ class ProgressController {
 			);
 	}
 
+	private postOutcome(
+		workdir: ValidatedWorkdir,
+		[target, current]: readonly [TargetUrl, PostingState],
+		verdicts: readonly Verdict[],
+	): Effect.Effect<void> {
+		if (current === POSTED) {
+			return Effect.void;
+		}
+		return this.ports.host.postReport(target, verdicts).pipe(
+			Effect.map((): PostingState => POSTED),
+			Effect.catch(() => Effect.succeed(FAILED)),
+			Effect.flatMap((posting) => workdir.saveReview(target, posting)),
+			Effect.orDie,
+			Effect.asVoid,
+		);
+	}
+
+	private postIfComplete(
+		workdir: ValidatedWorkdir,
+		rules: Rules,
+	): Effect.Effect<void> {
+		return allStanding(workdir, rules).pipe(
+			Effect.flatMap(([missing, verdicts]) => {
+				if (missing.length > 0) {
+					return Effect.void;
+				}
+				return workdir.review().pipe(
+					Effect.orDie,
+					Effect.flatMap((standing) =>
+						this.postOutcome(workdir, standing, verdicts),
+					),
+				);
+			}),
+		);
+	}
+
 	private finishIfDone(
-		probe: Probe,
+		workdir: ValidatedWorkdir,
+		[probe, rules]: readonly [Probe, Rules],
 		remaining: readonly Rule[],
 	): Effect.Effect<readonly Rule[]> {
 		if (remaining.length > 0) {
 			return Effect.succeed(remaining);
 		}
-		return this.agent.terminate(probe).pipe(Effect.map(() => remaining));
+		return this.postIfComplete(workdir, rules).pipe(
+			Effect.flatMap(() => this.ports.agent.terminate(probe)),
+			Effect.map(() => remaining),
+		);
 	}
 
 	private recordVerdict(
@@ -104,9 +136,16 @@ class ProgressController {
 	): Effect.Effect<readonly Rule[], NotAcknowledged | NotAssigned> {
 		const ledger = workdir.probe(probe).ledger();
 		return ledger.acknowledged().pipe(
-			Effect.flatMap(() => Effect.promise(() => this.persistence.readRules())),
-			Effect.flatMap((rules) => writeVerdict(workdir, [probe, verdict], rules)),
-			Effect.flatMap((remaining) => this.finishIfDone(probe, remaining)),
+			Effect.flatMap(() =>
+				Effect.promise(() => this.ports.persistence.readRules()),
+			),
+			Effect.flatMap((rules) =>
+				writeVerdict(workdir, [probe, verdict], rules).pipe(
+					Effect.flatMap((remaining) =>
+						this.finishIfDone(workdir, [probe, rules], remaining),
+					),
+				),
+			),
 		);
 	}
 
@@ -114,7 +153,8 @@ class ProgressController {
 		[probe, directory]: readonly [Probe, string],
 		verdict: Verdict,
 	): Effect.Effect<readonly Rule[], NotAcknowledged | NotAssigned> {
-		return this.workdirOf(directory)
+		return this.ports
+			.workdirOf(directory)
 			.ensure()
 			.pipe(
 				Effect.orDie,

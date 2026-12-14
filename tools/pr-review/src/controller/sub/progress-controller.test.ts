@@ -2,15 +2,25 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import {
+	HostError,
 	NotAcknowledged,
 	NotAssigned,
 	type NotStarted,
 } from "../../domain/errors.ts";
-import type { Agent, Probe, Rule, Verdict } from "../../domain/index.ts";
+import type {
+	Agent,
+	Host,
+	PostingState,
+	Probe,
+	Rule,
+	Verdict,
+} from "../../domain/index.ts";
 import {
 	emptyLedger,
+	hostPosting,
 	type Ledger,
 	type LedgerStub,
+	recordingHost,
 	stubPersistence,
 	workdirForStub,
 } from "../common/stand-in.test-support.ts";
@@ -54,24 +64,53 @@ const recordingAgent = (terminated: Probe[]): Agent => ({
 		}),
 });
 
+const quietHost: Host = recordingHost([]);
+
+const makeController = (
+	stub: LedgerStub,
+	rules: readonly Rule[],
+	ports: readonly [Agent, Host],
+): ProgressController =>
+	ProgressController.over({
+		workdirOf: workdirForStub(stub),
+		persistence: stubPersistence(rules),
+		agent: ports[0],
+		host: ports[1],
+	});
+
+const stubWith = (
+	verdicts: readonly Verdict[],
+	posting: PostingState,
+	saved: PostingState[],
+): LedgerStub => ({
+	...baseStub,
+	assign: Effect.succeed(verdictB),
+	verdicts,
+	posting,
+	report: (): Effect.Effect<Ledger> =>
+		Effect.succeed({ ruleGroup: "Failure Handling", verdicts: [...verdicts] }),
+	onSave: (p: PostingState): void => {
+		saved.push(p);
+	},
+});
+
 it("ack initializes a missing ledger and returns remaining rules", async () => {
-	const fresh = ProgressController.over(
-		workdirForStub({ ...baseStub, read: Effect.fail(NotAcknowledged) }),
-		stubPersistence([ruleA, ruleB]),
-		recordingAgent([]),
+	const fresh = makeController(
+		{ ...baseStub, read: Effect.fail(NotAcknowledged) },
+		[ruleA, ruleB],
+		[recordingAgent([]), quietHost],
 	);
-	const existing = ProgressController.over(
-		workdirForStub({
+	const existing = makeController(
+		{
 			...baseStub,
 			read: Effect.succeed({
 				ruleGroup: "Failure Handling",
 				verdicts: [verdictA],
 			}),
-		}),
-		stubPersistence([ruleA, ruleB]),
-		recordingAgent([]),
+		},
+		[ruleA, ruleB],
+		[recordingAgent([]), quietHost],
 	);
-
 	const first = await Effect.runPromise(fresh.ack(["Failure Handling", "/w"]));
 	const second = await Effect.runPromise(
 		existing.ack(["Failure Handling", "/w"]),
@@ -80,17 +119,16 @@ it("ack initializes a missing ledger and returns remaining rules", async () => {
 });
 
 it("report rejects unacknowledged or unassigned verdicts", async () => {
-	const unacked = ProgressController.over(
-		workdirForStub({ ...baseStub, acknowledged: Effect.fail(NotAcknowledged) }),
-		stubPersistence([ruleA]),
-		recordingAgent([]),
+	const unacked = makeController(
+		{ ...baseStub, acknowledged: Effect.fail(NotAcknowledged) },
+		[ruleA],
+		[recordingAgent([]), quietHost],
 	);
-	const wrongRule = ProgressController.over(
-		workdirForStub({ ...baseStub, assign: Effect.fail(NotAssigned) }),
-		stubPersistence([ruleA]),
-		recordingAgent([]),
+	const wrongRule = makeController(
+		{ ...baseStub, assign: Effect.fail(NotAssigned) },
+		[ruleA],
+		[recordingAgent([]), quietHost],
 	);
-
 	const first = await Effect.runPromise(
 		Effect.flip(unacked.report(["Failure Handling", "/w"], verdictA)),
 	);
@@ -100,36 +138,60 @@ it("report rejects unacknowledged or unassigned verdicts", async () => {
 	assert.deepEqual([first, second], [NotAcknowledged, NotAssigned]);
 });
 
-it("report returns remaining rules and terminates the probe when finished", async () => {
+it("report terminates probe and posts to host on the final verdict", async () => {
 	const terminated: Probe[] = [];
-	const partial = ProgressController.over(
-		workdirForStub({
-			...baseStub,
-			report: (v: Verdict): Effect.Effect<Ledger> =>
-				Effect.succeed({ ruleGroup: "Failure Handling", verdicts: [v] }),
-		}),
-		stubPersistence([ruleA, ruleB]),
+	const saved: PostingState[] = [];
+	const posted: (readonly Verdict[])[] = [];
+	const ports: readonly [Agent, Host] = [
 		recordingAgent(terminated),
+		recordingHost(posted),
+	];
+	const partial = makeController(
+		{
+			...stubWith([verdictA], "pending", saved),
+			assign: Effect.succeed(verdictA),
+		},
+		[ruleA, ruleB],
+		ports,
 	);
-	const final = ProgressController.over(
-		workdirForStub({
-			...baseStub,
-			assign: Effect.succeed(verdictB),
-			report: (): Effect.Effect<Ledger> =>
-				Effect.succeed({
-					ruleGroup: "Failure Handling",
-					verdicts: [verdictA, verdictB],
-				}),
-		}),
-		stubPersistence([ruleA, ruleB]),
-		recordingAgent(terminated),
+	const final = makeController(
+		stubWith([verdictA, verdictB], "pending", saved),
+		[ruleA, ruleB],
+		ports,
 	);
-
 	const mid = await Effect.runPromise(
 		partial.report(["Failure Handling", "/w"], verdictA),
 	);
 	const end = await Effect.runPromise(
 		final.report(["Failure Handling", "/w"], verdictB),
 	);
-	assert.deepEqual([mid, end, terminated], [[ruleB], [], ["Failure Handling"]]);
+	assert.deepEqual(
+		[mid, end, terminated, posted, saved],
+		[[ruleB], [], ["Failure Handling"], [[verdictA, verdictB]], ["posted"]],
+	);
+});
+
+it("report skips double-posting when posted and saves failed on host error", async () => {
+	const saved: PostingState[] = [];
+	const posted: (readonly Verdict[])[] = [];
+	const alreadyPosted = makeController(
+		stubWith([verdictA, verdictB], "posted", saved),
+		[ruleA, ruleB],
+		[recordingAgent([]), recordingHost(posted)],
+	);
+	const failing = makeController(
+		{
+			...stubWith([verdictA], "pending", saved),
+			assign: Effect.succeed(verdictA),
+		},
+		[ruleA],
+		[recordingAgent([]), hostPosting(() => Effect.fail(HostError))],
+	);
+	await Effect.runPromise(
+		alreadyPosted.report(["Failure Handling", "/w"], verdictB),
+	);
+	const remaining = await Effect.runPromise(
+		failing.report(["Failure Handling", "/w"], verdictA),
+	);
+	assert.deepEqual([posted, remaining, saved], [[], [], ["failed"]]);
 });
