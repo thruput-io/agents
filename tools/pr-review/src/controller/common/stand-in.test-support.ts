@@ -1,0 +1,90 @@
+import { Effect } from "effect";
+import type {
+	NotAcknowledged,
+	NotAssigned,
+	WorkdirFailed,
+} from "../../domain/errors.ts";
+import type {
+	Persistence,
+	ProbesFile,
+	Rule,
+	Rules,
+	ValidatedWorkdir,
+	Verdict,
+	Workdir,
+} from "../../domain/index.ts";
+import { Instructions } from "../../domain/instructions.ts";
+import type { ProbeDir } from "../../domain/probe-dir.ts";
+
+type Ledger = Awaited<ReturnType<Persistence["read"]>>;
+type Principles = Awaited<ReturnType<Persistence["readPrinciples"]>>;
+type Rationales = Awaited<ReturnType<Persistence["readRationales"]>>;
+type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
+
+const ackSentence =
+	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
+const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
+
+const defaultProbes = (): ProbesFile => ({
+	workflow: ["Read rules"],
+	acknowledgementRequest: "Ack me",
+	acknowledgementSentence: ackSentence,
+	probes: [
+		{
+			id: "Failure Handling",
+			surface: "diff",
+			permissions: ["review-tool"],
+			workflow: ["Check catch"],
+			task: "Inspect errors",
+		},
+	],
+});
+
+const stubPersistence = (rules: readonly Rule[]): Persistence => ({
+	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),
+	write: (_path: URL, ledger: Ledger): Promise<Ledger> =>
+		Promise.resolve(ledger),
+	readRules: (): Promise<Rules> => Promise.resolve({ rules: [...rules] }),
+	readPrinciples: (): Promise<Principles> =>
+		Promise.resolve({ principles: [] }),
+	readRationales: (): Promise<Rationales> =>
+		Promise.resolve({ rationales: [] }),
+	readDefinitions: (): Promise<Definitions> =>
+		Promise.resolve({ definitions: [] }),
+	readProbes: (): Promise<ProbesFile> => Promise.resolve(defaultProbes()),
+});
+
+interface LedgerStub {
+	readonly acknowledged: Effect.Effect<void, NotAcknowledged>;
+	readonly read: Effect.Effect<Ledger, NotAcknowledged>;
+	readonly init: Effect.Effect<Ledger, NotAcknowledged>;
+	readonly assign: Effect.Effect<Verdict, NotAssigned>;
+	readonly report: (verdict: Verdict) => Effect.Effect<Ledger, NotAcknowledged>;
+	readonly verdicts: readonly Verdict[];
+}
+
+const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
+	probe: (): ProbeDir => ({
+		ledger: (): ReturnType<ProbeDir["ledger"]> => ({
+			acknowledged: (): Effect.Effect<void, NotAcknowledged> =>
+				stub.acknowledged,
+			read: (): Effect.Effect<Ledger, NotAcknowledged> => stub.read,
+			init: (): Effect.Effect<Ledger, NotAcknowledged> => stub.init,
+			report: stub.report,
+			verdicts: (): Effect.Effect<readonly Verdict[]> =>
+				Effect.succeed(stub.verdicts),
+		}),
+		assign: (): Effect.Effect<Verdict, NotAssigned> => stub.assign,
+		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
+	}),
+});
+
+const workdirForStub =
+	(stub: LedgerStub): (() => Workdir) =>
+	(): Workdir => ({
+		ensure: (): Effect.Effect<ValidatedWorkdir, WorkdirFailed> =>
+			Effect.succeed(validatedWorkdirFor(stub)),
+	});
+
+export type { Ledger, LedgerStub };
+export { emptyLedger, stubPersistence, validatedWorkdirFor, workdirForStub };
