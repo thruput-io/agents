@@ -9,7 +9,6 @@
 			}
 		},
 		"output": {
-			"clean": ["src/generated"],
 			"client": "zod",
 			"mode": "single",
 			"target": "src/generated/client/review-tool.g.ts",

@@ -3,15 +3,17 @@
 	"version": "0.0.0",
 	"type": "module",
 	"scripts": {
-		"generate": "orval --config orval.config.json",
-		"build": "esbuild src/client/main/review-tool.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool.mjs\" && esbuild src/client/sub/review-tool-probe.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool-probe.mjs\"",
+		"clean:generated": "rm -rf src/generated",
+		"clean:dist": "rm -rf \"${PROJECT_ROOT:?}/skills/pr-review/dist/bin\"",
+		"generate": "npm run clean:generated && orval --config orval.config.json",
+		"build": "npm run generate && npm run clean:dist && esbuild src/client/main/review-tool.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool.mjs\" && esbuild src/client/sub/review-tool-probe.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool-probe.mjs\"",
 		"unused:anywhere": "knip",
 		"unused:production": "knip --strict",
 		"lint": "biome check --error-on-warnings --vcs-root=\"${PROJECT_ROOT:?}\"",
 		"typecheck": "tsc --noEmit",
 		"test": "c8 --temp-directory \"${PROJECT_ROOT:?}/build/coverage/tmp\" --reports-dir \"${PROJECT_ROOT:?}/build/coverage\" --all --src src --include 'src/**/*.ts' --exclude 'src/**/*.test.ts' --exclude 'src/**/*.narrow-test.ts' --exclude 'src/**/*.test-support.ts' --exclude 'src/generated/**' --check-coverage --lines 90 --branches 90 --reporter text node --test 'src/**/*.test.ts'",
 		"test:narrow": "scripts/narrow.sh",
-		"verify": "npm run generate && npm run build && npm run unused:anywhere && npm run unused:production && npm run lint && npm run typecheck && npm test && npm run test:narrow"
+		"verify": "npm run build && npm run unused:anywhere && npm run unused:production && npm run lint && npm run typecheck && npm test && npm run test:narrow"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.4",
