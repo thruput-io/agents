@@ -7,6 +7,7 @@ import {
 	hostFailure,
 	packageChange,
 } from "../../codecs/adapters/azure-address.ts";
+import { encodeReviewPlan } from "../../codecs/adapters/azure-review.ts";
 import type {
 	Host,
 	HostError,
@@ -17,7 +18,6 @@ import type {
 	Verdict,
 } from "../../domain/index.ts";
 import type { AzureClient } from "./azure-client.ts";
-import { encodeReviewPlan } from "./azure-review.ts";
 
 const AZURE_API_URL_KEY = "AZURE_DEVOPS_API_URL";
 

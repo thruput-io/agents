@@ -88,8 +88,10 @@ const GUARDRAILS = [
 
 const ALLOWED_ADAPTER_CODECS = [
 	"azure-address.ts",
+	"azure-review.ts",
 	"git-address.ts",
 	"github-address.ts",
+	"github-review.ts",
 ] as const;
 
 const SRC_LAYOUT = globOf(

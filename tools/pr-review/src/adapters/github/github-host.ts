@@ -7,6 +7,7 @@ import {
 	hostFailure,
 	packageChange,
 } from "../../codecs/adapters/github-address.ts";
+import { encodeSubmission } from "../../codecs/adapters/github-review.ts";
 import type {
 	Host,
 	HostError,
@@ -17,7 +18,6 @@ import type {
 	Verdict,
 } from "../../domain/index.ts";
 import type { GitHubClient } from "./github-client.ts";
-import { encodeSubmission } from "./github-review.ts";
 
 const GITHUB_API_URL_KEY = "GITHUB_API_URL";
 

@@ -84,6 +84,7 @@ it("the codecs depend only on the codecs, the domain, schemas and generated boun
 		...DOMAIN,
 		"schemas/**",
 		LAYERS.client.generated,
+		LAYERS.adapters.generated,
 	);
 	assert.deepEqual(await dependsOnlyOn(LAYERS.codecs.all, allowed), []);
 });
