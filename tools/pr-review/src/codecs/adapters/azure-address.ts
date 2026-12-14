@@ -12,9 +12,6 @@ import type { TargetUrl } from "../../domain/target-url.ts";
 
 const DEV_AZURE_PATH =
 	/^\/(?<org>[^/]+)\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<id>[1-9]\d*)(?:\/.*)?$/iu;
-const VISUALSTUDIO_PATH =
-	/^\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<id>[1-9]\d*)(?:\/.*)?$/iu;
-const VISUALSTUDIO_HOST = /^(?<org>[^.]+)\.visualstudio\.com$/iu;
 
 interface AzurePullSnapshot {
 	readonly status: string;
@@ -70,20 +67,6 @@ const devAzureParts = (
 	return toParts(org, groups);
 };
 
-const visualStudioParts = (
-	parsed: URL,
-): Effect.Effect<AzureParts, UnknownFormat> => {
-	const hostGroups = VISUALSTUDIO_HOST.exec(parsed.hostname)?.groups;
-	const pathGroups = VISUALSTUDIO_PATH.exec(parsed.pathname)?.groups;
-
-	if (hostGroups === undefined) {
-		return Effect.fail(UnknownFormat);
-	}
-
-	const { org } = hostGroups;
-	return toParts(org, pathGroups);
-};
-
 const partsFrom = (
 	parsed: URL,
 	configuredApiUrl: string | undefined,
@@ -97,10 +80,6 @@ const partsFrom = (
 		parsed.origin === new URL(configuredApiUrl).origin
 	) {
 		return devAzureParts(parsed.pathname);
-	}
-
-	if (parsed.protocol === "https:") {
-		return visualStudioParts(parsed);
 	}
 
 	return Effect.fail(UnknownFormat);

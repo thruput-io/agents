@@ -8,7 +8,7 @@ import { createAzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
 
 const PRIMARY_PR = 42;
-const LEGACY_PR = 9;
+const CUSTOM_PR = 9;
 
 it("parses dev.azure.com PR URLs, strips query/hash, and extracts coordinates", () => {
 	const url = TargetUrl.of(
@@ -20,31 +20,17 @@ it("parses dev.azure.com PR URLs, strips query/hash, and extracts coordinates", 
 	assert.deepEqual(target.coordinates(), ["org", "proj", "repo", PRIMARY_PR]);
 });
 
-it("parses visualstudio.com and configured AZURE_DEVOPS_API_URL PR URLs", () => {
-	const legacy = Effect.runSync(
-		encode(
-			TargetUrl.of(
-				`https://org.visualstudio.com/proj/_git/repo/pullrequest/${LEGACY_PR}`,
-			),
-			undefined,
-		),
-	);
+it("parses configured AZURE_DEVOPS_API_URL PR URLs", () => {
 	const custom = Effect.runSync(
 		encode(
 			TargetUrl.of(
-				`http://127.0.0.1:4322/org/proj/_git/repo/pullrequest/${LEGACY_PR}`,
+				`http://127.0.0.1:4322/org/proj/_git/repo/pullrequest/${CUSTOM_PR}`,
 			),
 			"http://127.0.0.1:4322",
 		),
 	);
 
-	assert.deepEqual(
-		[legacy.coordinates(), custom.coordinates()],
-		[
-			["org", "proj", "repo", LEGACY_PR],
-			["org", "proj", "repo", LEGACY_PR],
-		],
-	);
+	assert.deepEqual(custom.coordinates(), ["org", "proj", "repo", CUSTOM_PR]);
 });
 
 it("rejects non-Azure URLs, GitHub PRs, and invalid paths", () => {
