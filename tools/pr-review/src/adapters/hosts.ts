@@ -10,6 +10,7 @@ import type {
 	UnknownFormat,
 	Verdict,
 } from "../domain/index.ts";
+import { AzureHost } from "./azure/azure-host.ts";
 import { GitHost } from "./git/git-host.ts";
 import { localGitClient } from "./git/git-tree.ts";
 import { createGitHubClient } from "./github/github-client.ts";
@@ -32,6 +33,7 @@ class Hosts implements Host {
 	static create(): Hosts {
 		return new Hosts([
 			GitHubHost.create(createGitHubClient()),
+			AzureHost.create(),
 			GitHost.create(localGitClient, process.stderr),
 		]);
 	}
