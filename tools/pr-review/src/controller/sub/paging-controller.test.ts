@@ -65,9 +65,19 @@ const pagesReturning =
 		viewAt: (): Effect.Effect<PageStanding, NoPage> => view,
 	});
 
-it("page returns the page view when the probe is acknowledged", async () => {
+it("page returns the opaque surface standing when the probe is acknowledged", async () => {
 	const step = Forward.create();
-	const expected: PageStanding = [[step], [step], Page.of("src/a.ts", [])];
+	const surface = Page.of({
+		path: "src/a.ts",
+		fragments: [
+			{
+				kind: "surface",
+				side: "head",
+				lines: [{ idToReportViolationOn: "src/a.ts:1", text: "const x = 1;" }],
+			},
+		],
+	});
+	const expected: PageStanding = [[step], [step], surface];
 	const controller = PagingController.over(
 		workdirFor(Effect.void),
 		pagesReturning(Effect.succeed(expected)),
@@ -76,6 +86,7 @@ it("page returns the page view when the probe is acknowledged", async () => {
 	const actual = await Effect.runPromise(
 		controller.page(["Failure Handling", "/work"], [step]),
 	);
+
 	assert.equal(actual, expected);
 });
 

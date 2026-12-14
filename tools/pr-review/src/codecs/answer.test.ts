@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { Anchor } from "../domain/anchor.ts";
 import { Forward } from "../domain/forward.ts";
 import { Instructions } from "../domain/instructions.ts";
 import { Page } from "../domain/page.ts";
-import { SurfaceHunk } from "../domain/surface-hunk.ts";
-import { SurfaceLine } from "../domain/surface-line.ts";
 import type { Rule } from "../generated/domain/domain.g.ts";
 import { encode as encodeAck } from "./sub/ack-response.ts";
 import { encode as encodeDefine } from "./sub/define-response.ts";
@@ -56,17 +53,22 @@ it("a definition is answered as its text", () => {
 });
 
 it("a page view is answered with its 1-based page number, total, path, and surface/context fragments", () => {
-	const page = Page.of("a.ts", [
-		SurfaceHunk.of([
-			SurfaceLine.context(Anchor.of("a.ts:1"), Anchor.of("a.ts:1"), "ctx"),
-		]),
-		SurfaceHunk.of([SurfaceLine.added(Anchor.of("a.ts:2"), "a page")]),
-	]);
+	const surface = Page.of({
+		path: "a.ts",
+		fragments: [
+			{ kind: "context", lines: ["before"] },
+			{
+				kind: "surface",
+				side: "head",
+				lines: [{ idToReportViolationOn: "a.ts:2", text: "a page" }],
+			},
+		],
+	});
 
 	assert.deepEqual(
 		Effect.runSync(
 			encodePage(
-				Effect.succeed([[Forward.create()], [Forward.create()], page]),
+				Effect.succeed([[Forward.create()], [Forward.create()], surface]),
 			),
 		),
 		{
@@ -74,7 +76,7 @@ it("a page view is answered with its 1-based page number, total, path, and surfa
 			total: 1,
 			path: "a.ts",
 			fragments: [
-				{ kind: "context", lines: ["ctx"] },
+				{ kind: "context", lines: ["before"] },
 				{
 					kind: "surface",
 					side: "head",

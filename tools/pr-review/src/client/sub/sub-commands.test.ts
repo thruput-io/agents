@@ -11,7 +11,6 @@ import {
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
 import { ProgressController } from "../../controller/sub/progress-controller.ts";
-import { Anchor } from "../../domain/anchor.ts";
 import {
 	NoPage,
 	type NotAssigned,
@@ -33,8 +32,6 @@ import type {
 import { Instructions } from "../../domain/instructions.ts";
 import { Page } from "../../domain/page.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
-import { SurfaceHunk } from "../../domain/surface-hunk.ts";
-import { SurfaceLine } from "../../domain/surface-line.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { run } from "../common/runner.ts";
 import { probeUsage, subTool } from "./sub-commands.ts";
@@ -59,14 +56,17 @@ const told = Instructions.of([
 ]);
 
 const step = Forward.create();
-const hunk = SurfaceHunk.of([
-	SurfaceLine.added(Anchor.of("src/a.ts:1"), "const x = 1;"),
-]);
-const pageStanding: PageStanding = [
-	[step],
-	[step],
-	Page.of("src/a.ts", [hunk]),
-];
+const surface = Page.of({
+	path: "src/a.ts",
+	fragments: [
+		{
+			kind: "surface",
+			side: "head",
+			lines: [{ idToReportViolationOn: "src/a.ts:1", text: "const x = 1;" }],
+		},
+	],
+});
+const pageStanding: PageStanding = [[step], [step], surface];
 
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";

@@ -1,25 +1,38 @@
-import type { SurfaceHunk } from "./surface-hunk.ts";
+import type {
+	LedgerAnchor,
+	SurfaceFile,
+} from "../generated/domain/domain.g.ts";
 
 class Page {
-	private readonly filePath: string;
-	private readonly items: readonly SurfaceHunk[];
+	private readonly file: SurfaceFile;
 
-	private constructor(path: string, hunks: readonly SurfaceHunk[]) {
-		this.filePath = path;
-		this.items = Object.freeze([...hunks]);
+	private constructor(file: SurfaceFile) {
+		this.file = file;
 		Object.freeze(this);
 	}
 
-	static of(path: string, hunks: readonly SurfaceHunk[]): Page {
-		return new Page(path, hunks);
+	static of(file: SurfaceFile): Page {
+		return new Page(file);
 	}
 
-	path(): string {
-		return this.filePath;
+	static shapeOf(surface: Page): SurfaceFile {
+		return surface.file;
 	}
 
-	hunks(): readonly SurfaceHunk[] {
-		return this.items;
+	covers(anchor: LedgerAnchor): boolean {
+		if ("line" in anchor && typeof anchor.line === "number") {
+			const expected = `${anchor.file}:${anchor.line}`;
+
+			return this.file.fragments.some(
+				(fragment) =>
+					fragment.kind === "surface" &&
+					fragment.lines.some(
+						(line) => line.idToReportViolationOn === expected,
+					),
+			);
+		}
+
+		return this.file.path === anchor.file;
 	}
 }
 

@@ -1,8 +1,13 @@
 import { structuredPatch } from "diff";
-import { Anchor } from "../../domain/anchor.ts";
 import { Page } from "../../domain/page.ts";
-import { SurfaceHunk } from "../../domain/surface-hunk.ts";
-import { SurfaceLine } from "../../domain/surface-line.ts";
+import { SurfaceFile } from "../../generated/domain/domain.g.ts";
+
+type SurfaceFragmentItem = SurfaceFile["fragments"][number];
+
+interface SurfaceLineItem {
+	readonly idToReportViolationOn: string;
+	readonly text: string;
+}
 
 const addedLineNumbers = (
 	filepath: string,
@@ -38,38 +43,47 @@ const linesOf = (text: string): readonly string[] => {
 	return raw;
 };
 
-const buildHunks = (
+const buildFragments = (
 	filepath: string,
 	headLines: readonly string[],
 	added: ReadonlySet<number>,
-): SurfaceHunk[] => {
-	const hunks: SurfaceHunk[] = [];
-	let surfaceRun: SurfaceLine[] = [];
-	let contextRun: SurfaceLine[] = [];
+): SurfaceFragmentItem[] => {
+	const fragments: SurfaceFragmentItem[] = [];
+	let surfaceRun: SurfaceLineItem[] = [];
+	let contextRun: string[] = [];
 
-	const flush = (run: SurfaceLine[]): void => {
-		if (run.length > 0) {
-			hunks.push(SurfaceHunk.of(run));
+	const flushSurface = (): void => {
+		if (surfaceRun.length > 0) {
+			fragments.push({ kind: "surface", side: "head", lines: surfaceRun });
+			surfaceRun = [];
+		}
+	};
+
+	const flushContext = (): void => {
+		if (contextRun.length > 0) {
+			fragments.push({ kind: "context", lines: contextRun });
+			contextRun = [];
 		}
 	};
 
 	headLines.forEach((text, index) => {
-		const anchor = Anchor.of(`${filepath}:${index + 1}`);
+		const lineNumber = index + 1;
 
-		if (added.has(index + 1)) {
-			flush(contextRun);
-			contextRun = [];
-			surfaceRun.push(SurfaceLine.added(anchor, text));
+		if (added.has(lineNumber)) {
+			flushContext();
+			surfaceRun.push({
+				idToReportViolationOn: `${filepath}:${lineNumber}`,
+				text,
+			});
 		} else {
-			flush(surfaceRun);
-			surfaceRun = [];
-			contextRun.push(SurfaceLine.context(anchor, anchor, text));
+			flushSurface();
+			contextRun.push(text);
 		}
 	});
-	flush(surfaceRun);
-	flush(contextRun);
+	flushSurface();
+	flushContext();
 
-	return hunks;
+	return fragments;
 };
 
 const surfaceForFile = (
@@ -87,7 +101,14 @@ const surfaceForFile = (
 		return [];
 	}
 
-	return [Page.of(filepath, buildHunks(filepath, linesOf(headText), added))];
+	return [
+		Page.of(
+			SurfaceFile.decode({
+				path: filepath,
+				fragments: buildFragments(filepath, linesOf(headText), added),
+			}),
+		),
+	];
 };
 
 export { surfaceForFile };
