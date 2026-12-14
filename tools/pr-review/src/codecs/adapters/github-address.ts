@@ -10,28 +10,20 @@ import {
 import type { NotReviewable } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
+import type {
+	PullRequest,
+	PullRequestReview,
+} from "../../generated/adapters/github/client.g.ts";
+import {
+	PullsGetResponse,
+	PullsListReviewsResponse,
+} from "../../generated/adapters/github/github.g.ts";
 
 const PULL_PATH =
 	/^\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pull\/(?<pullNumber>[1-9]\d*)(?:\/.*)?$/u;
 const MAX_FILES = 50;
 const MAX_ADDED = 1500;
 const MAX_DIFF = 3000;
-
-interface PullSnapshot {
-	readonly state: string;
-	readonly mergeableState: string | null | undefined;
-	readonly changedFiles: number;
-	readonly additions: number;
-	readonly deletions: number;
-	readonly baseSha: string;
-	readonly headSha: string;
-}
-
-interface ReviewEntry {
-	readonly state: string;
-	readonly commitId: string | null;
-	readonly body: string;
-}
 
 interface GitHubParts {
 	readonly apiBase: string;
@@ -120,13 +112,13 @@ const encode = (
 ): Effect.Effect<GitHubTarget, UnknownFormat> =>
 	GitHubTarget.of(url, configuredApiUrl);
 
-const checkReviewable = (
-	pr: PullSnapshot,
-	reviews: readonly ReviewEntry[],
+const checkValidated = (
+	pr: PullRequest,
+	reviews: readonly PullRequestReview[],
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
 	const reviewed = reviews.some(
 		(review) =>
-			review.commitId === pr.headSha &&
+			review.commit_id === pr.head.sha &&
 			review.state !== "DISMISSED" &&
 			review.body.startsWith("**Verdict:"),
 	);
@@ -135,32 +127,46 @@ const checkReviewable = (
 		return Effect.fail(AlreadyReviewed);
 	}
 
-	if (pr.state !== "open" || pr.mergeableState === "dirty") {
+	if (pr.state !== "open" || pr.mergeable_state === "dirty") {
 		return Effect.fail(Refused);
 	}
 
 	const changed = pr.additions + pr.deletions;
 
 	if (
-		pr.changedFiles > MAX_FILES ||
+		pr.changed_files > MAX_FILES ||
 		pr.additions > MAX_ADDED ||
 		changed > MAX_DIFF
 	) {
 		return Effect.fail(TooLarge);
 	}
 
-	return Effect.succeed([pr.baseSha, pr.headSha] as const);
+	return Effect.succeed([pr.base.sha, pr.head.sha] as const);
 };
+
+const checkReviewable = (
+	rawPr: PullRequest,
+	rawReviews: readonly PullRequestReview[],
+): Effect.Effect<readonly [string, string], NotReviewable> =>
+	Effect.try({
+		try: () =>
+			[
+				PullsGetResponse.decode(rawPr),
+				PullsListReviewsResponse.decode([...rawReviews]),
+			] as const,
+		catch: hostFailure,
+	}).pipe(Effect.flatMap(([pr, reviews]) => checkValidated(pr, reviews)));
 
 const packageChange = (
 	url: TargetUrl,
-	load: () => Effect.Effect<readonly [Uint8Array, Uint8Array], HostError>,
+	load: () => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
 ): PackagedChange => ({
 	readArchives: (): Effect.Effect<
 		readonly [TargetUrl, Archive, Archive],
 		HostError
 	> =>
 		load().pipe(
+			Effect.mapError(hostFailure),
 			Effect.map(([baseZip, headZip]) => [
 				url,
 				Archive.of(baseZip),
@@ -171,5 +177,5 @@ const packageChange = (
 
 const hostFailure = (): HostError => HostError;
 
-export type { GitHubTarget, PullSnapshot, ReviewEntry };
+export type { GitHubTarget };
 export { checkReviewable, encode, hostFailure, packageChange };

@@ -4,11 +4,13 @@ import type { Verdict } from "../../domain/index.ts";
 import type {
 	CreatedReview,
 	CreateReviewBody,
+	PullRequest,
 	ReviewComment,
 } from "../../generated/adapters/github/client.g.ts";
 import {
 	PullsCreateReviewBody,
 	PullsCreateReviewResponse,
+	PullsGetResponse,
 } from "../../generated/adapters/github/github.g.ts";
 
 const RULES_URL = "https://thruput.se/agents/";
@@ -73,22 +75,27 @@ const reviewEvent = (violationCount: number): "REQUEST_CHANGES" | "APPROVE" => {
 	return "APPROVE";
 };
 
-const encode = (
+const buildBody = (
 	headSha: string,
+	verdicts: readonly Verdict[],
+): CreateReviewBody => {
+	const findings = classifyViolations(verdicts);
+	const [inline, fileLevel] = findings;
+
+	return PullsCreateReviewBody.encode({
+		[COMMIT_ID_KEY]: headSha,
+		event: reviewEvent(inline.length + fileLevel.length),
+		body: summaryBody(headSha, verdicts.length, findings),
+		comments: inline,
+	});
+};
+
+const encode = (
+	rawPull: PullRequest,
 	verdicts: readonly Verdict[],
 ): Effect.Effect<CreateReviewBody, HostError> =>
 	Effect.try({
-		try: () => {
-			const findings = classifyViolations(verdicts);
-			const [inline, fileLevel] = findings;
-
-			return PullsCreateReviewBody.encode({
-				[COMMIT_ID_KEY]: headSha,
-				event: reviewEvent(inline.length + fileLevel.length),
-				body: summaryBody(headSha, verdicts.length, findings),
-				comments: inline,
-			});
-		},
+		try: () => buildBody(PullsGetResponse.decode(rawPull).head.sha, verdicts),
 		catch: hostError,
 	});
 

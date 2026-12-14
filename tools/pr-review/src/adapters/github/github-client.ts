@@ -1,41 +1,31 @@
 import { env } from "node:process";
 import { Effect } from "effect";
-import {
-	type GitHubTarget,
-	hostFailure,
-	type PullSnapshot,
-	type ReviewEntry,
-} from "../../codecs/adapters/github-address.ts";
-import type { HostError } from "../../domain/index.ts";
+import type { GitHubTarget } from "../../codecs/adapters/github-address.ts";
 import {
 	type CreatedReview,
 	type CreateReviewBody,
+	type PullRequest,
+	type PullRequestReview,
 	pullsCreateReview,
 	pullsGet,
 	pullsListReviews,
 	reposDownloadZipballArchive,
 } from "../../generated/adapters/github/client.g.ts";
-import {
-	PullsGetResponse,
-	PullsListReviewsResponse,
-} from "../../generated/adapters/github/github.g.ts";
 import { stripTopDirectory } from "./github-zip.ts";
 
 interface GitHubClient {
-	readonly getPull: (
-		target: GitHubTarget,
-	) => Effect.Effect<PullSnapshot, HostError>;
+	readonly getPull: (target: GitHubTarget) => Effect.Effect<PullRequest, Error>;
 	readonly listReviews: (
 		target: GitHubTarget,
-	) => Effect.Effect<readonly ReviewEntry[], HostError>;
+	) => Effect.Effect<readonly PullRequestReview[], Error>;
 	readonly downloadZipball: (
 		target: GitHubTarget,
 		ref: string,
-	) => Effect.Effect<Uint8Array, HostError>;
+	) => Effect.Effect<Uint8Array, Error>;
 	readonly createReview: (
 		target: GitHubTarget,
 		body: CreateReviewBody,
-	) => Effect.Effect<CreatedReview, HostError>;
+	) => Effect.Effect<CreatedReview, Error>;
 }
 
 interface GeneratedGitHubApi {
@@ -71,68 +61,24 @@ const requestInit = (): RequestInit => {
 	return { headers: base };
 };
 
+const httpError = (status: number): Error => new Error(`GitHub HTTP ${status}`);
+const callError = (): Error => new Error("GitHub request failed");
+
 const checkStatus = <R extends { readonly status: number }>(
 	call: () => Promise<R>,
-): Effect.Effect<R, HostError> =>
-	Effect.tryPromise({ try: call, catch: hostFailure }).pipe(
+): Effect.Effect<R, Error> =>
+	Effect.tryPromise({ try: call, catch: callError }).pipe(
 		Effect.filterOrFail(
 			(res) => res.status >= HTTP_OK_MIN && res.status < HTTP_OK_MAX,
-			hostFailure,
+			(res) => httpError(res.status),
 		),
 	);
-
-const decodeWith = <T>(fn: () => T): Effect.Effect<T, HostError> =>
-	Effect.try({ try: fn, catch: hostFailure });
-
-const fetchPull = (
-	api: GeneratedGitHubApi,
-	target: GitHubTarget,
-): Effect.Effect<PullSnapshot, HostError> => {
-	const [owner, repo, num] = target.coordinates();
-
-	return checkStatus(() => api.pullsGet(owner, repo, num, requestInit())).pipe(
-		Effect.flatMap((res) =>
-			decodeWith(() => PullsGetResponse.decode(res.data)),
-		),
-		Effect.map((wire) => ({
-			state: wire.state,
-			mergeableState: wire.mergeable_state,
-			changedFiles: wire.changed_files,
-			additions: wire.additions,
-			deletions: wire.deletions,
-			baseSha: wire.base.sha,
-			headSha: wire.head.sha,
-		})),
-	);
-};
-
-const fetchReviews = (
-	api: GeneratedGitHubApi,
-	target: GitHubTarget,
-): Effect.Effect<readonly ReviewEntry[], HostError> => {
-	const [owner, repo, num] = target.coordinates();
-
-	return checkStatus(() =>
-		api.pullsListReviews(owner, repo, num, requestInit()),
-	).pipe(
-		Effect.flatMap((res) =>
-			decodeWith(() => PullsListReviewsResponse.decode(res.data)),
-		),
-		Effect.map((wire) =>
-			wire.map((entry) => ({
-				state: entry.state,
-				commitId: entry.commit_id,
-				body: entry.body,
-			})),
-		),
-	);
-};
 
 const fetchZipball = (
 	api: GeneratedGitHubApi,
 	target: GitHubTarget,
 	ref: string,
-): Effect.Effect<Uint8Array, HostError> => {
+): Effect.Effect<Uint8Array, Error> => {
 	const [owner, repo] = target.coordinates();
 
 	return checkStatus(() =>
@@ -142,41 +88,42 @@ const fetchZipball = (
 			Effect.tryPromise({
 				try: async () =>
 					stripTopDirectory(new Uint8Array(await res.data.arrayBuffer())),
-				catch: hostFailure,
+				catch: callError,
 			}),
 		),
 	);
 };
 
-const postReview = (
-	api: GeneratedGitHubApi,
-	target: GitHubTarget,
-	body: CreateReviewBody,
-): Effect.Effect<CreatedReview, HostError> => {
-	const [owner, repo, num] = target.coordinates();
-
-	return checkStatus(() =>
-		api.pullsCreateReview(owner, repo, num, body, requestInit()),
-	).pipe(Effect.map((res) => res.data));
-};
-
 const createGitHubClient = (
 	api: GeneratedGitHubApi = generatedApi,
 ): GitHubClient => ({
-	getPull: (target: GitHubTarget): Effect.Effect<PullSnapshot, HostError> =>
-		fetchPull(api, target),
+	getPull: (target: GitHubTarget): Effect.Effect<PullRequest, Error> => {
+		const [owner, repo, num] = target.coordinates();
+		return checkStatus(() =>
+			api.pullsGet(owner, repo, num, requestInit()),
+		).pipe(Effect.map((res) => res.data));
+	},
 	listReviews: (
 		target: GitHubTarget,
-	): Effect.Effect<readonly ReviewEntry[], HostError> =>
-		fetchReviews(api, target),
+	): Effect.Effect<readonly PullRequestReview[], Error> => {
+		const [owner, repo, num] = target.coordinates();
+		return checkStatus(() =>
+			api.pullsListReviews(owner, repo, num, requestInit()),
+		).pipe(Effect.map((res) => res.data));
+	},
 	downloadZipball: (
 		target: GitHubTarget,
 		ref: string,
-	): Effect.Effect<Uint8Array, HostError> => fetchZipball(api, target, ref),
+	): Effect.Effect<Uint8Array, Error> => fetchZipball(api, target, ref),
 	createReview: (
 		target: GitHubTarget,
 		body: CreateReviewBody,
-	): Effect.Effect<CreatedReview, HostError> => postReview(api, target, body),
+	): Effect.Effect<CreatedReview, Error> => {
+		const [owner, repo, num] = target.coordinates();
+		return checkStatus(() =>
+			api.pullsCreateReview(owner, repo, num, body, requestInit()),
+		).pipe(Effect.map((res) => res.data));
+	},
 });
 
 export type { GitHubClient };

@@ -4,6 +4,7 @@ import {
 	checkReviewable,
 	encode,
 	type GitHubTarget,
+	hostFailure,
 	packageChange,
 } from "../../codecs/adapters/github-address.ts";
 import {
@@ -58,7 +59,7 @@ class GitHubHost implements Host {
 			encode(url, configuredApiUrl()).pipe(
 				Effect.flatMap((target: GitHubTarget) =>
 					this.client.getPull(target).pipe(
-						Effect.flatMap((pr) => encodeReview(pr.headSha, verdicts)),
+						Effect.flatMap((pr) => encodeReview(pr, verdicts)),
 						Effect.flatMap((body) => this.client.createReview(target, body)),
 					),
 				),
@@ -75,6 +76,7 @@ class GitHubHost implements Host {
 			[this.client.getPull(target), this.client.listReviews(target)],
 			{ concurrency: "unbounded" },
 		).pipe(
+			Effect.mapError(hostFailure),
 			Effect.flatMap(([pr, reviews]) => checkReviewable(pr, reviews)),
 			Effect.map(([baseSha, headSha]) =>
 				packageChange(url, () =>
