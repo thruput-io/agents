@@ -5,12 +5,14 @@ import { encode } from "../../codecs/adapters/azure-address.ts";
 import { HostError } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import type { CreateThreadBody } from "../../generated/adapters/azure/azure.g.ts";
-import { type AzureClient, createAzureClient } from "./azure-client.ts";
+import { createAzureClient } from "./azure-client.ts";
+
+type GeneratedAzureApi = NonNullable<Parameters<typeof createAzureClient>[0]>;
 
 const VIOLATION_LINE = 23;
 const VOTE_APPROVE = 10;
 const CREATED_THREAD_ID = 99;
-const HTTP_BAD_REQUEST = 400;
+const HTTP_OK = 200;
 
 const prUrl = TargetUrl.of(
 	"https://dev.azure.com/org/proj/_git/repo/pullrequest/42",
@@ -37,39 +39,47 @@ const sampleInlineThread: CreateThreadBody = {
 	},
 };
 
-const queuedClient = (responses: readonly Response[]): AzureClient => {
-	let index = 0;
+const ok = <T>(data: T): Promise<{ status: 200; data: T; headers: Headers }> =>
+	Promise.resolve({ status: HTTP_OK, data, headers: new Headers() });
 
-	return createAzureClient(() => {
-		const next = responses[index];
-		index += 1;
-		return Promise.resolve(
-			next ?? new Response("", { status: HTTP_BAD_REQUEST }),
-		);
-	});
+const okApi: GeneratedAzureApi = {
+	pullRequestsGet: (): ReturnType<GeneratedAzureApi["pullRequestsGet"]> =>
+		ok(wirePull),
+	pullRequestThreadsList: (): ReturnType<
+		GeneratedAzureApi["pullRequestThreadsList"]
+	> => ok(wireThreads),
+	itemsGet: (): ReturnType<GeneratedAzureApi["itemsGet"]> => ok(new Blob([])),
+	pullRequestThreadsCreate: (): ReturnType<
+		GeneratedAzureApi["pullRequestThreadsCreate"]
+	> => ok({ id: CREATED_THREAD_ID }),
+	connectionDataGet: (): ReturnType<GeneratedAzureApi["connectionDataGet"]> =>
+		ok({ authenticatedUser: { id: "user-42" } }),
+	pullRequestReviewersVote: (): ReturnType<
+		GeneratedAzureApi["pullRequestReviewersVote"]
+	> => ok({ vote: VOTE_APPROVE }),
 };
 
-it("createAzureClient decodes responses and fails with HostError on HTTP errors", async () => {
-	const target = Effect.runSync(encode(prUrl, undefined));
-	const client = queuedClient([
-		Response.json(wirePull),
-		Response.json(wireThreads),
-		Response.json({ id: CREATED_THREAD_ID }),
-		Response.json({ authenticatedUser: { id: "user-42" } }),
-		Response.json({ vote: VOTE_APPROVE }),
-		new Response("bad", { status: HTTP_BAD_REQUEST }),
-	]);
+const failingApi: GeneratedAzureApi = {
+	...okApi,
+	pullRequestsGet: (): ReturnType<GeneratedAzureApi["pullRequestsGet"]> =>
+		Promise.reject(new Error("400")),
+};
 
-	const pr = await Effect.runPromise(client.getPull(target));
-	const threads = await Effect.runPromise(client.listThreads(target));
+it("createAzureClient decodes generated responses and fails with HostError on HTTP errors", async () => {
+	const target = Effect.runSync(encode(prUrl, undefined));
+	const okClient = createAzureClient(okApi);
+	const failClient = createAzureClient(failingApi);
+
+	const pr = await Effect.runPromise(okClient.getPull(target));
+	const threads = await Effect.runPromise(okClient.listThreads(target));
 	const created = await Effect.runPromise(
-		client.createThread(target, sampleInlineThread),
+		okClient.createThread(target, sampleInlineThread),
 	);
-	const reviewerId = await Effect.runPromise(client.getReviewerId(target));
+	const reviewerId = await Effect.runPromise(okClient.getReviewerId(target));
 	await Effect.runPromise(
-		client.castVote(target, reviewerId, { vote: VOTE_APPROVE }),
+		okClient.castVote(target, reviewerId, { vote: VOTE_APPROVE }),
 	);
-	const bad = await Effect.runPromise(Effect.flip(client.getPull(target)));
+	const bad = await Effect.runPromise(Effect.flip(failClient.getPull(target)));
 
 	assert.deepEqual(
 		[pr.headSha, threads[0]?.firstComment, created.id, reviewerId, bad],

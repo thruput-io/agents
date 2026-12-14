@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { AzureTarget } from "../../codecs/adapters/azure-address.ts";
-import { hostFailure } from "../../codecs/adapters/azure-change.ts";
 import type { HostError } from "../../domain/index.ts";
 import {
 	ConnectionDataGetResponse,
@@ -11,63 +10,82 @@ import {
 	PullRequestThreadsCreateResponse,
 	type VoteBody,
 } from "../../generated/adapters/azure/azure.g.ts";
-import { type Fetcher, headersFor, readJson, requestOk } from "./azure-http.ts";
+import {
+	API_VERSION,
+	CONNECTION_VERSION,
+	checkStatus,
+	decodeWith,
+	type GeneratedAzureApi,
+	requestInit,
+} from "./azure-http.ts";
 
 const postThread = (
-	fetcher: Fetcher,
+	api: GeneratedAzureApi,
 	target: AzureTarget,
 	body: CreateThreadBody,
-): Effect.Effect<CreatedThreadOutput, HostError> =>
-	Effect.try({
-		try: () => JSON.stringify(PullRequestThreadsCreateBody.encode(body)),
-		catch: hostFailure,
-	}).pipe(
+): Effect.Effect<CreatedThreadOutput, HostError> => {
+	const [org, proj, repo, prId] = target.coordinates();
+
+	return decodeWith(() => PullRequestThreadsCreateBody.encode(body)).pipe(
 		Effect.flatMap((encoded) =>
-			requestOk(fetcher, target.reportUrl(), {
-				method: "POST",
-				headers: { ...headersFor(), "content-type": "application/json" },
-				body: encoded,
-			}),
+			checkStatus(() =>
+				api.pullRequestThreadsCreate(
+					org,
+					proj,
+					repo,
+					prId,
+					encoded,
+					API_VERSION,
+					requestInit(),
+				),
+			),
 		),
 		Effect.flatMap((res) =>
-			readJson(res, (text) =>
-				PullRequestThreadsCreateResponse.decode(JSON.parse(text)),
-			),
+			decodeWith(() => PullRequestThreadsCreateResponse.decode(res.data)),
 		),
 	);
+};
 
 const fetchReviewerId = (
-	fetcher: Fetcher,
+	api: GeneratedAzureApi,
 	target: AzureTarget,
-): Effect.Effect<string, HostError> =>
-	requestOk(fetcher, target.connectionDataUrl(), {
-		headers: headersFor(),
-	}).pipe(
+): Effect.Effect<string, HostError> => {
+	const [org] = target.coordinates();
+
+	return checkStatus(() =>
+		api.connectionDataGet(org, CONNECTION_VERSION, requestInit()),
+	).pipe(
 		Effect.flatMap((res) =>
-			readJson(res, (text) =>
-				ConnectionDataGetResponse.decode(JSON.parse(text)),
-			),
+			decodeWith(() => ConnectionDataGetResponse.decode(res.data)),
 		),
 		Effect.map((wire) => wire.authenticatedUser.id),
 	);
+};
 
 const putVote = (
-	fetcher: Fetcher,
+	api: GeneratedAzureApi,
 	target: AzureTarget,
 	[reviewerId, vote]: readonly [string, VoteBody],
-): Effect.Effect<void, HostError> =>
-	Effect.try({
-		try: () => JSON.stringify(PullRequestReviewersVoteBody.encode(vote)),
-		catch: hostFailure,
-	}).pipe(
+): Effect.Effect<void, HostError> => {
+	const [org, proj, repo, prId] = target.coordinates();
+
+	return decodeWith(() => PullRequestReviewersVoteBody.encode(vote)).pipe(
 		Effect.flatMap((encoded) =>
-			requestOk(fetcher, target.voteUrl(reviewerId), {
-				method: "PUT",
-				headers: { ...headersFor(), "content-type": "application/json" },
-				body: encoded,
-			}),
+			checkStatus(() =>
+				api.pullRequestReviewersVote(
+					org,
+					proj,
+					repo,
+					prId,
+					reviewerId,
+					encoded,
+					API_VERSION,
+					requestInit(),
+				),
+			),
 		),
 		Effect.asVoid,
 	);
+};
 
 export { fetchReviewerId, postThread, putVote };

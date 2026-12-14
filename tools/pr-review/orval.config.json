@@ -188,5 +188,21 @@
 				}
 			}
 		}
+	},
+	"azureClient": {
+		"input": {
+			"target": "schemas/azure.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": []
+				}
+			}
+		},
+		"output": {
+			"client": "fetch",
+			"mode": "single",
+			"baseUrl": "https://dev.azure.com",
+			"target": "src/generated/adapters/azure/client.g.ts"
+		}
 	}
 }

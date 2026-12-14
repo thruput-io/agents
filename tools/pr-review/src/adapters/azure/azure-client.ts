@@ -13,7 +13,15 @@ import {
 	PullRequestThreadsListResponse,
 	type VoteBody,
 } from "../../generated/adapters/azure/azure.g.ts";
-import { type Fetcher, headersFor, readJson, requestOk } from "./azure-http.ts";
+import {
+	API_VERSION,
+	checkStatus,
+	decodeWith,
+	type GeneratedAzureApi,
+	generatedApi,
+	itemsParams,
+	requestInit,
+} from "./azure-http.ts";
 import { fetchReviewerId, postThread, putVote } from "./azure-write.ts";
 
 interface AzureClient {
@@ -42,12 +50,16 @@ interface AzureClient {
 }
 
 const fetchPull = (
-	fetcher: Fetcher,
+	api: GeneratedAzureApi,
 	target: AzureTarget,
-): Effect.Effect<AzurePullSnapshot, HostError> =>
-	requestOk(fetcher, target.pullRequest(), { headers: headersFor() }).pipe(
+): Effect.Effect<AzurePullSnapshot, HostError> => {
+	const [org, proj, repo, prId] = target.coordinates();
+
+	return checkStatus(() =>
+		api.pullRequestsGet(org, proj, repo, prId, API_VERSION, requestInit()),
+	).pipe(
 		Effect.flatMap((res) =>
-			readJson(res, (text) => PullRequestsGetResponse.decode(JSON.parse(text))),
+			decodeWith(() => PullRequestsGetResponse.decode(res.data)),
 		),
 		Effect.map((wire) => ({
 			status: wire.status,
@@ -56,16 +68,26 @@ const fetchPull = (
 			headSha: wire.lastMergeSourceCommit.commitId,
 		})),
 	);
+};
 
 const fetchThreads = (
-	fetcher: Fetcher,
+	api: GeneratedAzureApi,
 	target: AzureTarget,
-): Effect.Effect<readonly AzureThreadEntry[], HostError> =>
-	requestOk(fetcher, target.reportUrl(), { headers: headersFor() }).pipe(
+): Effect.Effect<readonly AzureThreadEntry[], HostError> => {
+	const [org, proj, repo, prId] = target.coordinates();
+
+	return checkStatus(() =>
+		api.pullRequestThreadsList(
+			org,
+			proj,
+			repo,
+			prId,
+			API_VERSION,
+			requestInit(),
+		),
+	).pipe(
 		Effect.flatMap((res) =>
-			readJson(res, (text) =>
-				PullRequestThreadsListResponse.decode(JSON.parse(text)),
-			),
+			decodeWith(() => PullRequestThreadsListResponse.decode(res.data)),
 		),
 		Effect.map((wire) =>
 			wire.value.map((thread) => ({
@@ -74,47 +96,52 @@ const fetchThreads = (
 			})),
 		),
 	);
+};
 
 const fetchZipball = (
-	fetcher: Fetcher,
+	api: GeneratedAzureApi,
 	target: AzureTarget,
 	sha: string,
-): Effect.Effect<Uint8Array, HostError> =>
-	requestOk(fetcher, target.zipballUrl(sha), { headers: headersFor() }).pipe(
+): Effect.Effect<Uint8Array, HostError> => {
+	const [org, proj, repo] = target.coordinates();
+
+	return checkStatus(() =>
+		api.itemsGet(org, proj, repo, itemsParams(sha), requestInit()),
+	).pipe(
 		Effect.flatMap((res) =>
 			Effect.tryPromise({
-				try: async () => new Uint8Array(await res.arrayBuffer()),
+				try: async () => new Uint8Array(await res.data.arrayBuffer()),
 				catch: hostFailure,
 			}),
 		),
 	);
+};
 
 const createAzureClient = (
-	fetcher: Fetcher = globalThis.fetch,
+	api: GeneratedAzureApi = generatedApi,
 ): AzureClient => ({
 	getPull: (target: AzureTarget): Effect.Effect<AzurePullSnapshot, HostError> =>
-		fetchPull(fetcher, target),
+		fetchPull(api, target),
 	listThreads: (
 		target: AzureTarget,
 	): Effect.Effect<readonly AzureThreadEntry[], HostError> =>
-		fetchThreads(fetcher, target),
+		fetchThreads(api, target),
 	downloadZipball: (
 		target: AzureTarget,
 		sha: string,
-	): Effect.Effect<Uint8Array, HostError> => fetchZipball(fetcher, target, sha),
+	): Effect.Effect<Uint8Array, HostError> => fetchZipball(api, target, sha),
 	createThread: (
 		target: AzureTarget,
 		body: CreateThreadBody,
 	): Effect.Effect<CreatedThreadOutput, HostError> =>
-		postThread(fetcher, target, body),
+		postThread(api, target, body),
 	getReviewerId: (target: AzureTarget): Effect.Effect<string, HostError> =>
-		fetchReviewerId(fetcher, target),
+		fetchReviewerId(api, target),
 	castVote: (
 		target: AzureTarget,
 		reviewerId: string,
 		vote: VoteBody,
-	): Effect.Effect<void, HostError> =>
-		putVote(fetcher, target, [reviewerId, vote]),
+	): Effect.Effect<void, HostError> => putVote(api, target, [reviewerId, vote]),
 });
 
 export type { AzureClient };

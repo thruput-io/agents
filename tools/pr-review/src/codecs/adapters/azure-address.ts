@@ -122,6 +122,12 @@ class AzureTarget {
 		);
 	}
 
+	coordinates(): readonly [string, string, string, number] {
+		const { organization, project, repository, pullRequestId } = this.parts;
+
+		return [organization, project, repository, pullRequestId];
+	}
+
 	private repoBasePath(): string {
 		const { organization, project, repository } = this.parts;
 
