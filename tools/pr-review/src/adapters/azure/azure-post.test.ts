@@ -11,11 +11,12 @@ import { HostError } from "../../domain/errors.ts";
 import type { Verdict } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import type {
-	CreatedThreadOutput,
+	ConnectionData,
+	CreatedThread,
 	CreateThreadBody,
 	InlineThreadBody,
 	VoteBody,
-} from "../../generated/adapters/azure/azure.g.ts";
+} from "../../generated/adapters/azure/client.g.ts";
 import type { AzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
 
@@ -70,13 +71,13 @@ const recordingClient = (
 	createThread: (
 		_target: AzureTarget,
 		body: CreateThreadBody,
-	): Effect.Effect<CreatedThreadOutput, HostError> =>
+	): Effect.Effect<CreatedThread, HostError> =>
 		Effect.sync(() => {
 			threads.push(body);
 			return { id: threads.length };
 		}),
-	getReviewerId: (): Effect.Effect<string, HostError> =>
-		Effect.succeed("rev-1"),
+	getConnectionData: (): Effect.Effect<ConnectionData, HostError> =>
+		Effect.succeed({ authenticatedUser: { id: "rev-1" } }),
 	castVote: (
 		_target: AzureTarget,
 		_reviewerId: string,

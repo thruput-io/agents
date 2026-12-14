@@ -4,10 +4,12 @@ import {
 	type AzureTarget,
 	checkReviewable,
 	encode,
-	hostFailure,
 	packageChange,
 } from "../../codecs/adapters/azure-address.ts";
-import { encodeReviewPlan } from "../../codecs/adapters/azure-review.ts";
+import {
+	decode as decodeReview,
+	encode as encodeReview,
+} from "../../codecs/adapters/azure-review.ts";
 import type {
 	Host,
 	HostError,
@@ -17,6 +19,7 @@ import type {
 	UnknownFormat,
 	Verdict,
 } from "../../domain/index.ts";
+import type { CreatedThread } from "../../generated/adapters/azure/client.g.ts";
 import type { AzureClient } from "./azure-client.ts";
 
 const AZURE_API_URL_KEY = "AZURE_DEVOPS_API_URL";
@@ -52,36 +55,39 @@ class AzureHost implements Host {
 		url: TargetUrl,
 		verdicts: readonly Verdict[],
 	): Effect.Effect<readonly Verdict[], HostError> {
-		return encode(url, configuredApiUrl()).pipe(
-			Effect.mapError(hostFailure),
-			Effect.flatMap((target: AzureTarget) =>
-				this.submitReview(target, verdicts),
+		return decodeReview(
+			encode(url, configuredApiUrl()).pipe(
+				Effect.flatMap((target: AzureTarget) =>
+					this.submitReview(target, verdicts),
+				),
 			),
+			verdicts,
 		);
 	}
 
 	private submitReview(
 		target: AzureTarget,
 		verdicts: readonly Verdict[],
-	): Effect.Effect<readonly Verdict[], HostError> {
+	): Effect.Effect<readonly CreatedThread[], HostError> {
 		return Effect.all(
-			[this.client.getPull(target), this.client.getReviewerId(target)],
+			[this.client.getPull(target), this.client.getConnectionData(target)],
 			{ concurrency: "unbounded" },
 		).pipe(
-			Effect.flatMap(([pr, reviewerId]) => {
-				const plan = encodeReviewPlan(pr.headSha, verdicts);
-				const threadEffects = [
-					...plan.inlineThreads.map((t) => this.client.createThread(target, t)),
-					this.client.createThread(target, plan.summaryThread),
-				];
-
-				return Effect.all(threadEffects, { concurrency: "unbounded" }).pipe(
-					Effect.flatMap(() =>
-						this.client.castVote(target, reviewerId, plan.vote),
+			Effect.flatMap(([pr, connection]) =>
+				encodeReview([pr.headSha, connection], verdicts),
+			),
+			Effect.flatMap(([reviewerId, threads, vote]) =>
+				Effect.all(
+					threads.map((thread) => this.client.createThread(target, thread)),
+					{ concurrency: "unbounded" },
+				).pipe(
+					Effect.flatMap((created) =>
+						this.client
+							.castVote(target, reviewerId, vote)
+							.pipe(Effect.as(created)),
 					),
-					Effect.map((): readonly Verdict[] => verdicts),
-				);
-			}),
+				),
+			),
 		);
 	}
 

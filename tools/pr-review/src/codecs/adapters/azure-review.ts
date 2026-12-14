@@ -1,9 +1,20 @@
+import { Effect } from "effect";
+import { HostError, type UnknownFormat } from "../../domain/errors.ts";
 import type { Verdict } from "../../domain/index.ts";
+import {
+	ConnectionDataGetResponse,
+	PullRequestReviewersVoteBody,
+	PullRequestThreadsCreateBody,
+	PullRequestThreadsCreateResponse,
+} from "../../generated/adapters/azure/azure.g.ts";
 import type {
+	ConnectionData,
+	CreatedThread,
+	CreateThreadBody,
 	InlineThreadBody,
 	SummaryThreadBody,
 	VoteBody,
-} from "../../generated/adapters/azure/azure.g.ts";
+} from "../../generated/adapters/azure/client.g.ts";
 
 const RULES_URL = "https://thruput.se/agents/";
 const COMMENT_TYPE_TEXT = 1;
@@ -12,11 +23,7 @@ const LINE_OFFSET = 1;
 const VOTE_APPROVE = 10;
 const VOTE_REJECT = -10;
 
-interface AzureReviewPlan {
-	readonly inlineThreads: readonly InlineThreadBody[];
-	readonly summaryThread: SummaryThreadBody;
-	readonly vote: VoteBody;
-}
+const hostError = (): HostError => HostError;
 
 const findingText = (ruleId: string, description: string): string =>
 	`${description} breaks **${ruleId}** ([rules](${RULES_URL})).`;
@@ -68,10 +75,9 @@ const voteFor = (violationCount: number): VoteBody => {
 	return { vote: VOTE_APPROVE };
 };
 
-const encodeReviewPlan = (
-	headSha: string,
+const classifyVerdicts = (
 	verdicts: readonly Verdict[],
-): AzureReviewPlan => {
+): readonly [InlineThreadBody[], string[]] => {
 	const inlineThreads: InlineThreadBody[] = [];
 	const fileLevel: string[] = [];
 
@@ -89,13 +95,59 @@ const encodeReviewPlan = (
 		}
 	}
 
-	return {
-		inlineThreads,
-		summaryThread: summaryThreadFor(
-			summaryText(headSha, verdicts.length, [inlineThreads.length, fileLevel]),
-		),
-		vote: voteFor(inlineThreads.length + fileLevel.length),
-	};
+	return [inlineThreads, fileLevel];
 };
 
-export { encodeReviewPlan };
+const encode = (
+	context: readonly [string, ConnectionData],
+	verdicts: readonly Verdict[],
+): Effect.Effect<
+	readonly [string, readonly CreateThreadBody[], VoteBody],
+	HostError
+> =>
+	Effect.try({
+		try: () => {
+			const [headSha, rawConnection] = context;
+			const reviewerId =
+				ConnectionDataGetResponse.decode(rawConnection).authenticatedUser.id;
+			const [inlineThreads, fileLevel] = classifyVerdicts(verdicts);
+			const summary = summaryThreadFor(
+				summaryText(headSha, verdicts.length, [
+					inlineThreads.length,
+					fileLevel,
+				]),
+			);
+			const threads = [...inlineThreads, summary].map((thread) =>
+				PullRequestThreadsCreateBody.encode(thread),
+			);
+			const vote = PullRequestReviewersVoteBody.encode(
+				voteFor(inlineThreads.length + fileLevel.length),
+			);
+
+			return [reviewerId, threads, vote] as const;
+		},
+		catch: hostError,
+	});
+
+const decode = (
+	posted: Effect.Effect<
+		readonly CreatedThread[],
+		Error | HostError | UnknownFormat
+	>,
+	verdicts: readonly Verdict[],
+): Effect.Effect<readonly Verdict[], HostError> =>
+	posted.pipe(
+		Effect.mapError(hostError),
+		Effect.flatMap((threads) =>
+			Effect.try({
+				try: () =>
+					threads.map((thread) =>
+						PullRequestThreadsCreateResponse.decode(thread),
+					),
+				catch: hostError,
+			}),
+		),
+		Effect.map((): readonly Verdict[] => verdicts),
+	);
+
+export { decode, encode };

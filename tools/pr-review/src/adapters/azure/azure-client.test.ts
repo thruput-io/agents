@@ -75,14 +75,24 @@ it("createAzureClient decodes generated responses and fails with HostError on HT
 	const created = await Effect.runPromise(
 		okClient.createThread(target, sampleInlineThread),
 	);
-	const reviewerId = await Effect.runPromise(okClient.getReviewerId(target));
+	const connection = await Effect.runPromise(
+		okClient.getConnectionData(target),
+	);
 	await Effect.runPromise(
-		okClient.castVote(target, reviewerId, { vote: VOTE_APPROVE }),
+		okClient.castVote(target, connection.authenticatedUser.id, {
+			vote: VOTE_APPROVE,
+		}),
 	);
 	const bad = await Effect.runPromise(Effect.flip(failClient.getPull(target)));
 
 	assert.deepEqual(
-		[pr.headSha, threads[0]?.firstComment, created.id, reviewerId, bad],
+		[
+			pr.headSha,
+			threads[0]?.firstComment,
+			created.id,
+			connection.authenticatedUser.id,
+			bad,
+		],
 		["h2", "note", CREATED_THREAD_ID, "user-42", HostError],
 	);
 });

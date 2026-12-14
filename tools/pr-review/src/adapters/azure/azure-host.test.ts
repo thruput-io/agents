@@ -10,7 +10,10 @@ import type {
 import { AlreadyReviewed, HostError, Refused } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import type { CreatedThreadOutput } from "../../generated/adapters/azure/azure.g.ts";
+import type {
+	ConnectionData,
+	CreatedThread,
+} from "../../generated/adapters/azure/client.g.ts";
 import { type AzureClient, createAzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
 import { checkStatus } from "./azure-http.ts";
@@ -37,10 +40,10 @@ const clientWith = (overrides: Partial<AzureClient> = {}): AzureClient => ({
 		Effect.succeed([]),
 	downloadZipball: (): Effect.Effect<Uint8Array, HostError> =>
 		Effect.succeed(zipSync({ "src/a.cs": strToU8("class A {}") })),
-	createThread: (): Effect.Effect<CreatedThreadOutput, HostError> =>
+	createThread: (): Effect.Effect<CreatedThread, HostError> =>
 		Effect.succeed({ id: 1 }),
-	getReviewerId: (): Effect.Effect<string, HostError> =>
-		Effect.succeed("rev-1"),
+	getConnectionData: (): Effect.Effect<ConnectionData, HostError> =>
+		Effect.succeed({ authenticatedUser: { id: "rev-1" } }),
 	castVote: (): Effect.Effect<void, HostError> => Effect.void,
 	...overrides,
 });

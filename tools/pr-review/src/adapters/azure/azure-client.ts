@@ -7,12 +7,15 @@ import {
 } from "../../codecs/adapters/azure-address.ts";
 import type { HostError } from "../../domain/index.ts";
 import {
-	type CreatedThreadOutput,
-	type CreateThreadBody,
 	PullRequestsGetResponse,
 	PullRequestThreadsListResponse,
-	type VoteBody,
 } from "../../generated/adapters/azure/azure.g.ts";
+import type {
+	ConnectionData,
+	CreatedThread,
+	CreateThreadBody,
+	VoteBody,
+} from "../../generated/adapters/azure/client.g.ts";
 import {
 	API_VERSION,
 	checkStatus,
@@ -22,7 +25,7 @@ import {
 	itemsParams,
 	requestInit,
 } from "./azure-http.ts";
-import { fetchReviewerId, postThread, putVote } from "./azure-write.ts";
+import { fetchConnectionData, postThread, putVote } from "./azure-write.ts";
 
 interface AzureClient {
 	readonly getPull: (
@@ -38,10 +41,10 @@ interface AzureClient {
 	readonly createThread: (
 		target: AzureTarget,
 		body: CreateThreadBody,
-	) => Effect.Effect<CreatedThreadOutput, HostError>;
-	readonly getReviewerId: (
+	) => Effect.Effect<CreatedThread, HostError>;
+	readonly getConnectionData: (
 		target: AzureTarget,
-	) => Effect.Effect<string, HostError>;
+	) => Effect.Effect<ConnectionData, HostError>;
 	readonly castVote: (
 		target: AzureTarget,
 		reviewerId: string,
@@ -133,10 +136,11 @@ const createAzureClient = (
 	createThread: (
 		target: AzureTarget,
 		body: CreateThreadBody,
-	): Effect.Effect<CreatedThreadOutput, HostError> =>
-		postThread(api, target, body),
-	getReviewerId: (target: AzureTarget): Effect.Effect<string, HostError> =>
-		fetchReviewerId(api, target),
+	): Effect.Effect<CreatedThread, HostError> => postThread(api, target, body),
+	getConnectionData: (
+		target: AzureTarget,
+	): Effect.Effect<ConnectionData, HostError> =>
+		fetchConnectionData(api, target),
 	castVote: (
 		target: AzureTarget,
 		reviewerId: string,
