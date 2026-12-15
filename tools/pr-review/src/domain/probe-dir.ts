@@ -5,7 +5,10 @@ import type {
 	Rules,
 	Verdict,
 } from "../generated/domain/domain.g.ts";
-import { NotAssigned } from "./errors.ts";
+import type { AgentsFactory, SubAgent } from "./agent.ts";
+import { DomainModel } from "./domain-model.ts";
+import { DomainPermissions } from "./domain-permissions.ts";
+import { NotAssigned, NotStarted } from "./errors.ts";
 import { Instructions } from "./instructions.ts";
 import { LedgerImpl, type LedgerOps } from "./ledger.ts";
 import type { Persistence } from "./persistance.ts";
@@ -17,6 +20,10 @@ interface ProbeDir {
 		rules: Rules,
 	) => Effect.Effect<Verdict, NotAssigned>;
 	instructions: (probes: ProbesFile, usage: readonly string[]) => Instructions;
+	launch: (
+		probes: ProbesFile,
+		agents: AgentsFactory,
+	) => Effect.Effect<SubAgent, NotStarted>;
 }
 
 class ProbeImpl implements ProbeDir {
@@ -67,6 +74,21 @@ class ProbeImpl implements ProbeDir {
 				probes.acknowledgementRequest,
 			],
 			[entry.id, this.directory, entry.surface],
+		);
+	}
+
+	launch(
+		probes: ProbesFile,
+		agents: AgentsFactory,
+	): Effect.Effect<SubAgent, NotStarted> {
+		const entry = probes.probes.find((item) => item.id === this.ruleGroup);
+		if (entry === undefined) {
+			return Effect.fail(NotStarted);
+		}
+		return agents.spawn(
+			entry.id,
+			DomainPermissions.of(entry.permissions),
+			DomainModel.from(entry.tier),
 		);
 	}
 }

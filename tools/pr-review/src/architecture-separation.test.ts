@@ -26,8 +26,12 @@ const EXEMPT_FROM_OPAQUE = /\.(?:test|test-support|narrow-test)\.ts$/u;
 const EXEMPT_FROM_NO_PARSE =
 	/(?:(?:parsing|persistance)\.ts$|\.(?:test|test-support|narrow-test)\.ts$)/u;
 
-it("only the composition roots depend on adapters or persistence", async () => {
-	const infrastructure = globOf(LAYERS.adapters.all, LAYERS.persistence.all);
+it("only the composition roots depend on adapters, persistence or runtime", async () => {
+	const infrastructure = globOf(
+		LAYERS.adapters.all,
+		LAYERS.persistence.all,
+		LAYERS.runtime.all,
+	);
 	const violations = await projectFiles(TSCONFIG_PATH)
 		.inPath(LAYERS.client.all, { except: { inPath: COMPOSITION_ROOTS } })
 		.shouldNot()
@@ -92,6 +96,7 @@ it("zod parse is called only in parsing.ts, once", async () => {
 		LAYERS.client.all,
 		LAYERS.adapters.all,
 		LAYERS.persistence.all,
+		LAYERS.runtime.all,
 	);
 	const forbidden = await projectFiles(TSCONFIG_PATH)
 		.inPath(layers, { except: { inPath: EXEMPT_FROM_NO_PARSE } })
@@ -165,8 +170,12 @@ it("generated files exist only in the generated folder", async () => {
 	assert.deepEqual(violations, []);
 });
 
-it("narrow tests exist only beside adapters and persistence", async () => {
-	const infrastructure = globOf(LAYERS.adapters.all, LAYERS.persistence.all);
+it("narrow tests exist only beside adapters, persistence and runtime", async () => {
+	const infrastructure = globOf(
+		LAYERS.adapters.all,
+		LAYERS.persistence.all,
+		LAYERS.runtime.all,
+	);
 	const violations = await projectFiles(TSCONFIG_PATH)
 		.inPath(NARROW_TEST, { except: { inPath: infrastructure } })
 		.should()

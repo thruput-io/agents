@@ -26,7 +26,7 @@ const MAX_FILES = 50;
 const MAX_ADDED = 1500;
 const MAX_DIFF = 3000;
 
-const hostError = (): HostError => HostError;
+const hostError = (err: Error): HostError => HostError.fromCause(err);
 const unknownFormat = (): UnknownFormat => UnknownFormat;
 
 const isGitHubUrl = (parsed: URL): boolean =>
@@ -113,14 +113,13 @@ const decode = (
 	fetched.pipe(
 		Effect.mapError(hostError),
 		Effect.flatMap(([rawPull, rawReviews]) =>
-			Effect.try({
-				try: () =>
+			Effect.try(
+				() =>
 					[
 						PullsGetResponse.decode(rawPull),
 						PullsListReviewsResponse.decode([...rawReviews]),
 					] as const,
-				catch: hostError,
-			}),
+			).pipe(Effect.mapError(hostError)),
 		),
 		Effect.flatMap(([pr, reviews]) => checkReviewable(pr, reviews)),
 		Effect.map(

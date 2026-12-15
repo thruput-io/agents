@@ -41,9 +41,16 @@ const encode = (
 				posting: Prepare200Response.shape.posting.enum.pending,
 			}),
 		),
-		Effect.mapError((failure: PrepareErrorResponse) =>
-			PrepareDefaultResponse.encode({ failure: failureCode(failure) }),
-		),
+		Effect.mapError((failure: PrepareErrorResponse) => {
+			const detail = failure.details();
+			if (detail.length > 0) {
+				return PrepareDefaultResponse.encode({
+					failure: failureCode(failure),
+					details: detail,
+				});
+			}
+			return PrepareDefaultResponse.encode({ failure: failureCode(failure) });
+		}),
 	);
 
 export { encode };

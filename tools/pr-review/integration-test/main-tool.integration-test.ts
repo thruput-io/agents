@@ -6,7 +6,11 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { test as it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { FailureOutput } from "./harness.integration-test.ts";
+import {
+	FailureOutput,
+	preparePayload,
+	stubAgentBin,
+} from "./harness.integration-test.ts";
 
 interface Ran {
 	readonly exitCode: number | null;
@@ -56,7 +60,14 @@ it("prepare without arguments is not valid", () => {
 it("prepare for an address no host recognises is of an unknown format", () => {
 	assert.deepEqual(
 		failureOf(
-			ran(["prepare", join(fixtureRoot, "first-review.git"), emptyWorkdir()]),
+			ran([
+				"prepare",
+				preparePayload(
+					join(fixtureRoot, "first-review.git"),
+					emptyWorkdir(),
+					stubAgentBin(),
+				),
+			]),
 		),
 		[1, "unknownFormat"],
 	);
@@ -67,8 +78,11 @@ it("prepare for a repository the host does not serve is a host error", () => {
 		failureOf(
 			ran([
 				"prepare",
-				`${join(fixtureRoot, "missing.git")}@main..first-review`,
-				emptyWorkdir(),
+				preparePayload(
+					`${join(fixtureRoot, "missing.git")}@main..first-review`,
+					emptyWorkdir(),
+					stubAgentBin(),
+				),
 			]),
 		),
 		[1, "hostError"],
@@ -79,19 +93,26 @@ it("status for a session that cannot be read is not valid", () => {
 	assert.deepEqual(failureOf(ran(["status", "none"])), [1, "notValid"]);
 });
 
-it("prepare stops where starting the sub agents is not implemented, and answers nothing", () => {
-	const { exitCode, printed, complained } = ran([
+it("prepare fails with notStarted and details when the spawn executable does not exist", () => {
+	const result = ran([
 		"prepare",
-		served,
-		emptyWorkdir(),
+		preparePayload(served, emptyWorkdir(), "/nonexistent/probe-agent"),
 	]);
 
 	assert.deepEqual(
-		[
-			exitCode,
-			printed,
-			complained.includes("not yet implemented: Agent.spawn"),
-		],
-		[1, "", true],
+		[failureOf(result), result.printed.includes('"details":')],
+		[[1, "notStarted"], true],
+	);
+});
+
+it("prepare spawns probes and answers pending status with valid spawners", () => {
+	const { exitCode, printed } = ran([
+		"prepare",
+		preparePayload(served, emptyWorkdir(), stubAgentBin()),
+	]);
+
+	assert.deepEqual(
+		[exitCode, printed.includes('"posting":"pending"')],
+		[0, true],
 	);
 });

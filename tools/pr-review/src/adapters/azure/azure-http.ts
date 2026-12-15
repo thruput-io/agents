@@ -67,12 +67,11 @@ const isAuthorizedOk = (status: number): boolean =>
 
 const httpError = (status: number): Error =>
 	new Error(`Azure DevOps HTTP ${status}`);
-const callError = (): Error => new Error("Azure DevOps request failed");
 
 const checkStatus = <R extends { readonly status: number }>(
 	call: () => Promise<R>,
 ): Effect.Effect<R, Error> =>
-	Effect.tryPromise({ try: call, catch: callError }).pipe(
+	Effect.tryPromise(call).pipe(
 		Effect.filterOrFail(
 			(res) => isAuthorizedOk(res.status),
 			(res) => httpError(res.status),
@@ -83,7 +82,6 @@ export type { GeneratedAzureApi };
 export {
 	API_VERSION,
 	CONNECTION_VERSION,
-	callError,
 	checkStatus,
 	generatedApi,
 	itemsParams,

@@ -17,8 +17,8 @@ const mainCommands = (controller: MainController): Commands => ({
 	prepare: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>
 		encodePrepare(
 			prepareCommandOf(commandArguments).pipe(
-				Effect.flatMap(([url, directory]) =>
-					controller.prepare(url, directory),
+				Effect.flatMap(([url, directory, spawn]) =>
+					controller.prepare(url, directory, spawn),
 				),
 			),
 		),

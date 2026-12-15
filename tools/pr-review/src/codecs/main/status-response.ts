@@ -34,13 +34,16 @@ const encode = (
 				posting: postingFor(remaining),
 			}),
 		),
-		Effect.mapError((failure: StatusErrorResponse) =>
-			StatusDefaultResponse.encode({
-				failure: failure.match({
-					notValid: () => StatusDefaultResponse.shape.failure.enum.notValid,
-				}),
-			}),
-		),
+		Effect.mapError((failure: StatusErrorResponse) => {
+			const code = failure.match({
+				notValid: () => StatusDefaultResponse.shape.failure.enum.notValid,
+			});
+			const details = failure.details();
+			if (details.length > 0) {
+				return StatusDefaultResponse.encode({ failure: code, details });
+			}
+			return StatusDefaultResponse.encode({ failure: code });
+		}),
 	);
 
 export { encode };

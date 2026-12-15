@@ -40,6 +40,10 @@ const workdirFor = (
 		assign: (verdict: Verdict): Effect.Effect<Verdict, NotAssigned> =>
 			Effect.succeed(verdict),
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
+		launch: () =>
+			Effect.succeed({
+				terminate: () => Effect.succeed("Failure Handling" as const),
+			}),
 	};
 	const validated: ValidatedWorkdir = {
 		probe: (): ProbeDir => dir,

@@ -168,10 +168,11 @@ it("final report across all probes posts verdicts to host and transitions status
 			beforeFinal.posting,
 			beforeFinal.remaining.length,
 			posted.length,
-			finalRun.complained.includes("not yet implemented: Agent.terminate"),
+			finalRun.exitCode,
+			RemainingOutput.parse(JSON.parse(finalRun.printed)).remaining,
 			afterFinal.remaining,
 			afterFinal.posting,
 		],
-		["pending", 1, payloads.length, true, [], "posted"],
+		["pending", 1, payloads.length, 0, [], [], "posted"],
 	);
 });

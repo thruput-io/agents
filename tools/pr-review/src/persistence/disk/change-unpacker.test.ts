@@ -158,7 +158,10 @@ it("rejects zip entries attempting path traversal (Zip Slip)", async () => {
 		),
 	);
 
-	assert.equal(failed, HostError);
+	assert.deepEqual(
+		failed,
+		HostError.withDetails("invalid or unsafe archive entries"),
+	);
 });
 
 it("unpack persists targetUrl on disk", async () => {

@@ -26,23 +26,25 @@ const validatedAt = (
 				persistence,
 			),
 		target: (): Effect.Effect<TargetUrl, WorkdirFailed> =>
-			Effect.tryPromise({
-				try: async (): Promise<TargetUrl> => {
-					const record = await persistence.readReview(reviewFile);
-					return TargetUrl.of(record.targetUrl);
-				},
-				catch: (): WorkdirFailed => WorkdirFailed,
-			}),
+			Effect.tryPromise(async (): Promise<TargetUrl> => {
+				const record = await persistence.readReview(reviewFile);
+				return TargetUrl.of(record.targetUrl);
+			}).pipe(
+				Effect.mapError(
+					(err: Error): WorkdirFailed => WorkdirFailed.fromCause(err),
+				),
+			),
 		saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl, WorkdirFailed> =>
-			Effect.tryPromise({
-				try: async (): Promise<TargetUrl> => {
-					const saved = await persistence.writeReview(reviewFile, {
-						targetUrl: target.address(),
-					});
-					return TargetUrl.of(saved.targetUrl);
-				},
-				catch: (): WorkdirFailed => WorkdirFailed,
-			}),
+			Effect.tryPromise(async (): Promise<TargetUrl> => {
+				const saved = await persistence.writeReview(reviewFile, {
+					targetUrl: target.address(),
+				});
+				return TargetUrl.of(saved.targetUrl);
+			}).pipe(
+				Effect.mapError(
+					(err: Error): WorkdirFailed => WorkdirFailed.fromCause(err),
+				),
+			),
 	};
 };
 
@@ -51,13 +53,14 @@ const diskWorkdir = (
 	persistence: Persistence = diskPersistence,
 ): Workdir => ({
 	ensure: (): Effect.Effect<ValidatedWorkdir, WorkdirFailed> =>
-		Effect.tryPromise({
-			try: async (): Promise<ValidatedWorkdir> => {
-				await mkdir(path, { recursive: true });
-				return validatedAt(path, persistence);
-			},
-			catch: (): WorkdirFailed => WorkdirFailed,
-		}),
+		Effect.tryPromise(async (): Promise<ValidatedWorkdir> => {
+			await mkdir(path, { recursive: true });
+			return validatedAt(path, persistence);
+		}).pipe(
+			Effect.mapError(
+				(err: Error): WorkdirFailed => WorkdirFailed.fromCause(err),
+			),
+		),
 });
 
 export { diskWorkdir };

@@ -25,7 +25,12 @@ const LINE_OFFSET = 1;
 const VOTE_APPROVE = 10;
 const VOTE_REJECT = -10;
 
-const hostError = (): HostError => HostError;
+const hostError = (err: Error | HostError | UnknownFormat): HostError => {
+	if (err instanceof Error) {
+		return HostError.fromCause(err);
+	}
+	return HostError.withDetails(err.details());
+};
 
 const findingText = (ruleId: string, description: string): string =>
 	`${description} breaks **${ruleId}** ([rules](${RULES_URL})).`;
@@ -107,31 +112,30 @@ const encode = (
 	readonly [string, readonly CreateThreadBody[], VoteBody],
 	HostError
 > =>
-	Effect.try({
-		try: () => {
-			const [rawPull, rawConnection] = context;
-			const headSha =
-				PullRequestsGetResponse.decode(rawPull).lastMergeSourceCommit.commitId;
-			const reviewerId =
-				ConnectionDataGetResponse.decode(rawConnection).authenticatedUser.id;
-			const [inlineThreads, fileLevel] = classifyVerdicts(verdicts);
-			const summary = summaryThreadFor(
-				summaryText(headSha, verdicts.length, [
-					inlineThreads.length,
-					fileLevel,
-				]),
-			);
-			const threads = [...inlineThreads, summary].map((thread) =>
-				PullRequestThreadsCreateBody.encode(thread),
-			);
-			const vote = PullRequestReviewersVoteBody.encode(
-				voteFor(inlineThreads.length + fileLevel.length),
-			);
+	Effect.try(() => {
+		const [rawPull, rawConnection] = context;
+		const headSha =
+			PullRequestsGetResponse.decode(rawPull).lastMergeSourceCommit.commitId;
+		const reviewerId =
+			ConnectionDataGetResponse.decode(rawConnection).authenticatedUser.id;
+		const [inlineThreads, fileLevel] = classifyVerdicts(verdicts);
+		const summary = summaryThreadFor(
+			summaryText(headSha, verdicts.length, [inlineThreads.length, fileLevel]),
+		);
+		const threads = [...inlineThreads, summary].map((thread) =>
+			PullRequestThreadsCreateBody.encode(thread),
+		);
+		const vote = PullRequestReviewersVoteBody.encode(
+			voteFor(inlineThreads.length + fileLevel.length),
+		);
 
-			return [reviewerId, threads, vote] as const;
-		},
-		catch: hostError,
-	});
+		return [reviewerId, threads, vote] as const;
+	}).pipe(Effect.mapError(hostError));
+
+const decodeThreads = (
+	threads: readonly CreatedThread[],
+): readonly CreatedThread[] =>
+	threads.map((thread) => PullRequestThreadsCreateResponse.decode(thread));
 
 const decode = (
 	posted: Effect.Effect<
@@ -143,13 +147,7 @@ const decode = (
 	posted.pipe(
 		Effect.mapError(hostError),
 		Effect.flatMap((threads) =>
-			Effect.try({
-				try: () =>
-					threads.map((thread) =>
-						PullRequestThreadsCreateResponse.decode(thread),
-					),
-				catch: hostError,
-			}),
+			Effect.try(() => decodeThreads(threads)).pipe(Effect.mapError(hostError)),
 		),
 		Effect.map((): readonly Verdict[] => verdicts),
 	);

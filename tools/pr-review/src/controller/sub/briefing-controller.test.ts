@@ -48,10 +48,12 @@ const probesFile: ProbesFile = {
 	acknowledgementRequest: "Ack",
 	acknowledgementSentence:
 		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
+	maxTimeSeconds: 300,
 	probes: [
 		{
 			id: "Failure Handling",
 			surface: "diff",
+			tier: "fast",
 			permissions: ["review-tool"],
 			workflow: ["Step 2"],
 			task: "Check errors",
@@ -108,6 +110,10 @@ const workdirFor = (
 		assign: (verdict: Verdict): Effect.Effect<Verdict, NotAssigned> =>
 			Effect.succeed(verdict),
 		instructions: (): Instructions => told,
+		launch: () =>
+			Effect.succeed({
+				terminate: () => Effect.succeed("Failure Handling" as const),
+			}),
 	};
 	const validated: ValidatedWorkdir = {
 		probe: (): ProbeDir => probeDir,

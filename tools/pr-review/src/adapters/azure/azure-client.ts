@@ -9,7 +9,6 @@ import type {
 } from "../../generated/adapters/azure/client.g.ts";
 import {
 	API_VERSION,
-	callError,
 	checkStatus,
 	type GeneratedAzureApi,
 	generatedApi,
@@ -54,10 +53,9 @@ const fetchZipball = (
 		api.itemsGet(org, proj, repo, itemsParams(sha), requestInit()),
 	).pipe(
 		Effect.flatMap((res) =>
-			Effect.tryPromise({
-				try: async () => new Uint8Array(await res.data.arrayBuffer()),
-				catch: callError,
-			}),
+			Effect.tryPromise(
+				async () => new Uint8Array(await res.data.arrayBuffer()),
+			),
 		),
 	);
 

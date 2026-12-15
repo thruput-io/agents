@@ -124,7 +124,9 @@ const checkOnSurface = (
 
 const pagesIn = (directory: string): Pages => {
 	const load = (): Effect.Effect<readonly Surface[], NoPage> =>
-		Effect.tryPromise({ try: () => readPages(directory), catch: () => NoPage });
+		Effect.tryPromise(() => readPages(directory)).pipe(
+			Effect.mapError((err: Error): NoPage => NoPage.fromCause(err)),
+		);
 	const total = (): Effect.Effect<readonly Forward[], NoPage> =>
 		load().pipe(Effect.map((pages) => pages.map(() => Forward.create())));
 	const at = (steps: readonly Forward[]): Effect.Effect<Surface, NoPage> =>

@@ -16,8 +16,7 @@ const parsedBy = <Shape>(
 		| Arguments
 		| CommandName
 		| undefined,
-): Effect.Effect<Shape, Error> =>
-	Effect.try({ try: (): Shape => shape.parse(given), catch: invalid });
+): Effect.Effect<Shape, Error> => Effect.try((): Shape => shape.parse(given));
 
 const namedBy = <Shape>(
 	shape: z.ZodType<Shape> & {
@@ -46,7 +45,7 @@ const parseJsonArgument = (
 ): Effect.Effect<
 	Readonly<Record<CommandName, CommandArgument | undefined>>,
 	Error
-> => Effect.try({ try: () => JSON.parse(text), catch: invalid });
+> => Effect.try(() => JSON.parse(text));
 
 const jsonParsedBy = <Shape>(
 	shape: z.ZodType<Shape>,

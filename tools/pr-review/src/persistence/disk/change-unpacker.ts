@@ -62,19 +62,17 @@ const validateEntries = (
 	headArchive: Archive,
 	checkoutRoot: string,
 ): Effect.Effect<readonly (readonly [string, Uint8Array])[], HostError> =>
-	Effect.try({
-		try: () => ({
-			base: baseArchive.readBytes(extractSafe),
-			head: headArchive.readBytes(extractSafe),
-		}),
-		catch: () => HostError,
-	}).pipe(
+	Effect.try(() => ({
+		base: baseArchive.readBytes(extractSafe),
+		head: headArchive.readBytes(extractSafe),
+	})).pipe(
+		Effect.mapError((err: Error): HostError => HostError.fromCause(err)),
 		Effect.filterOrFail(
 			({ base, head }) =>
 				base.ok &&
 				head.ok &&
 				Object.entries(head.files).every(isContainedIn(checkoutRoot)),
-			() => HostError,
+			() => HostError.withDetails("invalid or unsafe archive entries"),
 		),
 		Effect.map(({ head }) => Object.entries(head.files)),
 	);
@@ -85,16 +83,16 @@ const writeUnpacked = (
 	headEntries: readonly (readonly [string, Uint8Array])[],
 ): Effect.Effect<readonly [string, ValidatedWorkdir], WorkdirFailed> => {
 	const checkoutRoot = resolve(join(sessionDir, REPO_DIR));
-	return Effect.tryPromise({
-		try: async () => {
-			await mkdir(checkoutRoot, { recursive: true });
-			await baseArchive.readBytes((bytes) =>
-				writeFile(join(sessionDir, BASE_ARCHIVE), bytes),
-			);
-			await Promise.all(headEntries.map(writeSafeFile(checkoutRoot)));
-		},
-		catch: () => WorkdirFailed,
+	return Effect.tryPromise(async () => {
+		await mkdir(checkoutRoot, { recursive: true });
+		await baseArchive.readBytes((bytes) =>
+			writeFile(join(sessionDir, BASE_ARCHIVE), bytes),
+		);
+		await Promise.all(headEntries.map(writeSafeFile(checkoutRoot)));
 	}).pipe(
+		Effect.mapError(
+			(err: Error): WorkdirFailed => WorkdirFailed.fromCause(err),
+		),
 		Effect.flatMap(() => diskWorkdir(sessionDir).ensure()),
 		Effect.flatMap((validated: ValidatedWorkdir) =>
 			validated

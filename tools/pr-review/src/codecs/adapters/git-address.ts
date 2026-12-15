@@ -11,7 +11,12 @@ import type { Verdict } from "../../generated/domain/domain.g.ts";
 const RANGE = /^(?<repo>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
 
 const unknownFormat = (): UnknownFormat => UnknownFormat;
-const hostError = (): HostError => HostError;
+const hostError = (err: Error | HostError | UnknownFormat): HostError => {
+	if (err instanceof Error) {
+		return HostError.fromCause(err);
+	}
+	return HostError.withDetails(err.details());
+};
 
 const localPathOf = (
 	raw: string,
@@ -92,17 +97,19 @@ function decode(
 	}
 
 	if (check === undefined || load === undefined) {
-		return Effect.fail(hostError());
+		return Effect.fail(HostError);
 	}
 
-	return Effect.tryPromise({ try: check, catch: hostError }).pipe(
+	return Effect.tryPromise(check).pipe(
+		Effect.mapError(hostError),
 		Effect.map(
 			(): PackagedChange => ({
 				readArchives: (): Effect.Effect<
 					readonly [TargetUrl, Archive, Archive],
 					HostError
 				> =>
-					Effect.tryPromise({ try: load, catch: hostError }).pipe(
+					Effect.tryPromise(load).pipe(
+						Effect.mapError(hostError),
 						Effect.map(
 							([baseZip, headZip]: readonly [
 								Uint8Array,

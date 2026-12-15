@@ -366,6 +366,10 @@
 					"failure": {
 						"type": "string",
 						"enum": ["notValid", "notDefined"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
 					}
 				},
 				"required": ["failure"],
@@ -383,6 +387,10 @@
 					"failure": {
 						"type": "string",
 						"enum": ["notValid", "notAcknowledged"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
 					}
 				},
 				"required": ["failure"],
@@ -423,6 +431,10 @@
 					"failure": {
 						"type": "string",
 						"enum": ["notValid"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
 					}
 				},
 				"required": ["failure"],
@@ -448,6 +460,10 @@
 					"failure": {
 						"type": "string",
 						"enum": ["notValid", "notAcknowledged", "noPage"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
 					}
 				},
 				"required": ["failure"],
@@ -511,6 +527,10 @@
 					"failure": {
 						"type": "string",
 						"enum": ["notValid", "notAcknowledged", "notAssigned"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
 					}
 				},
 				"required": ["failure"],

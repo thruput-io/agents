@@ -25,14 +25,17 @@ const encode = (
 		Effect.map((entry: GovernanceEntry) =>
 			Define200Response.encode(formatEntry(entry)),
 		),
-		Effect.mapError((failure: DefineErrorResponse) =>
-			DefineDefaultResponse.encode({
-				failure: failure.match({
-					notValid: () => DefineDefaultResponse.shape.failure.enum.notValid,
-					notDefined: () => DefineDefaultResponse.shape.failure.enum.notDefined,
-				}),
-			}),
-		),
+		Effect.mapError((failure: DefineErrorResponse) => {
+			const code = failure.match({
+				notValid: () => DefineDefaultResponse.shape.failure.enum.notValid,
+				notDefined: () => DefineDefaultResponse.shape.failure.enum.notDefined,
+			});
+			const details = failure.details();
+			if (details.length > 0) {
+				return DefineDefaultResponse.encode({ failure: code, details });
+			}
+			return DefineDefaultResponse.encode({ failure: code });
+		}),
 	);
 
 export { encode };

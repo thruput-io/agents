@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type {
-	Agent,
 	Host,
 	NotAcknowledged,
 	NotAssigned,
@@ -10,6 +9,7 @@ import type {
 	Probe,
 	Rule,
 	Rules,
+	SubAgent,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
@@ -20,7 +20,7 @@ interface ProgressPorts {
 	readonly workdirOf: (directory: string) => Workdir;
 	readonly pagesOf: (directory: string) => Pages;
 	readonly persistence: Persistence;
-	readonly agent: Agent;
+	readonly subAgentOf: (probe: Probe, directory: string) => SubAgent;
 	readonly host: Host;
 }
 
@@ -100,14 +100,14 @@ class ProgressController {
 
 	private finishIfDone(
 		workdir: ValidatedWorkdir,
-		[probe, rules]: readonly [Probe, Rules],
+		[probe, directory, rules]: readonly [Probe, string, Rules],
 		remaining: readonly Rule[],
 	): Effect.Effect<readonly Rule[]> {
 		if (remaining.length > 0) {
 			return Effect.succeed(remaining);
 		}
 		return this.postIfComplete(workdir, rules).pipe(
-			Effect.flatMap(() => this.ports.agent.terminate(probe)),
+			Effect.flatMap(() => this.ports.subAgentOf(probe, directory).terminate()),
 			Effect.map(() => remaining),
 		);
 	}
@@ -128,7 +128,7 @@ class ProgressController {
 			Effect.flatMap(([checked, rules]) =>
 				writeVerdict(workdir, [probe, checked], rules).pipe(
 					Effect.flatMap((remaining) =>
-						this.finishIfDone(workdir, [probe, rules], remaining),
+						this.finishIfDone(workdir, [probe, directory, rules], remaining),
 					),
 				),
 			),

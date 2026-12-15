@@ -37,6 +37,9 @@
 			"ProbeSurface": {
 				"$ref": "./probes-file.schema.json#/$defs/ProbeSurface"
 			},
+			"ProbeTier": {
+				"$ref": "./probes-file.schema.json#/$defs/ProbeTier"
+			},
 			"ProbePermission": {
 				"$ref": "./probes-file.schema.json#/$defs/ProbePermission"
 			},

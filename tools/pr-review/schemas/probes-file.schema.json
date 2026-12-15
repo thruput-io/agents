@@ -11,6 +11,11 @@
 		"acknowledgementSentence": {
 			"$ref": "#/$defs/AcknowledgementSentence"
 		},
+		"maxTimeSeconds": {
+			"description": "Maximum wall-clock seconds allowed for a single probe run",
+			"type": "integer",
+			"minimum": 1
+		},
 		"workflow": {
 			"description": "The generic workflow steps every probe follows, in order",
 			"type": "array",
@@ -28,6 +33,7 @@
 	"required": [
 		"acknowledgementRequest",
 		"acknowledgementSentence",
+		"maxTimeSeconds",
 		"workflow",
 		"probes"
 	],
@@ -60,13 +66,18 @@
 			"type": "string",
 			"enum": ["diff", "repo"]
 		},
+		"ProbeTier": {
+			"description": "Whether the probe runs on the fast or reasoning agent",
+			"type": "string",
+			"enum": ["fast", "reasoning"]
+		},
 		"ProbePermission": {
 			"description": "One capability granted to a boxed probe",
 			"type": "string",
 			"enum": ["review-tool", "repo-read", "web"]
 		},
 		"ProbeEntry": {
-			"description": "One probe as plain data: its name, rule group, surface scope, permissions, probe-specific workflow, and task",
+			"description": "One probe as plain data: its name, rule group, surface scope, tier, permissions, probe-specific workflow, and task",
 			"type": "object",
 			"additionalProperties": false,
 			"properties": {
@@ -75,6 +86,9 @@
 				},
 				"surface": {
 					"$ref": "#/$defs/ProbeSurface"
+				},
+				"tier": {
+					"$ref": "#/$defs/ProbeTier"
 				},
 				"permissions": {
 					"type": "array",
@@ -95,7 +109,7 @@
 					"$ref": "#/$defs/ProbeTask"
 				}
 			},
-			"required": ["id", "surface", "permissions", "workflow", "task"]
+			"required": ["id", "surface", "tier", "permissions", "workflow", "task"]
 		},
 		"ProbeEntryName": {
 			"description": "What a probe is called",

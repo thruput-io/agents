@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { NotValid, WorkdirFailed } from "../../domain/errors.ts";
+import { DomainModel } from "../../domain/domain-model.ts";
+import { NotValid } from "../../domain/errors.ts";
 import { Term } from "../../domain/term.ts";
 import {
 	ackCommandOf,
@@ -33,38 +34,65 @@ it("an empty command line is not valid", () => {
 	assert.equal(refused instanceof Error, true);
 });
 
-it("the arguments of prepare give the target URL and the workdir", () => {
+const spawnJson = [
+	'{"template":["claude","-p","--model","<model>","<permission>"],',
+	'"models":{"fast":"sonnet","reasoning":"opus"},',
+	'"permissions":{"review-tool":["probe"],"repo-read":["Read"],"web":["Web"]}}',
+].join("");
+
+const prepareJson = (url: string, workdir: string): string =>
+	`{"url":"${url}","workdir":"${workdir}","spawn":${spawnJson}}`;
+
+it("the arguments of prepare give the target URL, workdir, and spawn template", () => {
 	const chosen = mkdtempSync(join(tmpdir(), "cmd-"));
-	const [url, workdir] = Effect.runSync(
-		prepareCommandOf(["https://host.test/change", chosen]),
+	const [url, workdir, spawn] = Effect.runSync(
+		prepareCommandOf([prepareJson("https://host.test/change", chosen)]),
 	);
 
 	assert.deepEqual(
-		[url.address(), workdir],
-		["https://host.test/change", chosen],
+		[
+			url.address(),
+			workdir,
+			spawn.bin(),
+			spawn.modelFor(DomainModel.from("fast")),
+		],
+		["https://host.test/change", chosen, "claude", "sonnet"],
 	);
 });
 
-it("prepare fails with workdir failed when the workdir cannot be written", () => {
-	const refused = Effect.runSync(
-		Effect.flip(
-			prepareCommandOf(["https://host.test/change", "/dev/null/workdir"]),
-		),
+const prepareFailure = (args: readonly string[]): readonly [string, string] => {
+	const refused = Effect.runSync(Effect.flip(prepareCommandOf(args)));
+	return [
+		refused.match({
+			notValid: (): string => "notValid",
+			workdirFailed: (): string => "workdirFailed",
+		}),
+		refused.details(),
+	];
+};
+
+it("prepare fails with workdirFailed or notValid carrying diagnostic details", () => {
+	const [wdKind, wdMsg] = prepareFailure([
+		prepareJson("https://host.test/change", "/dev/null/workdir"),
+	]);
+	const [badKind, badMsg] = prepareFailure(["one"]);
+	const [urlKind, urlMsg] = prepareFailure([prepareJson("", "/work")]);
+	const [binKind] = prepareFailure([
+		'{"url":"https://host.test/change","workdir":"/work","spawn":{"template":[""],"models":{"fast":"s","reasoning":"o"},"permissions":{"review-tool":[],"repo-read":[],"web":[]}}}',
+	]);
+
+	assert.deepEqual(
+		[
+			wdKind,
+			wdMsg.length > 0,
+			badKind,
+			badMsg.includes("JSON"),
+			urlKind,
+			urlMsg.includes("url"),
+			binKind,
+		],
+		["workdirFailed", true, "notValid", true, "notValid", true, "notValid"],
 	);
-
-	assert.equal(refused, WorkdirFailed);
-});
-
-it("arguments of prepare of another shape are not valid", () => {
-	const refused = Effect.runSync(Effect.flip(prepareCommandOf(["one"])));
-
-	assert.equal(refused, NotValid);
-});
-
-it("an empty target URL is not valid", () => {
-	const refused = Effect.runSync(Effect.flip(prepareCommandOf(["", "/work"])));
-
-	assert.equal(refused, NotValid);
 });
 
 it("the session given to status leads to where its review is kept", () => {

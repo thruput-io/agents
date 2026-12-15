@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import {
-	NotAcknowledged,
-	NotAssigned,
-	type NotStarted,
-	NotValid,
-} from "../../domain/errors.ts";
-import type { Agent, Pages, Probe, Rule, Verdict } from "../../domain/index.ts";
+import { NotAcknowledged, NotAssigned, NotValid } from "../../domain/errors.ts";
+import type {
+	Pages,
+	Probe,
+	Rule,
+	SubAgent,
+	Verdict,
+} from "../../domain/index.ts";
 import {
 	emptyLedger,
 	type Ledger,
@@ -46,11 +47,9 @@ const baseStub: LedgerStub = {
 	verdicts: [],
 };
 
-const silentAgent: Agent = {
-	spawn: (probe: Probe): Effect.Effect<Probe, NotStarted> =>
-		Effect.succeed(probe),
-	terminate: (probe: Probe): Effect.Effect<Probe> => Effect.succeed(probe),
-};
+const silentSubAgent = (probe: Probe): SubAgent => ({
+	terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),
+});
 
 const controllerOf = (
 	stub: LedgerStub,
@@ -61,7 +60,7 @@ const controllerOf = (
 		workdirOf: workdirForStub(stub),
 		pagesOf,
 		persistence: stubPersistence(rules),
-		agent: silentAgent,
+		subAgentOf: silentSubAgent,
 		host: recordingHost([]),
 	});
 

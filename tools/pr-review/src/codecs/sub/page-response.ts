@@ -25,16 +25,19 @@ const encode = (
 				fragments: file.fragments,
 			});
 		}),
-		Effect.mapError((failure: PageErrorResponse) =>
-			PageDefaultResponse.encode({
-				failure: failure.match({
-					notValid: () => PageDefaultResponse.shape.failure.enum.notValid,
-					notAcknowledged: () =>
-						PageDefaultResponse.shape.failure.enum.notAcknowledged,
-					noPage: () => PageDefaultResponse.shape.failure.enum.noPage,
-				}),
-			}),
-		),
+		Effect.mapError((failure: PageErrorResponse) => {
+			const code = failure.match({
+				notValid: () => PageDefaultResponse.shape.failure.enum.notValid,
+				notAcknowledged: () =>
+					PageDefaultResponse.shape.failure.enum.notAcknowledged,
+				noPage: () => PageDefaultResponse.shape.failure.enum.noPage,
+			});
+			const details = failure.details();
+			if (details.length > 0) {
+				return PageDefaultResponse.encode({ failure: code, details });
+			}
+			return PageDefaultResponse.encode({ failure: code });
+		}),
 	);
 
 export { encode };

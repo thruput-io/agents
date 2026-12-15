@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type {
-	Agent,
+	AgentsFactory,
 	ChangeUnpacker,
 	Host,
 	HostError,
@@ -12,6 +12,7 @@ import type {
 	ProbesFile,
 	Rule,
 	Rules,
+	SpawnTemplate,
 	TargetUrl,
 	ValidatedWorkdir,
 	Verdict,
@@ -24,7 +25,11 @@ interface MainPorts {
 	readonly unpacker: ChangeUnpacker;
 	readonly workdirOf: (directory: string) => Workdir;
 	readonly persistence: Persistence;
-	readonly agent: Agent;
+	readonly agentsOf: (
+		sessionDir: string,
+		spawn: SpawnTemplate,
+		maxTimeSeconds: number,
+	) => AgentsFactory;
 }
 
 const remainingFor = (
@@ -62,6 +67,8 @@ class MainController {
 
 	private spawnAll(
 		sessionDir: string,
+		workdir: ValidatedWorkdir,
+		spawn: SpawnTemplate,
 	): Effect.Effect<readonly [string, readonly Rule[]], NotStarted> {
 		return Effect.promise(() =>
 			Promise.all([
@@ -70,18 +77,23 @@ class MainController {
 			]),
 		).pipe(
 			Effect.flatMap(([probes, rules]) =>
-				this.spawnProbes(sessionDir, probes, rules),
+				this.spawnProbes([sessionDir, workdir], spawn, [probes, rules]),
 			),
 		);
 	}
 
 	private spawnProbes(
-		sessionDir: string,
-		probes: ProbesFile,
-		rules: Rules,
+		[sessionDir, workdir]: readonly [string, ValidatedWorkdir],
+		spawn: SpawnTemplate,
+		[probes, rules]: readonly [ProbesFile, Rules],
 	): Effect.Effect<readonly [string, readonly Rule[]], NotStarted> {
-		return Effect.forEach(probes.probes, ({ id }) =>
-			this.ports.agent.spawn(id),
+		const agents = this.ports.agentsOf(
+			sessionDir,
+			spawn,
+			probes.maxTimeSeconds,
+		);
+		return Effect.forEach(probes.probes, (entry) =>
+			workdir.probe(entry.id).launch(probes, agents),
 		).pipe(
 			Effect.map((): readonly [string, readonly Rule[]] => [
 				sessionDir,
@@ -93,6 +105,7 @@ class MainController {
 	prepare(
 		url: TargetUrl,
 		directory: string,
+		spawn: SpawnTemplate,
 	): Effect.Effect<
 		readonly [string, readonly Rule[]],
 		NotReviewable | NotStarted | WorkdirFailed
@@ -110,8 +123,9 @@ class MainController {
 					HostError | WorkdirFailed
 				> => this.ports.unpacker.unpack(packaged, directory),
 			),
-			Effect.flatMap(([sessionDir]: readonly [string, ValidatedWorkdir]) =>
-				this.spawnAll(sessionDir),
+			Effect.flatMap(
+				([sessionDir, workdir]: readonly [string, ValidatedWorkdir]) =>
+					this.spawnAll(sessionDir, workdir, spawn),
 			),
 		);
 	}

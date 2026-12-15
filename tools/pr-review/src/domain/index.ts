@@ -6,7 +6,7 @@ export type {
 	Rules,
 	Verdict,
 } from "../generated/domain/domain.g.ts";
-export type { Agent } from "./agent.ts";
+export type { AgentsFactory, SubAgent } from "./agent.ts";
 export type { ChangeUnpacker } from "./change-unpacker.ts";
 export type {
 	HostError,
@@ -25,6 +25,7 @@ export type { Instructions } from "./instructions.ts";
 export type { PackagedChange } from "./packaged-change.ts";
 export type { PageStanding, Pages } from "./pages.ts";
 export type { Persistence } from "./persistance.ts";
+export type { SpawnTemplate } from "./spawn-template.ts";
 export type { TargetUrl } from "./target-url.ts";
 export type { GovernanceEntry, Term } from "./term.ts";
 export type { ValidatedWorkdir } from "./validated-workdir.ts";

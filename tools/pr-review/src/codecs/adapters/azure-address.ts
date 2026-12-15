@@ -22,7 +22,7 @@ import type {
 const DEV_AZURE_PATH =
 	/^\/(?<org>[^/]+)\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<id>[1-9]\d*)(?:\/.*)?$/iu;
 
-const hostError = (): HostError => HostError;
+const hostError = (err: Error): HostError => HostError.fromCause(err);
 const unknownFormat = (): UnknownFormat => UnknownFormat;
 
 const isAzureUrl = (parsed: URL): boolean =>
@@ -102,14 +102,13 @@ const decode = (
 	fetched.pipe(
 		Effect.mapError(hostError),
 		Effect.flatMap(([rawPull, rawThreads]) =>
-			Effect.try({
-				try: () =>
+			Effect.try(
+				() =>
 					[
 						PullRequestsGetResponse.decode(rawPull),
 						PullRequestThreadsListResponse.decode(rawThreads),
 					] as const,
-				catch: hostError,
-			}),
+			).pipe(Effect.mapError(hostError)),
 		),
 		Effect.flatMap(([pr, threads]) => checkReviewable(pr, threads)),
 		Effect.map(

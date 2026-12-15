@@ -16,7 +16,12 @@ import {
 const RULES_URL = "https://thruput.se/agents/";
 const COMMIT_ID_KEY = "commit_id";
 
-const hostError = (): HostError => HostError;
+const hostError = (err: Error | HostError | UnknownFormat): HostError => {
+	if (err instanceof Error) {
+		return HostError.fromCause(err);
+	}
+	return HostError.withDetails(err.details());
+};
 
 const findingText = (ruleId: string, description: string): string =>
 	`${description} breaks **${ruleId}** ([rules](${RULES_URL})).`;
@@ -94,10 +99,9 @@ const encode = (
 	rawPull: PullRequest,
 	verdicts: readonly Verdict[],
 ): Effect.Effect<CreateReviewBody, HostError> =>
-	Effect.try({
-		try: () => buildBody(PullsGetResponse.decode(rawPull).head.sha, verdicts),
-		catch: hostError,
-	});
+	Effect.try(() =>
+		buildBody(PullsGetResponse.decode(rawPull).head.sha, verdicts),
+	).pipe(Effect.mapError(hostError));
 
 const decode = (
 	posted: Effect.Effect<CreatedReview, Error | HostError | UnknownFormat>,
@@ -106,10 +110,9 @@ const decode = (
 	posted.pipe(
 		Effect.mapError(hostError),
 		Effect.flatMap((rawCreated) =>
-			Effect.try({
-				try: () => PullsCreateReviewResponse.decode(rawCreated),
-				catch: hostError,
-			}),
+			Effect.try(() => PullsCreateReviewResponse.decode(rawCreated)).pipe(
+				Effect.mapError(hostError),
+			),
 		),
 		Effect.map((): readonly Verdict[] => verdicts),
 	);

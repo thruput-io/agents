@@ -99,7 +99,12 @@ it("getChange rejects already-reviewed, closed, oversized, and failing PRs", asy
 		failureOf({ getPull: () => Effect.fail(new Error("boom")) }),
 	]);
 
-	assert.deepEqual(results, [AlreadyReviewed, Refused, TooLarge, HostError]);
+	assert.deepEqual(results, [
+		AlreadyReviewed,
+		Refused,
+		TooLarge,
+		HostError.withDetails("boom"),
+	]);
 });
 
 const zipApi = (

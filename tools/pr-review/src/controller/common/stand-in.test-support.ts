@@ -1,4 +1,6 @@
 import { Effect } from "effect";
+import { DomainModel } from "../../domain/domain-model.ts";
+import { DomainPermissions } from "../../domain/domain-permissions.ts";
 import {
 	NoPage,
 	type NotAcknowledged,
@@ -8,8 +10,10 @@ import {
 	type WorkdirFailed,
 } from "../../domain/errors.ts";
 import type {
+	AgentsFactory,
 	Host,
 	NotReviewable,
+	NotStarted,
 	PackagedChange,
 	PageStanding,
 	Pages,
@@ -17,6 +21,7 @@ import type {
 	ProbesFile,
 	Rule,
 	Rules,
+	SubAgent,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
@@ -47,10 +52,12 @@ const defaultProbes = (): ProbesFile => ({
 	workflow: ["Read rules"],
 	acknowledgementRequest: "Ack me",
 	acknowledgementSentence: ackSentence,
+	maxTimeSeconds: 300,
 	probes: [
 		{
 			id: "Failure Handling",
 			surface: "diff",
+			tier: "fast",
 			permissions: ["review-tool"],
 			workflow: ["Check catch"],
 			task: "Inspect errors",
@@ -97,6 +104,15 @@ const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 		}),
 		assign: (): Effect.Effect<Verdict, NotAssigned> => stub.assign,
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
+		launch: (
+			_probes: ProbesFile,
+			agents: AgentsFactory,
+		): Effect.Effect<SubAgent, NotStarted> =>
+			agents.spawn(
+				"Failure Handling",
+				DomainPermissions.of(["review-tool"]),
+				DomainModel.from("fast"),
+			),
 	}),
 	target: (): Effect.Effect<TargetUrl, WorkdirFailed> =>
 		Effect.succeed(sampleTarget),

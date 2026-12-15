@@ -91,7 +91,12 @@ it("getChange rejects already-reviewed, conflicted, completed, and failing PRs",
 		failureOf({ getPull: () => Effect.fail(new Error("boom")) }),
 	]);
 
-	assert.deepEqual(results, [AlreadyReviewed, Refused, Refused, HostError]);
+	assert.deepEqual(results, [
+		AlreadyReviewed,
+		Refused,
+		Refused,
+		HostError.withDetails("boom"),
+	]);
 });
 
 const unused = (): Promise<never> => Promise.reject(new Error("unused"));

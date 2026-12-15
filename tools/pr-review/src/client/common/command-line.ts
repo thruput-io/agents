@@ -12,6 +12,7 @@ import type {
 	Forward,
 	NotValid,
 	Probe,
+	SpawnTemplate,
 	TargetUrl,
 	Term,
 	Verdict,
@@ -58,8 +59,10 @@ const commandLineOf = (given: Arguments): Effect.Effect<CommandLine, Error> => {
 
 const prepareCommandOf = (
 	commandArguments: Arguments,
-): Effect.Effect<readonly [TargetUrl, string], NotValid | WorkdirFailed> =>
-	decodePrepare(namedBy(PrepareBody, commandArguments));
+): Effect.Effect<
+	readonly [TargetUrl, string, SpawnTemplate],
+	NotValid | WorkdirFailed
+> => decodePrepare(jsonParsedBy(PrepareBody, commandArguments));
 
 const statusCommandOf = (
 	commandArguments: Arguments,

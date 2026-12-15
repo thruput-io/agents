@@ -155,7 +155,7 @@ it("postReport propagates HostError from the client", async () => {
 		Effect.flip(failing.postReport(prUrl, cleanVerdicts)),
 	);
 
-	assert.equal(error, HostError);
+	assert.deepEqual(error, HostError.withDetails("422"));
 });
 
 it("createGitHubClient calls generated endpoints and fails on HTTP errors", async () => {

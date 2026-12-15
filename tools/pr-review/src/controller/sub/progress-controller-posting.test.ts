@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { HostError, type NotStarted } from "../../domain/errors.ts";
-import type { Agent, Host, Probe, Rule, Verdict } from "../../domain/index.ts";
+import { HostError } from "../../domain/errors.ts";
+import type {
+	Host,
+	Probe,
+	Rule,
+	SubAgent,
+	Verdict,
+} from "../../domain/index.ts";
 import {
 	emptyLedger,
 	hostPosting,
@@ -34,15 +40,17 @@ const ruleB: Rule = {
 const verdictA: Verdict = { ruleId: ruleA.id, type: "clean" };
 const verdictB: Verdict = { ruleId: ruleB.id, type: "clean" };
 
-const recordingAgent = (terminated: Probe[]): Agent => ({
-	spawn: (probe: Probe): Effect.Effect<Probe, NotStarted> =>
-		Effect.succeed(probe),
-	terminate: (probe: Probe): Effect.Effect<Probe> =>
-		Effect.sync((): Probe => {
-			terminated.push(probe);
-			return probe;
-		}),
-});
+type SubAgentLookup = (probe: Probe) => SubAgent;
+
+const recordingSubAgents =
+	(terminated: Probe[]): SubAgentLookup =>
+	(probe: Probe): SubAgent => ({
+		terminate: (): Effect.Effect<Probe> =>
+			Effect.sync((): Probe => {
+				terminated.push(probe);
+				return probe;
+			}),
+	});
 
 const stubWith = (verdicts: readonly Verdict[]): LedgerStub => ({
 	acknowledged: Effect.void,
@@ -57,21 +65,21 @@ const stubWith = (verdicts: readonly Verdict[]): LedgerStub => ({
 const makeController = (
 	stub: LedgerStub,
 	rules: readonly Rule[],
-	ports: readonly [Agent, Host],
+	ports: readonly [SubAgentLookup, Host],
 ): ProgressController =>
 	ProgressController.over({
 		workdirOf: workdirForStub(stub),
 		pagesOf: pagesAllowing(),
 		persistence: stubPersistence(rules),
-		agent: ports[0],
+		subAgentOf: ports[0],
 		host: ports[1],
 	});
 
 it("report terminates probe and posts to host on the final verdict", async () => {
 	const terminated: Probe[] = [];
 	const posted: (readonly Verdict[])[] = [];
-	const ports: readonly [Agent, Host] = [
-		recordingAgent(terminated),
+	const ports: readonly [SubAgentLookup, Host] = [
+		recordingSubAgents(terminated),
 		recordingHost(posted),
 	];
 	const partial = makeController(
@@ -103,7 +111,7 @@ it("report still terminates probe when host postReport fails", async () => {
 	const failing = makeController(
 		{ ...stubWith([verdictA]), assign: Effect.succeed(verdictA) },
 		[ruleA],
-		[recordingAgent(terminated), hostPosting(() => Effect.fail(HostError))],
+		[recordingSubAgents(terminated), hostPosting(() => Effect.fail(HostError))],
 	);
 
 	const remaining = await Effect.runPromise(

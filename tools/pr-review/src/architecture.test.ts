@@ -114,7 +114,6 @@ it("the delegating host depends only on itself, implementing hosts, adapter code
 		LAYERS.adapters.github,
 		LAYERS.adapters.azure,
 		LAYERS.adapters.git,
-		LAYERS.adapters.stubs,
 		...ADAPTER_CODECS,
 	);
 	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.hosts, allowed), []);
@@ -148,7 +147,7 @@ it("persistence depends only on itself, schemas and the domain", async () => {
 	assert.deepEqual(await dependsOnlyOn(LAYERS.persistence.all, allowed), []);
 });
 
-it("the not yet implemented adapters depend only on themselves and the domain", async () => {
-	const allowed = globOf(LAYERS.adapters.stubs, ...DOMAIN);
-	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.stubs, allowed), []);
+it("runtime depends only on itself and the domain", async () => {
+	const allowed = globOf(LAYERS.runtime.all, ...DOMAIN);
+	assert.deepEqual(await dependsOnlyOn(LAYERS.runtime.all, allowed), []);
 });

@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
 import { strFromU8, unzipSync } from "fflate";
 import type { Archive } from "../../domain/archive.ts";
-import { HostError } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { GitHost } from "./git-host.ts";
 import { localGitClient } from "./git-tree.ts";
@@ -64,5 +63,17 @@ it("get change fails with a host error for a local repository that does not exis
 		),
 	);
 
-	assert.equal(failed, HostError);
+	assert.deepEqual(
+		[
+			failed.match({
+				unknownFormat: () => "unknownFormat",
+				alreadyReviewed: () => "alreadyReviewed",
+				tooLarge: () => "tooLarge",
+				refused: () => "refused",
+				hostError: () => "hostError",
+			}),
+			failed.details().length > 0,
+		],
+		["hostError", true],
+	);
 });

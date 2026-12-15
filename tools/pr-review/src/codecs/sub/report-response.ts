@@ -15,14 +15,16 @@ const encodeReportFailure = (
 	failure: ReportErrorResponse,
 ): z.infer<typeof ReportDefaultResponse> => {
 	const codes = ReportDefaultResponse.options[1].shape.failure.enum;
-
-	return ReportDefaultResponse.encode({
-		failure: failure.match({
-			notValid: () => codes.notValid,
-			notAcknowledged: () => codes.notAcknowledged,
-			notAssigned: () => codes.notAssigned,
-		}),
+	const code = failure.match({
+		notValid: () => codes.notValid,
+		notAcknowledged: () => codes.notAcknowledged,
+		notAssigned: () => codes.notAssigned,
 	});
+	const details = failure.details();
+	if (details.length > 0) {
+		return ReportDefaultResponse.encode({ failure: code, details });
+	}
+	return ReportDefaultResponse.encode({ failure: code });
 };
 
 const encodeReportRefusal = (

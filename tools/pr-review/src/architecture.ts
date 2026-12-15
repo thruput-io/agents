@@ -45,7 +45,6 @@ const PRODUCTION_LAYERS = {
 		github: "src/adapters/github/**",
 		azure: "src/adapters/azure/**",
 		git: "src/adapters/git/**",
-		stubs: "src/adapters/not-yet-implemented/**",
 		generated: "src/generated/adapters/**",
 		generatedGithub: "src/generated/adapters/github/**",
 		generatedAzure: "src/generated/adapters/azure/**",
@@ -54,6 +53,9 @@ const PRODUCTION_LAYERS = {
 		all: "src/persistence/**",
 		disk: "src/persistence/disk/**",
 		memory: "src/persistence/memory/**",
+	},
+	runtime: {
+		all: "src/runtime/**",
 	},
 } as const;
 
@@ -112,9 +114,9 @@ const SRC_LAYOUT = globOf(
 	PRODUCTION_LAYERS.adapters.github,
 	PRODUCTION_LAYERS.adapters.azure,
 	PRODUCTION_LAYERS.adapters.git,
-	PRODUCTION_LAYERS.adapters.stubs,
 	PRODUCTION_LAYERS.adapters.generated,
 	PRODUCTION_LAYERS.persistence.all,
+	PRODUCTION_LAYERS.runtime.all,
 	...GUARDRAILS,
 );
 

@@ -34,10 +34,12 @@ const probesFile: ProbesFile = {
 	workflow: ["Common step"],
 	acknowledgementRequest: "Ack",
 	acknowledgementSentence: ackSentence,
+	maxTimeSeconds: 300,
 	probes: [
 		{
 			id: "Failure Handling",
 			surface: "diff",
+			tier: "fast",
 			permissions: ["review-tool"],
 			workflow: ["Diff step"],
 			task: "Inspect diff",
@@ -45,6 +47,7 @@ const probesFile: ProbesFile = {
 		{
 			id: "Reuse",
 			surface: "repo",
+			tier: "reasoning",
 			permissions: ["review-tool", "repo-read"],
 			workflow: ["Repo step"],
 			task: "Inspect repo",

@@ -64,12 +64,10 @@ const requestInit = (): RequestInit => {
 
 const httpError = (status: number): Error => new Error(`GitHub HTTP ${status}`);
 
-const callError = (): Error => new Error("GitHub request failed");
-
 const checkStatus = <R extends { readonly status: number }>(
 	call: () => Promise<R>,
 ): Effect.Effect<R, Error> =>
-	Effect.tryPromise({ try: call, catch: callError }).pipe(
+	Effect.tryPromise(call).pipe(
 		Effect.filterOrFail(
 			(res) => res.status >= HTTP_OK_MIN && res.status < HTTP_OK_MAX,
 			(res) => httpError(res.status),
@@ -85,11 +83,9 @@ const fetchZipball = (
 		api.reposDownloadZipballArchive(owner, repo, ref, requestInit()),
 	).pipe(
 		Effect.flatMap((res) =>
-			Effect.tryPromise({
-				try: async () =>
-					stripTopDirectory(new Uint8Array(await res.data.arrayBuffer())),
-				catch: callError,
-			}),
+			Effect.tryPromise(async () =>
+				stripTopDirectory(new Uint8Array(await res.data.arrayBuffer())),
+			),
 		),
 	);
 

@@ -9,7 +9,7 @@
 		"/prepare": {
 			"put": {
 				"operationId": "prepare",
-				"description": "prepare <url> <workdir>: starts the review of the change at the URL, keeps it in the workdir, and answers how the review stands and the session to ask for its status with.",
+				"description": "prepare <json>: starts the review of the change at the URL, keeps it in the workdir, spawns each boxed probe from the supplied spawn template (<model>, <permission>, <max-time>) and mappings, and answers how the review stands and the session to ask for its status with.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -95,6 +95,76 @@
 				"type": "string",
 				"minLength": 1
 			},
+			"ModelMap": {
+				"description": "Closed mapping from probe model tier (fast or reasoning) to CLI model string",
+				"type": "object",
+				"properties": {
+					"fast": {
+						"type": "string",
+						"minLength": 1
+					},
+					"reasoning": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["fast", "reasoning"],
+				"additionalProperties": false
+			},
+			"PermissionMap": {
+				"description": "Closed mapping from each probe permission to CLI argv fragments",
+				"type": "object",
+				"properties": {
+					"review-tool": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"repo-read": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"web": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": ["review-tool", "repo-read", "web"],
+				"additionalProperties": false
+			},
+			"SpawnSpec": {
+				"description": "Direct execve spawn template (no shell) with closed mappings for <model> and <permission>. Also expands <max-time>, <probe-bin>, <isolated-dir>, <repo-dir>, and <probe-dir>.",
+				"type": "object",
+				"properties": {
+					"template": {
+						"description": "argv template [executable, ...args]. A standalone \"<permission>\" element splices mapped fragments; embedded \"<permission>\" comma-joins them.",
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"type": "string"
+						}
+					},
+					"env": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"models": {
+						"$ref": "#/components/schemas/ModelMap"
+					},
+					"permissions": {
+						"$ref": "#/components/schemas/PermissionMap"
+					}
+				},
+				"required": ["template", "models", "permissions"],
+				"additionalProperties": false
+			},
 			"RuleId": {
 				"description": "One rule a change is judged against, by its id",
 				"type": "string",
@@ -106,7 +176,7 @@
 				"enum": ["pending", "posted", "failed"]
 			},
 			"PrepareArguments": {
-				"description": "What prepare is given, in the order written on the command line",
+				"description": "JSON payload given to prepare: target URL, workdir path, and spawn template with model and permission mappings",
 				"type": "object",
 				"properties": {
 					"url": {
@@ -114,9 +184,13 @@
 					},
 					"workdir": {
 						"$ref": "#/components/schemas/WorkdirPath"
+					},
+					"spawn": {
+						"$ref": "#/components/schemas/SpawnSpec"
 					}
 				},
-				"required": ["url", "workdir"]
+				"required": ["url", "workdir", "spawn"],
+				"additionalProperties": false
 			},
 			"StatusArguments": {
 				"description": "What status is given",
@@ -169,6 +243,11 @@
 							"notStarted",
 							"workdirFailed"
 						]
+					},
+					"details": {
+						"description": "Diagnostic error output (such as stderr or spawn error message) when available",
+						"type": "string",
+						"minLength": 1
 					}
 				},
 				"required": ["failure"]
@@ -180,6 +259,11 @@
 					"failure": {
 						"type": "string",
 						"enum": ["notValid"]
+					},
+					"details": {
+						"description": "Diagnostic error output when available",
+						"type": "string",
+						"minLength": 1
 					}
 				},
 				"required": ["failure"]

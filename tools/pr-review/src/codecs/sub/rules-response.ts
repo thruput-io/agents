@@ -17,14 +17,18 @@ const encode = (
 		Effect.mapBoth({
 			onSuccess: (rules: readonly Rule[]) =>
 				Rules200Response.encode({ rules: [...rules] }),
-			onFailure: (failure: GatedErrorResponse) =>
-				RulesDefaultResponse.encode({
-					failure: failure.match({
-						notValid: () => RulesDefaultResponse.shape.failure.enum.notValid,
-						notAcknowledged: () =>
-							RulesDefaultResponse.shape.failure.enum.notAcknowledged,
-					}),
-				}),
+			onFailure: (failure: GatedErrorResponse) => {
+				const code = failure.match({
+					notValid: () => RulesDefaultResponse.shape.failure.enum.notValid,
+					notAcknowledged: () =>
+						RulesDefaultResponse.shape.failure.enum.notAcknowledged,
+				});
+				const details = failure.details();
+				if (details.length > 0) {
+					return RulesDefaultResponse.encode({ failure: code, details });
+				}
+				return RulesDefaultResponse.encode({ failure: code });
+			},
 		}),
 	);
 

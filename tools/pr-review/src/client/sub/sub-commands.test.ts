@@ -18,12 +18,12 @@ import {
 } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import type {
-	Agent,
 	PageStanding,
 	Pages,
 	Persistence,
 	Probe,
 	Rule,
+	SubAgent,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
@@ -91,6 +91,11 @@ const validated: ValidatedWorkdir = {
 		assign: (verdict: Verdict): Effect.Effect<Verdict, NotAssigned> =>
 			Effect.succeed(verdict),
 		instructions: (): Instructions => told,
+		launch: (): Effect.Effect<SubAgent, NotStarted> =>
+			Effect.succeed({
+				terminate: (): Effect.Effect<Probe> =>
+					Effect.succeed("Failure Handling"),
+			}),
 	}),
 	target: (): Effect.Effect<TargetUrl> =>
 		Effect.succeed(TargetUrl.of("/r@a..b")),
@@ -112,11 +117,9 @@ const pagesOf = (): Pages => ({
 		Effect.succeed(verdict),
 });
 
-const agent: Agent = {
-	spawn: (probe: Probe): Effect.Effect<Probe, NotStarted> =>
-		Effect.succeed(probe),
-	terminate: (probe: Probe): Effect.Effect<Probe> => Effect.succeed(probe),
-};
+const subAgentOf = (probe: Probe): SubAgent => ({
+	terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),
+});
 
 const commands = subTool(
 	BriefingController.over(workdirOf, persistence, probeUsage),
@@ -125,7 +128,7 @@ const commands = subTool(
 		workdirOf,
 		pagesOf,
 		persistence,
-		agent,
+		subAgentOf,
 		host: recordingHost([]),
 	}),
 );

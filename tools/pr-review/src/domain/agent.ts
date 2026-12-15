@@ -1,10 +1,19 @@
 import type { Effect } from "effect";
 import type { ProbeId } from "../generated/domain/domain.g.ts";
+import type { DomainModel } from "./domain-model.ts";
+import type { DomainPermissions } from "./domain-permissions.ts";
 import type { NotStarted } from "./errors.ts";
 
-interface Agent {
-	spawn: (probe: ProbeId) => Effect.Effect<ProbeId, NotStarted>;
-	terminate: (probe: ProbeId) => Effect.Effect<ProbeId>;
+interface SubAgent {
+	terminate: () => Effect.Effect<ProbeId>;
 }
 
-export type { Agent };
+interface AgentsFactory {
+	spawn: (
+		probe: ProbeId,
+		permissions: DomainPermissions,
+		model: DomainModel,
+	) => Effect.Effect<SubAgent, NotStarted>;
+}
+
+export type { AgentsFactory, SubAgent };

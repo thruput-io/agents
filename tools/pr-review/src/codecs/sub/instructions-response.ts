@@ -58,14 +58,16 @@ const encode = (
 > =>
 	result.pipe(
 		Effect.map(presentInstructions),
-		Effect.mapError((failure: LookupErrorResponse) =>
-			InstructionsDefaultResponse.encode({
-				failure: failure.match({
-					notValid: () =>
-						InstructionsDefaultResponse.shape.failure.enum.notValid,
-				}),
-			}),
-		),
+		Effect.mapError((failure: LookupErrorResponse) => {
+			const code = failure.match({
+				notValid: () => InstructionsDefaultResponse.shape.failure.enum.notValid,
+			});
+			const details = failure.details();
+			if (details.length > 0) {
+				return InstructionsDefaultResponse.encode({ failure: code, details });
+			}
+			return InstructionsDefaultResponse.encode({ failure: code });
+		}),
 	);
 
 export { encode };

@@ -84,7 +84,7 @@ it("get change fails with a host error when git fails", async () => {
 	};
 	const failed = await Effect.runPromise(Effect.flip(getChange(failing, url)));
 
-	assert.equal(failed, HostError);
+	assert.deepEqual(failed, HostError.withDetails("no repo"));
 });
 
 it("can handle does not ask git about an address of an unknown format", async () => {
