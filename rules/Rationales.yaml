@@ -271,6 +271,8 @@ rationales:
     [Importing](https://abseil.io/resources/swe-book/html/ch21.html#how_google_handles_importing_dependende)).
     Moving to the [[Latest version]] removes version choice from the table and keeps every upgrade small and routine
     ([Martin Fowler, Frequency Reduces Difficulty](https://martinfowler.com/bliki/FrequencyReducesDifficulty.html)).
+    A [[Build-time artifact]] never ships to a runtime [[Environment]] and is exercised by our own build and [[Test]]s,
+    so newer pre-releases are safe to adopt early.
   solutions:
   - marker: SHOULD
     body: |
