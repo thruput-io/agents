@@ -123,10 +123,13 @@ it("ProbeImpl builds diff, repo, and fallback instructions", () => {
 	assert.deepEqual(
 		[
 			diffInstr.context(),
-			repoInstr.context().includes(join(dir, "repo")),
+			repoInstr.onTarget(
+				([id, directory, surface]) => [id, directory, surface],
+				() => [],
+			),
 			emptyInstr.workflow(),
 		],
-		["Inspect diff", true, []],
+		["Inspect diff", ["Reuse", dir, "repo"], []],
 	);
 });
 

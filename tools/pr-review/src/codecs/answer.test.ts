@@ -97,14 +97,30 @@ it("a page view is answered with its 1-based page number, total, path, and surfa
 	);
 });
 
-it("instructions are answered by their four parts", () => {
+it("instructions are answered by their four parts, formatting repo context and probe handle", () => {
+	const boundRepo = Instructions.bound(
+		[["a step"], "a task", ["rules <probe>"], "a request"],
+		["Reuse", "/work", "repo"],
+	);
+	const encodedBound = Effect.runSync(
+		encodeInstructions(Effect.succeed(boundRepo)),
+	);
+
 	assert.deepEqual(
-		Effect.runSync(encodeInstructions(Effect.succeed(instructions))),
-		{
-			workflow: ["a step"],
-			context: "a task",
-			usage: ["a command"],
-			request: "a request",
-		},
+		[
+			Effect.runSync(encodeInstructions(Effect.succeed(instructions))),
+			encodedBound.context,
+			encodedBound.usage[0]?.includes("<probe>"),
+		],
+		[
+			{
+				workflow: ["a step"],
+				context: "a task",
+				usage: ["a command"],
+				request: "a request",
+			},
+			"a task\nRepository: /work/repo",
+			false,
+		],
 	);
 });
