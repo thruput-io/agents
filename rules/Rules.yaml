@@ -566,22 +566,22 @@ rules:
 - id: Latest runtime versions
   marker: MUST
   group: Toolchain & Environment
-  parent: Roll forward
+  parent: Update before touching
   body: |
-    Use the [[Latest version]] whenever adding or updating a [[Runtime dependency]], and never downgrade.
+    Use the [[Latest version]] when adding or touching a [[Runtime dependency]], and never downgrade.
   smells:
   - Adding a [[Runtime dependency]] below its [[Latest version]].
-  - Downgrading a [[Runtime dependency]], or stopping short of its [[Latest version]] when updating it.
+  - Downgrading a [[Runtime dependency]], or leaving it below its [[Latest version]] when touching it.
 - id: Latest build-time versions
   marker: MUST
   group: Toolchain & Environment
-  parent: Roll forward
+  parent: Update before touching
   body: |
-    Use the [[Latest version]], or a newer pre-release, whenever adding or updating a [[Build-time artifact]], and never
+    Use the [[Latest version]], or a newer pre-release, when adding or touching a [[Build-time artifact]], and never
     downgrade.
   smells:
   - Adding a [[Build-time artifact]] below its [[Latest version]].
-  - Downgrading a [[Build-time artifact]], or stopping short of its [[Latest version]] when updating it.
+  - Downgrading a [[Build-time artifact]], or leaving it below its [[Latest version]] when touching it.
 - id: No iteration over calls over the network
   marker: MUST NOT
   group: Performance

@@ -138,5 +138,9 @@ principles:
 - id: Roll forward
   parent: Standing Still Is Falling Behind
   body: |
-    Software we depend on moves only forward to its [[Latest version]]; older versions are not an option, and
-    incompatibilities are resolved by adapting forward, never by holding back or downgrading.
+    When a dependency or tool causes a problem, bump aggressively forward to a newer release rather than working around
+    it or downgrading.
+- id: Update before touching
+  parent: Standing Still Is Falling Behind
+  body: |
+    Before changing a system or [[Component]], bring its dependencies and tools up to their [[Latest version]].
