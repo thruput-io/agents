@@ -2,14 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { HostError, type NotStarted } from "../../domain/errors.ts";
-import type {
-	Agent,
-	Host,
-	PostingState,
-	Probe,
-	Rule,
-	Verdict,
-} from "../../domain/index.ts";
+import type { Agent, Host, Probe, Rule, Verdict } from "../../domain/index.ts";
 import {
 	emptyLedger,
 	hostPosting,
@@ -51,22 +44,14 @@ const recordingAgent = (terminated: Probe[]): Agent => ({
 		}),
 });
 
-const stubWith = (
-	verdicts: readonly Verdict[],
-	posting: PostingState,
-	saved: PostingState[],
-): LedgerStub => ({
+const stubWith = (verdicts: readonly Verdict[]): LedgerStub => ({
 	acknowledged: Effect.void,
 	read: Effect.succeed(emptyLedger),
 	init: Effect.succeed(emptyLedger),
 	assign: Effect.succeed(verdictB),
 	verdicts,
-	posting,
 	report: (): Effect.Effect<Ledger> =>
 		Effect.succeed({ ruleGroup: "Failure Handling", verdicts: [...verdicts] }),
-	onSave: (p: PostingState): void => {
-		saved.push(p);
-	},
 });
 
 const makeController = (
@@ -84,22 +69,18 @@ const makeController = (
 
 it("report terminates probe and posts to host on the final verdict", async () => {
 	const terminated: Probe[] = [];
-	const saved: PostingState[] = [];
 	const posted: (readonly Verdict[])[] = [];
 	const ports: readonly [Agent, Host] = [
 		recordingAgent(terminated),
 		recordingHost(posted),
 	];
 	const partial = makeController(
-		{
-			...stubWith([verdictA], "pending", saved),
-			assign: Effect.succeed(verdictA),
-		},
+		{ ...stubWith([verdictA]), assign: Effect.succeed(verdictA) },
 		[ruleA, ruleB],
 		ports,
 	);
 	const final = makeController(
-		stubWith([verdictA, verdictB], "pending", saved),
+		stubWith([verdictA, verdictB]),
 		[ruleA, ruleB],
 		ports,
 	);
@@ -112,34 +93,22 @@ it("report terminates probe and posts to host on the final verdict", async () =>
 	);
 
 	assert.deepEqual(
-		[mid, end, terminated, posted, saved],
-		[[ruleB], [], ["Failure Handling"], [[verdictA, verdictB]], ["posted"]],
+		[mid, end, terminated, posted],
+		[[ruleB], [], ["Failure Handling"], [[verdictA, verdictB]]],
 	);
 });
 
-it("report skips double-posting when posted and saves failed on host error", async () => {
-	const saved: PostingState[] = [];
-	const posted: (readonly Verdict[])[] = [];
-	const alreadyPosted = makeController(
-		stubWith([verdictA, verdictB], "posted", saved),
-		[ruleA, ruleB],
-		[recordingAgent([]), recordingHost(posted)],
-	);
+it("report still terminates probe when host postReport fails", async () => {
+	const terminated: Probe[] = [];
 	const failing = makeController(
-		{
-			...stubWith([verdictA], "pending", saved),
-			assign: Effect.succeed(verdictA),
-		},
+		{ ...stubWith([verdictA]), assign: Effect.succeed(verdictA) },
 		[ruleA],
-		[recordingAgent([]), hostPosting(() => Effect.fail(HostError))],
+		[recordingAgent(terminated), hostPosting(() => Effect.fail(HostError))],
 	);
 
-	await Effect.runPromise(
-		alreadyPosted.report(["Failure Handling", "/w"], verdictB),
-	);
 	const remaining = await Effect.runPromise(
 		failing.report(["Failure Handling", "/w"], verdictA),
 	);
 
-	assert.deepEqual([posted, remaining, saved], [[], [], ["failed"]]);
+	assert.deepEqual([remaining, terminated], [[], ["Failure Handling"]]);
 });

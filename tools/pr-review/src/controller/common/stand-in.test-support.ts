@@ -14,7 +14,6 @@ import type {
 	PageStanding,
 	Pages,
 	Persistence,
-	PostingState,
 	ProbesFile,
 	Rule,
 	Rules,
@@ -42,7 +41,6 @@ const sampleTarget = TargetUrl.of("/repo@main..head");
 
 const pendingReview: ReviewRecord = {
 	targetUrl: sampleTarget.address(),
-	posting: "pending",
 };
 
 const defaultProbes = (): ProbesFile => ({
@@ -84,27 +82,7 @@ interface LedgerStub {
 	readonly assign: Effect.Effect<Verdict, NotAssigned>;
 	readonly report: (verdict: Verdict) => Effect.Effect<Ledger, NotAcknowledged>;
 	readonly verdicts: readonly Verdict[];
-	readonly posting: PostingState;
-	readonly onSave: (posting: PostingState) => void;
 }
-
-const recordStubPosting = (
-	stub: LedgerStub,
-	post: Parameters<ValidatedWorkdir["recordPosting"]>[0],
-): Effect.Effect<PostingState, WorkdirFailed> => {
-	if (stub.posting === "posted") {
-		return Effect.succeed(stub.posting);
-	}
-	return post(sampleTarget).pipe(
-		Effect.as("posted" as const),
-		Effect.catch(() => Effect.succeed("failed" as const)),
-		Effect.tap((next) =>
-			Effect.sync(() => {
-				stub.onSave(next);
-			}),
-		),
-	);
-};
 
 const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 	probe: (): ProbeDir => ({
@@ -120,22 +98,10 @@ const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 		assign: (): Effect.Effect<Verdict, NotAssigned> => stub.assign,
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
 	}),
-	review: (): Effect.Effect<
-		readonly [TargetUrl, PostingState],
-		WorkdirFailed
-	> => Effect.succeed([sampleTarget, stub.posting] as const),
-	saveReview: (
-		_target: TargetUrl,
-		posting: PostingState,
-	): Effect.Effect<PostingState, WorkdirFailed> =>
-		Effect.sync((): PostingState => {
-			stub.onSave(posting);
-			return posting;
-		}),
-	recordPosting: (
-		post: Parameters<ValidatedWorkdir["recordPosting"]>[0],
-	): Effect.Effect<PostingState, WorkdirFailed> =>
-		recordStubPosting(stub, post),
+	target: (): Effect.Effect<TargetUrl, WorkdirFailed> =>
+		Effect.succeed(sampleTarget),
+	saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl, WorkdirFailed> =>
+		Effect.succeed(target),
 });
 
 const workdirForStub =

@@ -20,7 +20,6 @@ import type {
 	NotReviewable,
 	PackagedChange,
 	Persistence,
-	PostingState,
 	Probe,
 	ProbesFile,
 	Rule,
@@ -51,7 +50,6 @@ const sampleRule: Rule = {
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
 const pendingReview: ReviewRecord = {
 	targetUrl: "/repo@a..b",
-	posting: "pending",
 };
 const probesFile: ProbesFile = {
 	workflow: ["Read rules"],
@@ -99,16 +97,10 @@ const validated: ValidatedWorkdir = {
 			Effect.succeed(verdict),
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
 	}),
-	review: (): Effect.Effect<
-		readonly [TargetUrl, PostingState],
-		WorkdirFailed
-	> => Effect.succeed([TargetUrl.of("/repo@a..b"), "pending"] as const),
-	saveReview: (
-		_target: TargetUrl,
-		posting: PostingState,
-	): Effect.Effect<PostingState, WorkdirFailed> => Effect.succeed(posting),
-	recordPosting: (): Effect.Effect<PostingState, WorkdirFailed> =>
-		Effect.succeed("posted"),
+	target: (): Effect.Effect<TargetUrl, WorkdirFailed> =>
+		Effect.succeed(TargetUrl.of("/repo@a..b")),
+	saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl, WorkdirFailed> =>
+		Effect.succeed(target),
 };
 
 const emptyZip = Archive.of(new Uint8Array());

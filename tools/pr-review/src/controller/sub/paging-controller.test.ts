@@ -11,7 +11,6 @@ import type {
 	PageStanding,
 	Pages,
 	Persistence,
-	PostingState,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
@@ -44,13 +43,10 @@ const workdirFor = (
 	};
 	const validated: ValidatedWorkdir = {
 		probe: (): ProbeDir => dir,
-		review: (): Effect.Effect<readonly [TargetUrl, PostingState]> =>
-			Effect.succeed([TargetUrl.of("/r@a..b"), "pending"] as const),
-		saveReview: (
-			_target: TargetUrl,
-			posting: PostingState,
-		): Effect.Effect<PostingState> => Effect.succeed(posting),
-		recordPosting: (): Effect.Effect<PostingState> => Effect.succeed("posted"),
+		target: (): Effect.Effect<TargetUrl> =>
+			Effect.succeed(TargetUrl.of("/r@a..b")),
+		saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl> =>
+			Effect.succeed(target),
 	};
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),

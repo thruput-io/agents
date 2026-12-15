@@ -53,10 +53,7 @@ const probesFile: ProbesFile = {
 };
 
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
-const pendingReview: ReviewRecord = {
-	targetUrl: "/r@a..b",
-	posting: "pending",
-};
+const pendingReview: ReviewRecord = { targetUrl: "/r@a..b" };
 
 const memoryPersistence = (): Persistence => {
 	let current: Ledger = emptyLedger;

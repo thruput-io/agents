@@ -86,11 +86,14 @@ class ProgressController {
 				if (missing.length > 0) {
 					return Effect.void;
 				}
-				return workdir
-					.recordPosting((target) =>
+				return workdir.target().pipe(
+					Effect.orDie,
+					Effect.flatMap((target) =>
 						this.ports.host.postReport(target, verdicts),
-					)
-					.pipe(Effect.orDie, Effect.asVoid);
+					),
+					Effect.catch(() => Effect.void),
+					Effect.asVoid,
+				);
 			}),
 		);
 	}

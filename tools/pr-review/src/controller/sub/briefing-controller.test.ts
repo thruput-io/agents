@@ -8,7 +8,6 @@ import {
 } from "../../domain/errors.ts";
 import type {
 	Persistence,
-	PostingState,
 	ProbesFile,
 	Rule,
 	Rules,
@@ -61,10 +60,7 @@ const probesFile: ProbesFile = {
 };
 
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
-const pendingReview: ReviewRecord = {
-	targetUrl: "/r@a..b",
-	posting: "pending",
-};
+const pendingReview: ReviewRecord = { targetUrl: "/r@a..b" };
 
 const persistence = (): Persistence => ({
 	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),
@@ -115,13 +111,10 @@ const workdirFor = (
 	};
 	const validated: ValidatedWorkdir = {
 		probe: (): ProbeDir => probeDir,
-		review: (): Effect.Effect<readonly [TargetUrl, PostingState]> =>
-			Effect.succeed([TargetUrl.of("/r@a..b"), "pending"] as const),
-		saveReview: (
-			_target: TargetUrl,
-			posting: PostingState,
-		): Effect.Effect<PostingState> => Effect.succeed(posting),
-		recordPosting: (): Effect.Effect<PostingState> => Effect.succeed("posted"),
+		target: (): Effect.Effect<TargetUrl> =>
+			Effect.succeed(TargetUrl.of("/r@a..b")),
+		saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl> =>
+			Effect.succeed(target),
 	};
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),

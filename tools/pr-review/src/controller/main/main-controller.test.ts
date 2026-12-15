@@ -14,7 +14,6 @@ import type {
 	Host,
 	NotReviewable,
 	PackagedChange,
-	PostingState,
 	Probe,
 	Rule,
 	ValidatedWorkdir,
@@ -42,22 +41,13 @@ const sampleRule: Rule = {
 
 const cleanVerdict: Verdict = { ruleId: sampleRule.id, type: "clean" };
 
-const savedPostings: PostingState[] = [];
-
-const stubFor = (
-	verdicts: readonly Verdict[],
-	posting: PostingState = "pending",
-): LedgerStub => ({
+const stubFor = (verdicts: readonly Verdict[]): LedgerStub => ({
 	acknowledged: Effect.void,
 	read: Effect.succeed(emptyLedger),
 	init: Effect.succeed(emptyLedger),
 	assign: Effect.succeed(cleanVerdict),
 	report: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
 	verdicts,
-	posting,
-	onSave: (state: PostingState): void => {
-		savedPostings.push(state);
-	},
 });
 
 const emptyArchive = Archive.of(new Uint8Array());
@@ -178,7 +168,7 @@ it("status lists only unjudged rules and fails on broken workdir", async () => {
 	const done = await Effect.runPromise(
 		controllerOf(
 			okHost(url),
-			workdirForStub(stubFor([cleanVerdict], "posted")),
+			workdirForStub(stubFor([cleanVerdict])),
 			silentAgent,
 		).status("/w/s"),
 	);
@@ -188,6 +178,6 @@ it("status lists only unjudged rules and fails on broken workdir", async () => {
 
 	assert.deepEqual(
 		[open, done, err],
-		[["/w/s", [sampleRule], "pending"], ["/w/s", [], "posted"], WorkdirFailed],
+		[["/w/s", [sampleRule]], ["/w/s", []], WorkdirFailed],
 	);
 });

@@ -7,14 +7,7 @@ import {
 	type NotStarted,
 	NotValid,
 } from "../../domain/errors.ts";
-import type {
-	Agent,
-	Pages,
-	PostingState,
-	Probe,
-	Rule,
-	Verdict,
-} from "../../domain/index.ts";
+import type { Agent, Pages, Probe, Rule, Verdict } from "../../domain/index.ts";
 import {
 	emptyLedger,
 	type Ledger,
@@ -44,8 +37,6 @@ const ruleB: Rule = {
 
 const verdictA: Verdict = { ruleId: ruleA.id, type: "clean" };
 
-const savedPostings: PostingState[] = [];
-
 const baseStub: LedgerStub = {
 	acknowledged: Effect.void,
 	read: Effect.succeed(emptyLedger),
@@ -53,10 +44,6 @@ const baseStub: LedgerStub = {
 	assign: Effect.succeed(verdictA),
 	report: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
 	verdicts: [],
-	posting: "pending",
-	onSave: (state: PostingState): void => {
-		savedPostings.push(state);
-	},
 };
 
 const silentAgent: Agent = {

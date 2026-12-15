@@ -8,7 +8,6 @@ import type {
 	NotStarted,
 	PackagedChange,
 	Persistence,
-	PostingState,
 	Probe,
 	ProbesFile,
 	Rule,
@@ -119,27 +118,20 @@ class MainController {
 
 	status(
 		directory: string,
-	): Effect.Effect<
-		readonly [string, readonly Rule[], PostingState],
-		WorkdirFailed
-	> {
+	): Effect.Effect<readonly [string, readonly Rule[]], WorkdirFailed> {
 		return Effect.all([
 			this.ports.workdirOf(directory).ensure(),
 			Effect.promise(() => this.ports.persistence.readRules()),
 		]).pipe(
 			Effect.flatMap(([workdir, rules]) => {
 				const groups = [...new Set(rules.rules.map((rule) => rule.group))];
-				return Effect.all([
-					workdir.review(),
-					Effect.forEach(groups, (probe) => unjudgedFor(probe, rules, workdir)),
-				]).pipe(
-					Effect.map(
-						([[, posting], remaining]): readonly [
-							string,
-							readonly Rule[],
-							PostingState,
-						] => [directory, remaining.flat(), posting],
-					),
+				return Effect.forEach(groups, (probe) =>
+					unjudgedFor(probe, rules, workdir),
+				).pipe(
+					Effect.map((remaining): readonly [string, readonly Rule[]] => [
+						directory,
+						remaining.flat(),
+					]),
 				);
 			}),
 		);
