@@ -582,6 +582,16 @@ rules:
   smells:
   - Adding a [[Build-time artifact]] below its [[Latest version]].
   - Downgrading a [[Build-time artifact]], or leaving it below its [[Latest version]] when touching it.
+- id: No workarounds for outdated versions
+  marker: MUST NOT
+  group: Toolchain & Environment
+  parent: Roll forward
+  body: |
+    Work around a defect in a [[Runtime dependency]] or [[Build-time artifact]] that is not yet on its
+    [[Latest version]]; bump to the [[Latest version]] first.
+  smells:
+  - A workaround or patch in our code for an issue in a [[Runtime dependency]] or [[Build-time artifact]] below its
+    [[Latest version]].
 - id: No iteration over calls over the network
   marker: MUST NOT
   group: Performance
