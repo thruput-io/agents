@@ -577,12 +577,11 @@ rules:
   group: Toolchain & Environment
   parent: Roll forward
   body: |
-    Use the [[Latest version]], or a newer pre-release whose result our [[Test]]s verify, whenever adding or updating a
-    [[Build-time artifact]], and never downgrade.
+    Use the [[Latest version]], or a newer pre-release, whenever adding or updating a [[Build-time artifact]], and never
+    downgrade.
   smells:
   - Adding a [[Build-time artifact]] below its [[Latest version]].
   - Downgrading a [[Build-time artifact]], or stopping short of its [[Latest version]] when updating it.
-  - A [[Build-time artifact]] on a pre-release whose result no [[Test]] verifies.
 - id: No iteration over calls over the network
   marker: MUST NOT
   group: Performance
