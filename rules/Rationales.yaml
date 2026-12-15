@@ -269,7 +269,7 @@ rationales:
     under pressure, as Titus Winters details in *Software Engineering at Google*
     ([Nothing Changes](https://abseil.io/resources/swe-book/html/ch21.html#nothing_changes_left_parenthesisaka_the);
     [Importing](https://abseil.io/resources/swe-book/html/ch21.html#how_google_handles_importing_dependende)).
-    Always using the [[Latest version]] removes version choice from the table and keeps every upgrade small and routine
+    Moving to the [[Latest version]] removes version choice from the table and keeps every upgrade small and routine
     ([Martin Fowler, Frequency Reduces Difficulty](https://martinfowler.com/bliki/FrequencyReducesDifficulty.html)).
     Where [[Static code analysis]] and [[Test]]s verify the result of a [[Build-time artifact]] before merge,
     pre-releases carry no unverified risk into production while surfacing upstream changes earliest.
