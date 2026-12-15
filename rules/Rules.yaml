@@ -568,10 +568,10 @@ rules:
   group: Toolchain & Environment
   parent: Roll forward
   body: |
-    Use the [[Latest version]] whenever adding or updating a [[Runtime artifact]], and never downgrade.
+    Use the [[Latest version]] whenever adding or updating a [[Runtime dependency]], and never downgrade.
   smells:
-  - Adding a [[Runtime artifact]] below its [[Latest version]].
-  - Downgrading a [[Runtime artifact]], or stopping short of its [[Latest version]] when updating it.
+  - Adding a [[Runtime dependency]] below its [[Latest version]].
+  - Downgrading a [[Runtime dependency]], or stopping short of its [[Latest version]] when updating it.
 - id: Latest build-time versions
   marker: MUST
   group: Toolchain & Environment

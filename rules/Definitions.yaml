@@ -583,8 +583,11 @@ definitions:
     The one [[Component]] a [[Test]] exercises and whose behavior it checks.
 - id: Runtime artifact
   specification: |
+    The built output deployed and executed in an [[Environment]], such as a container image, package, or binary.
+- id: Runtime dependency
+  specification: |
     Software—such as a container image, package, binary, [[Platform or framework]], or [[External dependency]]—deployed
-    and executed in a runtime [[Environment]].
+    and executed alongside or within our system in a runtime [[Environment]].
 - id: Build-time artifact
   specification: |
     Software—such as a [[Compiler]], [[Static code analysis]] tool, generator, test runner, or build
