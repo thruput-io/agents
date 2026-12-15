@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type {
+	GovernanceEntry,
 	Instructions,
 	NotAcknowledged,
 	NotDefined,
@@ -69,7 +70,7 @@ class BriefingController {
 			);
 	}
 
-	define(term: Term): Effect.Effect<string, NotDefined> {
+	define(term: Term): Effect.Effect<GovernanceEntry, NotDefined> {
 		return Effect.promise(() =>
 			Promise.all([
 				this.persistence.readRules(),

@@ -88,6 +88,24 @@ interface LedgerStub {
 	readonly onSave: (posting: PostingState) => void;
 }
 
+const recordStubPosting = (
+	stub: LedgerStub,
+	post: Parameters<ValidatedWorkdir["recordPosting"]>[0],
+): Effect.Effect<PostingState, WorkdirFailed> => {
+	if (stub.posting === "posted") {
+		return Effect.succeed(stub.posting);
+	}
+	return post(sampleTarget).pipe(
+		Effect.as("posted" as const),
+		Effect.catch(() => Effect.succeed("failed" as const)),
+		Effect.tap((next) =>
+			Effect.sync(() => {
+				stub.onSave(next);
+			}),
+		),
+	);
+};
+
 const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 	probe: (): ProbeDir => ({
 		ledger: (): ReturnType<ProbeDir["ledger"]> => ({
@@ -114,6 +132,10 @@ const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 			stub.onSave(posting);
 			return posting;
 		}),
+	recordPosting: (
+		post: Parameters<ValidatedWorkdir["recordPosting"]>[0],
+	): Effect.Effect<PostingState, WorkdirFailed> =>
+		recordStubPosting(stub, post),
 });
 
 const workdirForStub =

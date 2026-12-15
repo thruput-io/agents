@@ -7,11 +7,9 @@ import type {
 	NotValid,
 	Pages,
 	Persistence,
-	PostingState,
 	Probe,
 	Rule,
 	Rules,
-	TargetUrl,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
@@ -25,9 +23,6 @@ interface ProgressPorts {
 	readonly agent: Agent;
 	readonly host: Host;
 }
-
-const POSTED: PostingState = "posted";
-const FAILED: PostingState = "failed";
 
 const writeVerdict = (
 	workdir: ValidatedWorkdir,
@@ -82,23 +77,6 @@ class ProgressController {
 			);
 	}
 
-	private postOutcome(
-		workdir: ValidatedWorkdir,
-		[target, current]: readonly [TargetUrl, PostingState],
-		verdicts: readonly Verdict[],
-	): Effect.Effect<void> {
-		if (current === POSTED) {
-			return Effect.void;
-		}
-		return this.ports.host.postReport(target, verdicts).pipe(
-			Effect.map((): PostingState => POSTED),
-			Effect.catch(() => Effect.succeed(FAILED)),
-			Effect.flatMap((posting) => workdir.saveReview(target, posting)),
-			Effect.orDie,
-			Effect.asVoid,
-		);
-	}
-
 	private postIfComplete(
 		workdir: ValidatedWorkdir,
 		rules: Rules,
@@ -108,12 +86,11 @@ class ProgressController {
 				if (missing.length > 0) {
 					return Effect.void;
 				}
-				return workdir.review().pipe(
-					Effect.orDie,
-					Effect.flatMap((standing) =>
-						this.postOutcome(workdir, standing, verdicts),
-					),
-				);
+				return workdir
+					.recordPosting((target) =>
+						this.ports.host.postReport(target, verdicts),
+					)
+					.pipe(Effect.orDie, Effect.asVoid);
 			}),
 		);
 	}

@@ -121,6 +121,7 @@ const workdirFor = (
 			_target: TargetUrl,
 			posting: PostingState,
 		): Effect.Effect<PostingState> => Effect.succeed(posting),
+		recordPosting: (): Effect.Effect<PostingState> => Effect.succeed("posted"),
 	};
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
@@ -175,9 +176,8 @@ it("define resolves rules, principles, rationales, and definitions", async () =>
 		[],
 	);
 	const resolved = await Promise.all(
-		["no-silent-catch", "fail-fast", "crash", "primitive"].map(
-			(slug: string): Promise<string> =>
-				Effect.runPromise(controller.define(Term.of(Symbol.for(slug)))),
+		["no-silent-catch", "fail-fast", "crash", "primitive"].map((slug: string) =>
+			Effect.runPromise(controller.define(Term.of(Symbol.for(slug)))),
 		),
 	);
 	const missing = await Effect.runPromise(
@@ -185,13 +185,7 @@ it("define resolves rules, principles, rationales, and definitions", async () =>
 	);
 
 	assert.deepEqual(
-		[...resolved, missing],
-		[
-			"Parent: Fail fast\n\nNever swallow exceptions.",
-			"Parent: Crash\n\nFail immediately.",
-			"Parent: Shift Left\n\nCrash early.",
-			"A built-in scalar type.",
-			NotDefined,
-		],
+		[resolved.map((entry) => entry.id), missing],
+		[["No silent catch", "Fail fast", "Crash", "Primitive"], NotDefined],
 	);
 });

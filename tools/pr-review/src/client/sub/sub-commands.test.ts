@@ -99,6 +99,7 @@ const validated: ValidatedWorkdir = {
 		_target: TargetUrl,
 		posting: PostingState,
 	): Effect.Effect<PostingState> => Effect.succeed(posting),
+	recordPosting: (): Effect.Effect<PostingState> => Effect.succeed("posted"),
 };
 
 const workdirOf = (): Workdir => ({

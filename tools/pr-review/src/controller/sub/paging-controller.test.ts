@@ -50,6 +50,7 @@ const workdirFor = (
 			_target: TargetUrl,
 			posting: PostingState,
 		): Effect.Effect<PostingState> => Effect.succeed(posting),
+		recordPosting: (): Effect.Effect<PostingState> => Effect.succeed("posted"),
 	};
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),

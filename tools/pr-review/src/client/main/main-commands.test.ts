@@ -107,6 +107,8 @@ const validated: ValidatedWorkdir = {
 		_target: TargetUrl,
 		posting: PostingState,
 	): Effect.Effect<PostingState, WorkdirFailed> => Effect.succeed(posting),
+	recordPosting: (): Effect.Effect<PostingState, WorkdirFailed> =>
+		Effect.succeed("posted"),
 };
 
 const emptyZip = Archive.of(new Uint8Array());

@@ -8,6 +8,12 @@ import type {
 } from "../generated/domain/domain.g.ts";
 import { NotDefined } from "./errors.ts";
 
+type GovernanceEntry =
+	| Rules["rules"][number]
+	| Principles["principles"][number]
+	| Rationales["rationales"][number]
+	| Definitions["definitions"][number];
+
 class Term {
 	private readonly key: symbol;
 
@@ -31,24 +37,26 @@ class Term {
 		Principles,
 		Rationales,
 		Definitions,
-	]): Effect.Effect<string, NotDefined> {
-		const entries: readonly (readonly [symbol, string])[] = [
-			...rules.rules.map((r): readonly [symbol, string] => [
+	]): Effect.Effect<GovernanceEntry, NotDefined> {
+		const entries: readonly (readonly [symbol, GovernanceEntry])[] = [
+			...rules.rules.map((r): readonly [symbol, GovernanceEntry] => [
 				Symbol.for(slugify(r.id)),
-				`Parent: ${r.parent}\n\n${r.body}`,
+				r,
 			]),
-			...principles.principles.map((p): readonly [symbol, string] => [
+			...principles.principles.map((p): readonly [symbol, GovernanceEntry] => [
 				Symbol.for(slugify(p.id)),
-				`Parent: ${p.parent}\n\n${p.body}`,
+				p,
 			]),
-			...rationales.rationales.map((r): readonly [symbol, string] => [
+			...rationales.rationales.map((r): readonly [symbol, GovernanceEntry] => [
 				Symbol.for(slugify(r.id)),
-				`Parent: ${r.parent}\n\n${r.body}`,
+				r,
 			]),
-			...definitions.definitions.map((d): readonly [symbol, string] => [
-				Symbol.for(slugify(d.id)),
-				d.specification,
-			]),
+			...definitions.definitions.map(
+				(d): readonly [symbol, GovernanceEntry] => [
+					Symbol.for(slugify(d.id)),
+					d,
+				],
+			),
 		];
 		const found = entries.find(([slug]) => slug === this.key);
 		if (found === undefined) {
@@ -58,4 +66,5 @@ class Term {
 	}
 }
 
+export type { GovernanceEntry };
 export { Term };

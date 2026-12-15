@@ -45,10 +45,20 @@ it("a standing is answered by the ids of the rules left", () => {
 	});
 });
 
-it("a definition is answered as its text", () => {
-	assert.equal(
-		Effect.runSync(encodeDefine(Effect.succeed("a definition"))),
-		"a definition",
+it("a definition is answered as its formatted text", () => {
+	assert.deepEqual(
+		[
+			Effect.runSync(encodeDefine(Effect.succeed(firstRule))),
+			Effect.runSync(
+				encodeDefine(
+					Effect.succeed({ id: "Purpose", specification: "a definition" }),
+				),
+			),
+		],
+		[
+			"Parent: Do One Thing\n\nState the [[Purpose]] of every [[Change]].",
+			"a definition",
+		],
 	);
 });
 
