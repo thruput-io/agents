@@ -80,11 +80,14 @@ compatibility: Requires node. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs 
        }
      }
      ```
-   - **OpenCode V2** (replace `<provider>/<model>` with your active provider's fast and reasoning models from your model prompt or `opencode models`):
+   - **OpenCode V2** (replace `<provider>/<model>` with your active provider's fast and reasoning models from your model prompt or `opencode models`, and `<xdg-data-home>` with `${XDG_DATA_HOME:-$HOME/.local/share}` so provider credentials remain available while `HOME` is isolated):
      ```json
      {
        "template": ["opencode", "run", "--standalone", "--archived", "--auto", "--agent", "boxed", "-m", "<model>"],
        "env": {
+         "HOME": "<isolated-dir>",
+         "XDG_CONFIG_HOME": "<isolated-dir>",
+         "XDG_DATA_HOME": "<xdg-data-home>",
          "OPENCODE_CONFIG_DIR": "<isolated-dir>",
          "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
          "OPENCODE_DISABLE_CLAUDE_CODE": "1",
@@ -94,7 +97,7 @@ compatibility: Requires node. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs 
        "models": { "fast": "<provider>/<fast-model>", "reasoning": "<provider>/<reasoning-model>" },
        "permissions": {
          "review-tool": ["{\"action\":\"shell\",\"resource\":\"node <probe-bin> *\",\"effect\":\"allow\"}"],
-         "repo-read": ["{\"action\":\"read\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"grep\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"glob\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"read\",\"resource\":\"**/AGENTS.md\",\"effect\":\"deny\"}", "{\"action\":\"read\",\"resource\":\"**/CLAUDE.md\",\"effect\":\"deny\"}"],
+         "repo-read": ["{\"action\":\"external_directory\",\"resource\":\"<repo-dir>\",\"effect\":\"allow\"}", "{\"action\":\"external_directory\",\"resource\":\"<repo-dir>/**\",\"effect\":\"allow\"}", "{\"action\":\"read\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"grep\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"glob\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"read\",\"resource\":\"**/AGENTS.md\",\"effect\":\"deny\"}", "{\"action\":\"read\",\"resource\":\"**/CLAUDE.md\",\"effect\":\"deny\"}"],
          "web": ["{\"action\":\"websearch\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"webfetch\",\"resource\":\"*\",\"effect\":\"allow\"}"]
        }
      }
