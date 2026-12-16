@@ -10,8 +10,7 @@ import {
 	type GitPullRequestCommentThread,
 } from "../../generated/adapters/azure/client.g.ts";
 import { createAzureClient } from "./azure-client.ts";
-
-type GeneratedAzureApi = NonNullable<Parameters<typeof createAzureClient>[0]>;
+import type { GeneratedAzureApi } from "./azure-http.ts";
 
 const VIOLATION_LINE = 23;
 const VOTE_APPROVE = 10;
@@ -79,8 +78,8 @@ const failingApi: GeneratedAzureApi = {
 
 it("createAzureClient decodes generated responses and fails on HTTP errors", async () => {
 	const target = Effect.runSync(encode(prUrl));
-	const okClient = createAzureClient(okApi);
-	const failClient = createAzureClient(failingApi);
+	const okClient = createAzureClient("pat", okApi);
+	const failClient = createAzureClient("", failingApi);
 	const [pr, created, attachment] = await Promise.all([
 		Effect.runPromise(okClient.getPull(target)),
 		Effect.runPromise(okClient.createThread(target, sampleInlineThread)),

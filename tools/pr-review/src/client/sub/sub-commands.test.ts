@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { recordingHost } from "../../controller/common/ports-stand-in.test-support.ts";
 import {
 	emptyLedger,
 	type Ledger,
-	recordingHost,
 	stubPersistence,
 } from "../../controller/common/stand-in.test-support.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
@@ -106,14 +106,18 @@ const validated: ValidatedWorkdir = {
 					Effect.succeed("Failure Handling"),
 			}),
 	}),
-	target: (): Effect.Effect<TargetUrl> =>
-		Effect.succeed(TargetUrl.of("/r@a..b")),
+	review: (): Effect.Effect<readonly [TargetUrl, "pending"]> =>
+		Effect.succeed([TargetUrl.of("/r@a..b"), "pending"] as const),
 	saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl> =>
 		Effect.succeed(target),
+	recordPosting: (
+		posting: "pending" | "posted" | "failed",
+	): Effect.Effect<"pending" | "posted" | "failed"> => Effect.succeed(posting),
 };
 
 const workdirOf = (): Workdir => ({
 	ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
+	open: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
 });
 
 const pagesOf = (): Pages => ({

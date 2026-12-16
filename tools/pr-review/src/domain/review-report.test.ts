@@ -47,8 +47,8 @@ it("ReviewReport separates line and file violations and renders ledger rows", ()
 		[
 			report.approved(),
 			inline.length,
-			inline[0]?.file,
-			inline[0]?.line,
+			inline[0]?.file(),
+			inline[0]?.line(),
 			report.summary().includes("**Verdict: request-changes**"),
 			report.summary().includes("`src/b.cs`"),
 			ledger.includes("R1\tviolation\tsrc/a.cs:23\tSwallows error"),

@@ -16,7 +16,7 @@ import {
 import { createGitHubClient, type GitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
-type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[0]>;
+type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[1]>;
 
 const OVERSIZED_FILES = 101;
 const HTTP_OK = 200;
@@ -138,7 +138,7 @@ const zipApi = (
 it("createGitHubClient strips zipball prefix via generated zipball endpoint", async () => {
 	const rawZip = zipSync({ "org-repo-abc123/src/a.cs": strToU8("class A {}") });
 	const seen: (readonly [string, string, string])[] = [];
-	const okClient = createGitHubClient(zipApi(rawZip, seen));
+	const okClient = createGitHubClient("tok", zipApi(rawZip, seen));
 
 	const packaged = await Effect.runPromise(
 		GitHubHost.create({

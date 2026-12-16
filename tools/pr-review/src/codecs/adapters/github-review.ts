@@ -1,9 +1,7 @@
 import { Effect } from "effect";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
-import {
-	type InlineFinding,
-	ReviewReport,
-} from "../../domain/review-report.ts";
+import type { InlineFinding } from "../../domain/inline-finding.ts";
+import { ReviewReport } from "../../domain/review-report.ts";
 import type {
 	PullRequest,
 	PullRequestReview,
@@ -29,10 +27,10 @@ const hostError = (err: Error | HostError | UnknownFormat): HostError => {
 const toReviewComment = (
 	finding: InlineFinding,
 ): PullsCreateReviewBodyCommentsItem => ({
-	path: finding.file,
-	line: finding.line,
+	path: finding.file(),
+	line: finding.line(),
 	side: "RIGHT",
-	body: finding.body,
+	body: finding.body(),
 });
 
 const reviewEvent = (approved: boolean): "REQUEST_CHANGES" | "APPROVE" => {

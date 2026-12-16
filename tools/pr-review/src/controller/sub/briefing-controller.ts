@@ -4,6 +4,7 @@ import type {
 	Instructions,
 	NotAcknowledged,
 	NotDefined,
+	NotValid,
 	Persistence,
 	Probe,
 	ProbesFile,
@@ -36,12 +37,12 @@ class BriefingController {
 		return new BriefingController(workdirOf, persistence, usage);
 	}
 
-	instructions([probe, directory]: readonly [
-		Probe,
-		string,
-	]): Effect.Effect<Instructions> {
+	instructions([probe, directory]: readonly [Probe, string]): Effect.Effect<
+		Instructions,
+		NotValid
+	> {
 		return Effect.all([
-			this.workdirOf(directory).ensure().pipe(Effect.orDie),
+			this.workdirOf(directory).open(),
 			Effect.promise(() => this.persistence.readProbes()),
 		]).pipe(
 			Effect.map(([workdir, probes]: readonly [ValidatedWorkdir, ProbesFile]) =>
@@ -52,12 +53,11 @@ class BriefingController {
 
 	rules([probe, directory]: readonly [Probe, string]): Effect.Effect<
 		readonly Rule[],
-		NotAcknowledged
+		NotValid | NotAcknowledged
 	> {
 		return this.workdirOf(directory)
-			.ensure()
+			.open()
 			.pipe(
-				Effect.orDie,
 				Effect.flatMap((workdir: ValidatedWorkdir) =>
 					workdir.probe(probe).ledger().acknowledged(),
 				),

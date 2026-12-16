@@ -20,7 +20,7 @@ it("parses dev.azure.com PR URLs, strips query/hash, and extracts coordinates", 
 });
 
 it("rejects non-Azure URLs, GitHub PRs, and invalid paths", () => {
-	const host = AzureHost.create(createAzureClient());
+	const host = AzureHost.create(createAzureClient(""));
 	const cases = [
 		TargetUrl.of("https://github.com/org/repo/pull/65"),
 		TargetUrl.of("/repos/change.git@main..feature"),

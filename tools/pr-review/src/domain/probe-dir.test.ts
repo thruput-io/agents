@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test as it } from "node:test";
 import { pathToFileURL } from "node:url";
 import { Effect } from "effect";
@@ -35,9 +32,6 @@ const probesFile: ProbesFile = {
 	acknowledgementRequest: "Ack",
 	acknowledgementSentence: ackSentence,
 	maxTimeSeconds: 300,
-	graceSeconds: 30,
-	ackTimeoutSeconds: 45,
-	maxRetries: 2,
 	probes: [
 		{
 			id: "Failure Handling",
@@ -58,16 +52,17 @@ const probesFile: ProbesFile = {
 	],
 };
 
-const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
-const pendingReview: ReviewRecord = { targetUrl: "/r@a..b" };
+const pendingReview: ReviewRecord = {
+	targetUrl: "/r@a..b",
+	posting: "pending",
+};
 
 const memoryPersistence = (): Persistence => {
-	let current: Ledger = emptyLedger;
+	let readLedger = (): Promise<Ledger> => Promise.reject(new Error("missing"));
 	return {
-		read: (): Promise<Ledger> => Promise.resolve(current),
-		write: (filePath: URL, ledger: Ledger): Promise<Ledger> => {
-			writeFileSync(filePath, "saved");
-			current = ledger;
+		read: (): Promise<Ledger> => readLedger(),
+		write: (_filePath: URL, ledger: Ledger): Promise<Ledger> => {
+			readLedger = (): Promise<Ledger> => Promise.resolve(ledger);
 			return Promise.resolve(ledger);
 		},
 		readReview: (): Promise<ReviewRecord> => Promise.resolve(pendingReview),
@@ -84,15 +79,19 @@ const memoryPersistence = (): Persistence => {
 	};
 };
 
+const sampleFile = pathToFileURL("/unit/ledger.json");
+
 it("ProbeImpl assigns matching rules and rejects unassigned rules", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "unit-probe-assign-"));
-	const file = pathToFileURL(join(dir, "ledger.json"));
 	const diffProbe = new ProbeImpl(
-		["Failure Handling", dir],
-		file,
+		["Failure Handling", "/unit"],
+		sampleFile,
 		memoryPersistence(),
 	);
-	const repoProbe = new ProbeImpl(["Reuse", dir], file, memoryPersistence());
+	const repoProbe = new ProbeImpl(
+		["Reuse", "/unit"],
+		sampleFile,
+		memoryPersistence(),
+	);
 	const verdict: Verdict = { ruleId: rule.id, type: "clean" };
 
 	const ok = await Effect.runPromise(
@@ -105,21 +104,19 @@ it("ProbeImpl assigns matching rules and rejects unassigned rules", async () => 
 });
 
 it("ProbeImpl builds diff, repo, and fallback instructions", () => {
-	const dir = mkdtempSync(join(tmpdir(), "unit-probe-instr-"));
-	const file = pathToFileURL(join(dir, "ledger.json"));
 	const diffInstr = new ProbeImpl(
-		["Failure Handling", dir],
-		file,
+		["Failure Handling", "/unit"],
+		sampleFile,
 		memoryPersistence(),
 	).instructions(probesFile, ["rules <probe>"]);
 	const repoInstr = new ProbeImpl(
-		["Reuse", dir],
-		file,
+		["Reuse", "/unit"],
+		sampleFile,
 		memoryPersistence(),
 	).instructions(probesFile, ["rules <probe>"]);
 	const emptyInstr = new ProbeImpl(
-		["Purpose", dir],
-		file,
+		["Purpose", "/unit"],
+		sampleFile,
 		memoryPersistence(),
 	).instructions(probesFile, ["rules <probe>"]);
 
@@ -132,15 +129,14 @@ it("ProbeImpl builds diff, repo, and fallback instructions", () => {
 			),
 			emptyInstr.workflow(),
 		],
-		["Inspect diff", ["Reuse", dir, "repo"], []],
+		["Inspect diff", ["Reuse", "/unit", "repo"], []],
 	);
 });
 
 it("LedgerImpl tracks acknowledgement, initialization, reporting, and verdicts", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "unit-ledger-"));
 	const ledger = new LedgerImpl(
 		"Failure Handling",
-		pathToFileURL(join(dir, "ledger.json")),
+		sampleFile,
 		memoryPersistence(),
 	);
 	const verdict: Verdict = { ruleId: rule.id, type: "clean" };
@@ -160,10 +156,9 @@ it("LedgerImpl tracks acknowledgement, initialization, reporting, and verdicts",
 const MAX_TIME = 300;
 
 it("LedgerImpl.standing computes completed count and time remaining from ackedAt", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "unit-ledger-standing-"));
 	const ledger = new LedgerImpl(
 		"Failure Handling",
-		pathToFileURL(join(dir, "ledger.json")),
+		sampleFile,
 		memoryPersistence(),
 	);
 	await Effect.runPromise(ledger.init());

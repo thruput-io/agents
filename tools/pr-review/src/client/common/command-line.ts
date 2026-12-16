@@ -16,7 +16,6 @@ import type {
 	TargetUrl,
 	Term,
 	Verdict,
-	WorkdirFailed,
 } from "../../domain/index.ts";
 import {
 	CommandArgument,
@@ -59,10 +58,8 @@ const commandLineOf = (given: Arguments): Effect.Effect<CommandLine, Error> => {
 
 const prepareCommandOf = (
 	commandArguments: Arguments,
-): Effect.Effect<
-	readonly [TargetUrl, string, SpawnTemplate],
-	NotValid | WorkdirFailed
-> => decodePrepare(jsonParsedBy(PrepareBody, commandArguments));
+): Effect.Effect<readonly [TargetUrl, string, SpawnTemplate], NotValid> =>
+	decodePrepare(jsonParsedBy(PrepareBody, commandArguments));
 
 const statusCommandOf = (
 	commandArguments: Arguments,

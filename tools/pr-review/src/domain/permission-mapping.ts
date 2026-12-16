@@ -1,26 +1,28 @@
 import { ProbePermission } from "../generated/domain/domain.g.ts";
 import type { DomainPermissions } from "./domain-permissions.ts";
 
-interface PermissionEntries {
-	readonly reviewTool: readonly string[];
-	readonly repoRead: readonly string[];
-	readonly web: readonly string[];
-}
-
 class PermissionMapping {
 	private readonly reviewTool: readonly string[];
 	private readonly repoRead: readonly string[];
 	private readonly web: readonly string[];
 
-	private constructor(entries: PermissionEntries) {
-		this.reviewTool = Object.freeze([...entries.reviewTool]);
-		this.repoRead = Object.freeze([...entries.repoRead]);
-		this.web = Object.freeze([...entries.web]);
+	private constructor(
+		reviewTool: readonly string[],
+		repoRead: readonly string[],
+		web: readonly string[],
+	) {
+		this.reviewTool = Object.freeze([...reviewTool]);
+		this.repoRead = Object.freeze([...repoRead]);
+		this.web = Object.freeze([...web]);
 		Object.freeze(this);
 	}
 
-	static of(entries: PermissionEntries): PermissionMapping {
-		return new PermissionMapping(entries);
+	static of(
+		reviewTool: readonly string[],
+		repoRead: readonly string[],
+		web: readonly string[],
+	): PermissionMapping {
+		return new PermissionMapping(reviewTool, repoRead, web);
 	}
 
 	private forOne(permission: ProbePermission): readonly string[] {

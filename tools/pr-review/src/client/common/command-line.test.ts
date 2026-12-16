@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { DomainModel } from "../../domain/domain-model.ts";
@@ -44,9 +41,8 @@ const prepareJson = (url: string, workdir: string): string =>
 	`{"url":"${url}","workdir":"${workdir}","spawn":${spawnJson}}`;
 
 it("the arguments of prepare give the target URL, workdir, and spawn template", () => {
-	const chosen = mkdtempSync(join(tmpdir(), "cmd-"));
 	const [url, workdir, spawn] = Effect.runSync(
-		prepareCommandOf([prepareJson("https://host.test/change", chosen)]),
+		prepareCommandOf([prepareJson("https://host.test/change", "/work/run")]),
 	);
 
 	assert.deepEqual(
@@ -56,25 +52,19 @@ it("the arguments of prepare give the target URL, workdir, and spawn template", 
 			spawn.bin(),
 			spawn.modelFor(DomainModel.from("fast")),
 		],
-		["https://host.test/change", chosen, "claude", "sonnet"],
+		["https://host.test/change", "/work/run", "claude", "sonnet"],
 	);
 });
 
 const prepareFailure = (args: readonly string[]): readonly [string, string] => {
 	const refused = Effect.runSync(Effect.flip(prepareCommandOf(args)));
 	return [
-		refused.match({
-			notValid: (): string => "notValid",
-			workdirFailed: (): string => "workdirFailed",
-		}),
+		refused.match({ notValid: (): string => "notValid" }),
 		refused.details(),
 	];
 };
 
-it("prepare fails with workdirFailed or notValid carrying diagnostic details", () => {
-	const [wdKind, wdMsg] = prepareFailure([
-		prepareJson("https://host.test/change", "/dev/null/workdir"),
-	]);
+it("prepare fails with notValid carrying prettified Zod and JSON diagnostic details", () => {
 	const [badKind, badMsg] = prepareFailure(["one"]);
 	const [urlKind, urlMsg] = prepareFailure([prepareJson("", "/work")]);
 	const [binKind] = prepareFailure([
@@ -83,15 +73,13 @@ it("prepare fails with workdirFailed or notValid carrying diagnostic details", (
 
 	assert.deepEqual(
 		[
-			wdKind,
-			wdMsg.length > 0,
 			badKind,
 			badMsg.includes("JSON"),
 			urlKind,
-			urlMsg.includes("url"),
+			urlMsg.includes("✖") && urlMsg.includes("url"),
 			binKind,
 		],
-		["workdirFailed", true, "notValid", true, "notValid", true, "notValid"],
+		["notValid", true, "notValid", true, "notValid"],
 	);
 });
 

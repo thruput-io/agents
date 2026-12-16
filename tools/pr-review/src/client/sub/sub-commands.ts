@@ -11,7 +11,12 @@ import { encode as encodeRules } from "../../codecs/sub/rules-response.ts";
 import type { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import type { PagingController } from "../../controller/sub/paging-controller.ts";
 import type { ProgressController } from "../../controller/sub/progress-controller.ts";
-import type { Instructions, Probe, ProbeStanding } from "../../domain/index.ts";
+import type {
+	Instructions,
+	NotValid,
+	Probe,
+	ProbeStanding,
+} from "../../domain/index.ts";
 import { type Answer, helpAnswer } from "../common/answer.ts";
 import {
 	type Arguments,
@@ -25,7 +30,7 @@ import {
 import type { Commands } from "../common/runner.ts";
 
 type Answered = Effect.Effect<Answer, Answer>;
-type Standing = Effect.Effect<ProbeStanding, Instructions>;
+type Standing = Effect.Effect<ProbeStanding, Instructions | NotValid>;
 
 const probeUsage: readonly string[] = Object.values(document.paths)
 	.filter(

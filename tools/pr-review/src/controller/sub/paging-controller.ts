@@ -3,6 +3,7 @@ import type {
 	Forward,
 	NoPage,
 	NotAcknowledged,
+	NotValid,
 	PageStanding,
 	Pages,
 	Probe,
@@ -10,7 +11,7 @@ import type {
 	Workdir,
 } from "../../domain/index.ts";
 
-type Turned = Effect.Effect<PageStanding, NoPage | NotAcknowledged>;
+type Turned = Effect.Effect<PageStanding, NotValid | NoPage | NotAcknowledged>;
 
 class PagingController {
 	private readonly workdirOf: (directory: string) => Workdir;
@@ -36,9 +37,8 @@ class PagingController {
 		steps: readonly Forward[],
 	): Turned {
 		return this.workdirOf(directory)
-			.ensure()
+			.open()
 			.pipe(
-				Effect.orDie,
 				Effect.flatMap((workdir: ValidatedWorkdir) =>
 					workdir.probe(probe).ledger().acknowledged(),
 				),

@@ -164,14 +164,17 @@ it("rejects zip entries attempting path traversal (Zip Slip)", async () => {
 	);
 });
 
-it("unpack persists targetUrl on disk", async () => {
+it("unpack persists targetUrl and pending posting state on disk", async () => {
 	const [, validated] = await Effect.runPromise(
 		diskChangeUnpacker.unpack(
 			packagedOf(sampleBase, sampleHead),
 			emptyWorkdir(),
 		),
 	);
-	const savedUrl = await Effect.runPromise(validated.target());
+	const [savedUrl, posting] = await Effect.runPromise(validated.review());
 
-	assert.equal(savedUrl.address(), "/repos/change.git@main..feature");
+	assert.deepEqual(
+		[savedUrl.address(), posting],
+		["/repos/change.git@main..feature", "pending"],
+	);
 });

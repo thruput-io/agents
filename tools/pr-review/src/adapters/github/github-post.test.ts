@@ -17,7 +17,7 @@ import {
 import { createGitHubClient, type GitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
-type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[0]>;
+type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[1]>;
 
 const VIOLATION_LINE = 23;
 const HTTP_OK = 200;
@@ -136,8 +136,8 @@ it("postReport propagates HostError from the client", async () => {
 
 it("createGitHubClient calls generated endpoints and fails on HTTP errors", async () => {
 	const coords = Effect.runSync(encode(prUrl));
-	const okClient = createGitHubClient(okApi);
-	const failClient = createGitHubClient(failingApi);
+	const okClient = createGitHubClient("", okApi);
+	const failClient = createGitHubClient("tok", failingApi);
 
 	const pr = await Effect.runPromise(okClient.getPull(coords));
 	const review = await Effect.runPromise(

@@ -11,6 +11,7 @@ import {
 	type GeneratedAzureApi,
 	generatedApi,
 	itemsParams,
+	requestInitFor,
 } from "./azure-http.ts";
 import { postAttachment, postThread, putVote } from "./azure-write.ts";
 
@@ -40,13 +41,11 @@ interface AzureClient {
 }
 
 const fetchZipball = (
-	api: GeneratedAzureApi,
+	[api, init]: readonly [GeneratedAzureApi, RequestInit],
 	[org, proj, repo]: AzureCoords,
 	sha: string,
 ): Effect.Effect<Uint8Array, Error> =>
-	checkOk((init) =>
-		api.itemsList(org, proj, repo, itemsParams(sha), init),
-	).pipe(
+	checkOk(() => api.itemsList(org, proj, repo, itemsParams(sha), init)).pipe(
 		Effect.flatMap((res) =>
 			Effect.tryPromise(async () => {
 				if (res.data instanceof Blob) {
@@ -58,38 +57,46 @@ const fetchZipball = (
 	);
 
 const fetchPull = (
-	api: GeneratedAzureApi,
+	[api, init]: readonly [GeneratedAzureApi, RequestInit],
 	[org, proj, repo, prId]: AzureCoords,
 ): Effect.Effect<GitPullRequest, Error> =>
-	checkOk((init) =>
+	checkOk(() =>
 		api.pullRequestsGetPullRequest(org, proj, repo, prId, API_VERSION, init),
 	).pipe(Effect.map((res) => res.data));
 
 const createAzureClient = (
+	pat: string,
 	api: GeneratedAzureApi = generatedApi,
-): AzureClient => ({
-	getPull: (coords: AzureCoords): Effect.Effect<GitPullRequest, Error> =>
-		fetchPull(api, coords),
-	downloadZipball: (
-		coords: AzureCoords,
-		sha: string,
-	): Effect.Effect<Uint8Array, Error> => fetchZipball(api, coords, sha),
-	createThread: (
-		coords: AzureCoords,
-		body: GitPullRequestCommentThread,
-	): Effect.Effect<GitPullRequestCommentThread, Error> =>
-		postThread(api, coords, body),
-	createAttachment: (
-		coords: AzureCoords,
-		attachment: readonly [string, string],
-	): Effect.Effect<Attachment, Error> =>
-		postAttachment(api, coords, attachment),
-	castVote: (
-		coords: AzureCoords,
-		reviewerId: string,
-		vote: IdentityRefWithVote,
-	): Effect.Effect<void, Error> => putVote(api, coords, [reviewerId, vote]),
-});
+): AzureClient => {
+	const transport: readonly [GeneratedAzureApi, RequestInit] = [
+		api,
+		requestInitFor(pat),
+	];
+	return {
+		getPull: (coords: AzureCoords): Effect.Effect<GitPullRequest, Error> =>
+			fetchPull(transport, coords),
+		downloadZipball: (
+			coords: AzureCoords,
+			sha: string,
+		): Effect.Effect<Uint8Array, Error> => fetchZipball(transport, coords, sha),
+		createThread: (
+			coords: AzureCoords,
+			body: GitPullRequestCommentThread,
+		): Effect.Effect<GitPullRequestCommentThread, Error> =>
+			postThread(transport, coords, body),
+		createAttachment: (
+			coords: AzureCoords,
+			attachment: readonly [string, string],
+		): Effect.Effect<Attachment, Error> =>
+			postAttachment(transport, coords, attachment),
+		castVote: (
+			coords: AzureCoords,
+			reviewerId: string,
+			vote: IdentityRefWithVote,
+		): Effect.Effect<void, Error> =>
+			putVote(transport, coords, [reviewerId, vote]),
+	};
+};
 
 export type { AzureClient };
 export { createAzureClient };

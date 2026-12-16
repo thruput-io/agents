@@ -1,23 +1,17 @@
 import { Effect } from "effect";
 import { DomainModel } from "../../domain/domain-model.ts";
 import { DomainPermissions } from "../../domain/domain-permissions.ts";
-import {
-	NoPage,
-	type NotAcknowledged,
-	type NotAssigned,
-	type NotValid,
-	UnknownFormat,
-	type WorkdirFailed,
+import type {
+	NotAcknowledged,
+	NotAssigned,
+	NotValid,
+	WorkdirFailed,
 } from "../../domain/errors.ts";
 import type {
 	AgentsFactory,
-	Host,
-	NotReviewable,
 	NotStarted,
-	PackagedChange,
-	PageStanding,
-	Pages,
 	Persistence,
+	PostingState,
 	ProbesFile,
 	Rule,
 	Rules,
@@ -29,7 +23,6 @@ import type {
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
 import { ProbeStanding } from "../../domain/probe-standing.ts";
-import type { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
@@ -42,11 +35,10 @@ const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
-
 const sampleTarget = TargetUrl.of("/repo@main..head");
-
 const pendingReview: ReviewRecord = {
 	targetUrl: sampleTarget.address(),
+	posting: "pending",
 };
 
 const defaultProbes = (): ProbesFile => ({
@@ -54,9 +46,6 @@ const defaultProbes = (): ProbesFile => ({
 	acknowledgementRequest: "Ack me",
 	acknowledgementSentence: ackSentence,
 	maxTimeSeconds: 300,
-	graceSeconds: 30,
-	ackTimeoutSeconds: 45,
-	maxRetries: 2,
 	probes: [
 		{
 			id: "Failure Handling",
@@ -89,7 +78,7 @@ const stubPersistence = (rules: readonly Rule[]): Persistence => ({
 interface LedgerStub {
 	readonly acknowledged: Effect.Effect<void, NotAcknowledged>;
 	readonly read: Effect.Effect<Ledger, NotAcknowledged>;
-	readonly init: Effect.Effect<Ledger, NotAcknowledged>;
+	readonly init: Effect.Effect<Ledger, NotValid>;
 	readonly assign: Effect.Effect<Verdict, NotAssigned>;
 	readonly report: (verdict: Verdict) => Effect.Effect<Ledger, NotAcknowledged>;
 	readonly verdicts: readonly Verdict[];
@@ -98,7 +87,7 @@ interface LedgerStub {
 const ledgerOpsFor = (stub: LedgerStub): ReturnType<ProbeDir["ledger"]> => ({
 	acknowledged: (): Effect.Effect<void, NotAcknowledged> => stub.acknowledged,
 	read: (): Effect.Effect<Ledger, NotAcknowledged> => stub.read,
-	init: (): Effect.Effect<Ledger, NotAcknowledged> => stub.init,
+	init: (): Effect.Effect<Ledger, NotValid> => stub.init,
 	report: stub.report,
 	verdicts: (): Effect.Effect<readonly Verdict[]> =>
 		Effect.succeed(stub.verdicts),
@@ -116,7 +105,13 @@ const ledgerOpsFor = (stub: LedgerStub): ReturnType<ProbeDir["ledger"]> => ({
 		),
 });
 
-const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
+const noopRecord = (state: PostingState): PostingState => state;
+
+const validatedWorkdirFor = (
+	stub: LedgerStub,
+	posting: PostingState = "pending",
+	onPosting: (state: PostingState) => PostingState = noopRecord,
+): ValidatedWorkdir => ({
 	probe: (): ProbeDir => ({
 		ledger: (): ReturnType<ProbeDir["ledger"]> => ledgerOpsFor(stub),
 		assign: (): Effect.Effect<Verdict, NotAssigned> => stub.assign,
@@ -131,55 +126,26 @@ const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 				DomainModel.from("fast"),
 			),
 	}),
-	target: (): Effect.Effect<TargetUrl, WorkdirFailed> =>
-		Effect.succeed(sampleTarget),
+	review: (): Effect.Effect<readonly [TargetUrl, PostingState], NotValid> =>
+		Effect.succeed([sampleTarget, posting] as const),
 	saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl, WorkdirFailed> =>
 		Effect.succeed(target),
+	recordPosting: (next: PostingState): Effect.Effect<PostingState, NotValid> =>
+		Effect.sync((): PostingState => onPosting(next)),
 });
 
 const workdirForStub =
-	(stub: LedgerStub): (() => Workdir) =>
+	(
+		stub: LedgerStub,
+		posting: PostingState = "pending",
+		onPosting: (state: PostingState) => PostingState = noopRecord,
+	): (() => Workdir) =>
 	(): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir, WorkdirFailed> =>
-			Effect.succeed(validatedWorkdirFor(stub)),
-	});
-
-const hostPosting = (postReport: Host["postReport"]): Host => ({
-	canHandle: (): Effect.Effect<TargetUrl, UnknownFormat> =>
-		Effect.fail(UnknownFormat),
-	getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
-		Effect.fail(UnknownFormat),
-	postReport,
-});
-
-const recordingHost = (posted: (readonly Verdict[])[]): Host =>
-	hostPosting((_url: TargetUrl, verdicts: readonly Verdict[]) =>
-		Effect.sync((): readonly Verdict[] => {
-			posted.push(verdicts);
-			return verdicts;
-		}),
-	);
-
-const pagesAllowing =
-	(
-		onSurface: (verdict: Verdict) => Effect.Effect<Verdict, NotValid> = (
-			verdict: Verdict,
-		): Effect.Effect<Verdict, NotValid> => Effect.succeed(verdict),
-	): (() => Pages) =>
-	(): Pages => ({
-		total: (): Effect.Effect<readonly [], NoPage> => Effect.fail(NoPage),
-		at: (): Effect.Effect<Surface, NoPage> => Effect.fail(NoPage),
-		viewAt: (): Effect.Effect<PageStanding, NoPage> => Effect.fail(NoPage),
-		onSurface,
+			Effect.succeed(validatedWorkdirFor(stub, posting, onPosting)),
+		open: (): Effect.Effect<ValidatedWorkdir, NotValid> =>
+			Effect.succeed(validatedWorkdirFor(stub, posting, onPosting)),
 	});
 
 export type { Ledger, LedgerStub };
-export {
-	emptyLedger,
-	hostPosting,
-	pagesAllowing,
-	recordingHost,
-	stubPersistence,
-	validatedWorkdirFor,
-	workdirForStub,
-};
+export { emptyLedger, stubPersistence, validatedWorkdirFor, workdirForStub };

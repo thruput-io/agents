@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import type {
 	Probe,
+	ProbeStanding,
+	ProbesFile,
 	Rule,
 	Rules,
 	ValidatedWorkdir,
@@ -17,6 +19,18 @@ const unjudged = (
 			rule.group === probe &&
 			!verdicts.some((entry) => entry.ruleId === rule.id),
 	);
+
+const standingFor = (
+	workdir: ValidatedWorkdir,
+	probe: Probe,
+	[remaining, rules, probes]: readonly [readonly Rule[], Rules, ProbesFile],
+): Effect.Effect<ProbeStanding> => {
+	const total = rules.rules.filter((rule) => rule.group === probe).length;
+	return workdir
+		.probe(probe)
+		.ledger()
+		.standing(remaining, total, probes.maxTimeSeconds);
+};
 
 const groupStanding = (
 	workdir: ValidatedWorkdir,
@@ -49,4 +63,4 @@ const allStanding = (
 	);
 };
 
-export { allStanding, unjudged };
+export { allStanding, standingFor, unjudged };

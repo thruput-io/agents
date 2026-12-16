@@ -29,11 +29,11 @@ const sampleSpawn = (): SpawnTemplate =>
 			{ isolated: "<isolated-dir>", repo: "<repo-dir>", dir: "<probe-dir>" },
 		],
 		ModelMapping.of("sonnet", "opus"),
-		PermissionMapping.of({
-			reviewTool: ["Bash(node <probe-bin> *)"],
-			repoRead: ["Read", "Grep"],
-			web: ["WebSearch"],
-		}),
+		PermissionMapping.of(
+			["Bash(node <probe-bin> *)"],
+			["Read", "Grep"],
+			["WebSearch"],
+		),
 	);
 
 const noopStop: Runtime["stop"] = (_pidFile: string, id: Probe) =>

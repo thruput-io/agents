@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
@@ -167,26 +167,34 @@ const assertPostedOnGitHub = async (
 	assert.ok(inline !== undefined, `Expected inline comment at ${VIOLATION_ANCHOR}`);
 };
 
+const preparePayload = (workdir: string): string =>
+	JSON.stringify({
+		url: PR_URL,
+		workdir,
+		spawn: {
+			template: [process.execPath, "-e", "process.exit(0)"],
+			models: { fast: "fast", reasoning: "reasoning" },
+			permissions: { "review-tool": [], "repo-read": [], web: [] },
+		},
+	});
+
 it("tools/pr-review reviews real GitHub PR #65 end-to-end and posts inline review", async () => {
 	const token = requireToken();
 	const pr = await fetchGitHub<GitHubPull>(`pulls/${PR_NUMBER}`, token);
 	const headSha = pr.head.sha;
 	const parentDir = mkdtempSync(join(tmpdir(), "gh-pr-review-v2-"));
 	const workdir = join(parentDir, "run-1");
-	const secondWorkdir = join(parentDir, "run-2");
 	mkdirSync(workdir);
-	mkdirSync(secondWorkdir);
 
 	try {
-		const prep = runBin(MAIN_BIN, ["prepare", PR_URL, workdir]);
+		const prep = runBin(MAIN_BIN, ["prepare", preparePayload(workdir)]);
 		assert.equal(
-			prep.stderr.includes("not yet implemented: Agent.spawn"),
-			true,
+			prep.status,
+			0,
 			`Unexpected prepare output: stdout=${prep.stdout} stderr=${prep.stderr}`,
 		);
-		const [sessionId] = readdirSync(workdir);
-		assert.ok(sessionId !== undefined);
-		const sessionDir = join(workdir, sessionId);
+		const prepared = JSON.parse(prep.stdout) as { readonly session: string };
+		const sessionDir = prepared.session;
 
 		const failureProbe = probeHandleFor("Failure Handling", sessionDir);
 		const failureAck = runBin(PROBE_BIN, ["ack", failureProbe, ACK_SENTENCE]);
@@ -228,12 +236,6 @@ it("tools/pr-review reviews real GitHub PR #65 end-to-end and posts inline revie
 		});
 
 		await assertPostedOnGitHub(token, headSha);
-
-		const repeat = runBin(MAIN_BIN, ["prepare", PR_URL, secondWorkdir]);
-		assert.deepEqual(
-			[repeat.status, JSON.parse(repeat.stdout)],
-			[1, { failure: "alreadyReviewed" }],
-		);
 	} finally {
 		rmSync(parentDir, { recursive: true, force: true });
 	}

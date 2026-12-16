@@ -5,6 +5,7 @@ import {
 	NoPage,
 	NotAcknowledged,
 	type NotAssigned,
+	NotValid,
 } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import type {
@@ -25,24 +26,30 @@ import { PagingController } from "./paging-controller.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
 
+const validatedFrom = (dir: ProbeDir): ValidatedWorkdir => ({
+	probe: (): ProbeDir => dir,
+	review: (): Effect.Effect<readonly [TargetUrl, "pending"]> =>
+		Effect.succeed([TargetUrl.of("/r@a..b"), "pending"] as const),
+	saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl> =>
+		Effect.succeed(target),
+	recordPosting: (
+		posting: "pending" | "posted" | "failed",
+	): Effect.Effect<"pending" | "posted" | "failed"> => Effect.succeed(posting),
+});
+
 const workdirFor = (
 	ackEffect: Effect.Effect<void, NotAcknowledged>,
 ): (() => Workdir) => {
-	const dir: ProbeDir = {
+	const validated = validatedFrom({
 		ledger: (): ReturnType<ProbeDir["ledger"]> => ({
 			acknowledged: (): Effect.Effect<void, NotAcknowledged> => ackEffect,
 			read: (): Effect.Effect<Ledger, NotAcknowledged> =>
 				Effect.fail(NotAcknowledged),
-			init: (): Effect.Effect<Ledger, NotAcknowledged> =>
-				Effect.fail(NotAcknowledged),
+			init: (): Effect.Effect<Ledger, NotValid> => Effect.fail(NotValid),
 			report: (): Effect.Effect<Ledger, NotAcknowledged> =>
 				Effect.fail(NotAcknowledged),
 			verdicts: (): Effect.Effect<readonly Verdict[]> => Effect.succeed([]),
-			standing: (
-				remaining: readonly Rule[],
-				total: number,
-				maxTime: number,
-			): Effect.Effect<ProbeStanding> =>
+			standing: (remaining: readonly Rule[], total: number, maxTime: number) =>
 				Effect.succeed(ProbeStanding.of(remaining, [0, total], maxTime)),
 		}),
 		assign: (verdict: Verdict): Effect.Effect<Verdict, NotAssigned> =>
@@ -52,16 +59,10 @@ const workdirFor = (
 			Effect.succeed({
 				terminate: () => Effect.succeed("Failure Handling" as const),
 			}),
-	};
-	const validated: ValidatedWorkdir = {
-		probe: (): ProbeDir => dir,
-		target: (): Effect.Effect<TargetUrl> =>
-			Effect.succeed(TargetUrl.of("/r@a..b")),
-		saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl> =>
-			Effect.succeed(target),
-	};
+	});
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
+		open: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
 	});
 };
 

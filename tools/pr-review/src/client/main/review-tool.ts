@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import process from "node:process";
-import { Effect } from "effect";
+import { Config, Effect, Schema } from "effect";
 import { Hosts } from "../../adapters/hosts.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
 import { diskChangeUnpacker } from "../../persistence/disk/change-unpacker.ts";
@@ -10,11 +10,23 @@ import { AgentFactory } from "../../runtime/agent-factory.ts";
 import { type Printed, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
 
+const readEnv = (key: string): Effect.Effect<string> =>
+	Effect.gen(function* loadEnv() {
+		return yield* Config.schema(Schema.String, key).pipe(
+			Config.withDefault(""),
+		);
+	}).pipe(Effect.orElseSucceed(() => ""));
+
+const [githubToken, azurePat]: readonly [string, string] =
+	await Effect.runPromise(
+		Effect.all([readEnv("GH_TOKEN"), readEnv("AZURE_DEVOPS_EXT_PAT")]),
+	);
+
 const printed: Printed = await Effect.runPromise(
 	run(
 		mainTool(
 			MainController.over({
-				host: Hosts.create(),
+				host: Hosts.create(githubToken, azurePat),
 				unpacker: diskChangeUnpacker,
 				workdirOf: diskWorkdir,
 				persistence: diskPersistence,

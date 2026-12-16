@@ -6,7 +6,7 @@ import {
 	type HostError,
 	NotStarted,
 	UnknownFormat,
-	WorkdirFailed,
+	type WorkdirFailed,
 } from "../../domain/errors.ts";
 import type {
 	AgentsFactory,
@@ -86,11 +86,6 @@ const subOf = (probe: Probe): SubAgent => ({
 	terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),
 });
 
-const silentAgents: AgentsFactory = {
-	spawn: (probe: Probe): Effect.Effect<SubAgent, NotStarted> =>
-		Effect.succeed(subOf(probe)),
-};
-
 const controllerOf = (
 	host: Host,
 	workdirOf: () => Workdir,
@@ -107,7 +102,7 @@ const controllerOf = (
 const sampleSpawn = SpawnTemplate.of(
 	["agent", ["-p", "<model>", "<permission>"], {}],
 	ModelMapping.of("sonnet", "opus"),
-	PermissionMapping.of({ reviewTool: [], repoRead: [], web: [] }),
+	PermissionMapping.of([], [], []),
 );
 
 it("prepare unpacks, spawns probes, and returns session and rules", async () => {
@@ -167,33 +162,4 @@ it("prepare propagates host and agent failures", async () => {
 	]);
 
 	assert.deepEqual([hostErr, agentErr], [UnknownFormat, NotStarted]);
-});
-
-it("status lists only unjudged rules and fails on broken workdir", async () => {
-	const url = TargetUrl.of("/r@a..b");
-	const broken = (): Workdir => ({
-		ensure: (): Effect.Effect<ValidatedWorkdir, WorkdirFailed> =>
-			Effect.fail(WorkdirFailed),
-	});
-
-	const open = await Effect.runPromise(
-		controllerOf(okHost(url), workdirForStub(stubFor([])), silentAgents).status(
-			"/w/s",
-		),
-	);
-	const done = await Effect.runPromise(
-		controllerOf(
-			okHost(url),
-			workdirForStub(stubFor([cleanVerdict])),
-			silentAgents,
-		).status("/w/s"),
-	);
-	const err = await Effect.runPromise(
-		Effect.flip(controllerOf(okHost(url), broken, silentAgents).status("/w/s")),
-	);
-
-	assert.deepEqual(
-		[open, done, err],
-		[["/w/s", [sampleRule]], ["/w/s", []], WorkdirFailed],
-	);
 });

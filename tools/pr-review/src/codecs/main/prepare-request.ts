@@ -1,7 +1,6 @@
-import { accessSync, constants, mkdirSync } from "node:fs";
 import { Effect } from "effect";
 import type { z } from "zod";
-import { NotValid, WorkdirFailed } from "../../domain/errors.ts";
+import { NotValid } from "../../domain/errors.ts";
 import { ModelMapping } from "../../domain/model-mapping.ts";
 import { PermissionMapping } from "../../domain/permission-mapping.ts";
 import { SpawnTemplate } from "../../domain/spawn-template.ts";
@@ -25,29 +24,15 @@ const toSpawn = (
 		return Effect.fail(NotValid);
 	}
 	const models = ModelMapping.of(spec.models.fast, spec.models.reasoning);
-	const permissions = PermissionMapping.of({
-		reviewTool: spec.permissions["review-tool"],
-		repoRead: spec.permissions["repo-read"],
-		web: spec.permissions.web,
-	});
+	const permissions = PermissionMapping.of(
+		spec.permissions["review-tool"],
+		spec.permissions["repo-read"],
+		spec.permissions.web,
+	);
 	return Effect.succeed(
 		SpawnTemplate.of([bin, args, envOf(spec.env)], models, permissions),
 	);
 };
-
-const ensureWorkdir = (
-	workdir: z.output<typeof PrepareBody.shape.workdir>,
-): Effect.Effect<z.output<typeof PrepareBody.shape.workdir>, WorkdirFailed> =>
-	Effect.try((): z.output<typeof PrepareBody.shape.workdir> => {
-		mkdirSync(workdir, { recursive: true });
-		accessSync(workdir, constants.W_OK);
-
-		return workdir;
-	}).pipe(
-		Effect.mapError(
-			(err: Error): WorkdirFailed => WorkdirFailed.fromCause(err),
-		),
-	);
 
 const buildPrepared = (
 	parsed: z.output<typeof PrepareBody>,
@@ -57,20 +42,19 @@ const buildPrepared = (
 		z.output<typeof PrepareBody.shape.workdir>,
 		SpawnTemplate,
 	],
-	NotValid | WorkdirFailed
+	NotValid
 > => {
 	const { url, workdir, spawn } = PrepareBody.decode(parsed);
 	const targetUrl = TargetUrl.of(url);
-	return Effect.all([toSpawn(spawn), ensureWorkdir(workdir)]).pipe(
+	return toSpawn(spawn).pipe(
 		Effect.map(
-			([template, dir]: readonly [
-				SpawnTemplate,
-				z.output<typeof PrepareBody.shape.workdir>,
-			]): readonly [
+			(
+				template: SpawnTemplate,
+			): readonly [
 				TargetUrl,
 				z.output<typeof PrepareBody.shape.workdir>,
 				SpawnTemplate,
-			] => [targetUrl, dir, template],
+			] => [targetUrl, workdir, template],
 		),
 	);
 };
@@ -83,7 +67,7 @@ const decode = (
 		z.output<typeof PrepareBody.shape.workdir>,
 		SpawnTemplate,
 	],
-	NotValid | WorkdirFailed
+	NotValid
 > =>
 	raw.pipe(
 		Effect.mapError((err: Error): NotValid => NotValid.fromCause(err)),

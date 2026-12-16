@@ -1,12 +1,7 @@
 import type { Verdict } from "../generated/domain/domain.g.ts";
+import { InlineFinding } from "./inline-finding.ts";
 
 const RULES_URL = "https://thruput.se/agents/";
-
-interface InlineFinding {
-	readonly file: string;
-	readonly line: number;
-	readonly body: string;
-}
 
 const findingText = (ruleId: string, description: string): string =>
 	`**${ruleId}** ([rules](${RULES_URL}))\n\n${description}`;
@@ -30,11 +25,9 @@ const classify = (
 		if (verdict.type === "violation") {
 			const body = findingText(verdict.ruleId, verdict.description);
 			if ("line" in verdict.anchor && typeof verdict.anchor.line === "number") {
-				inline.push({
-					file: verdict.anchor.file,
-					line: verdict.anchor.line,
-					body,
-				});
+				inline.push(
+					InlineFinding.of(verdict.anchor.file, verdict.anchor.line, body),
+				);
 			} else {
 				fileLevel.push(`- \`${verdict.anchor.file}\`: ${body}`);
 			}
@@ -95,5 +88,4 @@ class ReviewReport {
 	}
 }
 
-export type { InlineFinding };
 export { ReviewReport };

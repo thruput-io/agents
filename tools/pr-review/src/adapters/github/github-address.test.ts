@@ -20,7 +20,7 @@ it("parses a GitHub PR URL, strips trailing path/query/hash, and extracts coordi
 });
 
 it("rejects non-GitHub URLs, local git ranges, and non-PR paths", () => {
-	const host = GitHubHost.create(createGitHubClient());
+	const host = GitHubHost.create(createGitHubClient(""));
 	const cases = [
 		TargetUrl.of("/repos/change.git@main..feature"),
 		TargetUrl.of("https://github.com/thruput-io/agents/issues/65"),

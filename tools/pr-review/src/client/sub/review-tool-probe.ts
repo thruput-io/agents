@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import process from "node:process";
-import { Effect } from "effect";
+import { Config, Effect, Schema } from "effect";
 import { Hosts } from "../../adapters/hosts.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
@@ -12,6 +12,18 @@ import { AgentFactory } from "../../runtime/agent-factory.ts";
 import { type Printed, run } from "../common/runner.ts";
 import { probeUsage, subTool } from "./sub-commands.ts";
 
+const readEnv = (key: string): Effect.Effect<string> =>
+	Effect.gen(function* loadEnv() {
+		return yield* Config.schema(Schema.String, key).pipe(
+			Config.withDefault(""),
+		);
+	}).pipe(Effect.orElseSucceed(() => ""));
+
+const [githubToken, azurePat]: readonly [string, string] =
+	await Effect.runPromise(
+		Effect.all([readEnv("GH_TOKEN"), readEnv("AZURE_DEVOPS_EXT_PAT")]),
+	);
+
 const printed: Printed = await Effect.runPromise(
 	run(
 		subTool(
@@ -22,7 +34,7 @@ const printed: Printed = await Effect.runPromise(
 				pagesOf: pagesIn,
 				persistence: diskPersistence,
 				subAgentOf: AgentFactory.subAgent,
-				host: Hosts.create(),
+				host: Hosts.create(githubToken, azurePat),
 			}),
 		),
 		process.argv.slice(2),

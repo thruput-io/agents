@@ -1,25 +1,23 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import {
-	NotAcknowledged,
-	type NotAssigned,
-	NotDefined,
-} from "../../domain/errors.ts";
+import { NotAcknowledged, NotDefined, NotValid } from "../../domain/errors.ts";
 import type {
 	Persistence,
+	Probe,
 	ProbesFile,
 	Rule,
 	Rules,
 	ValidatedWorkdir,
-	Verdict,
 	Workdir,
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
-import { ProbeStanding } from "../../domain/probe-standing.ts";
-import { TargetUrl } from "../../domain/target-url.ts";
 import { Term } from "../../domain/term.ts";
+import {
+	emptyLedger,
+	validatedWorkdirFor,
+} from "../common/stand-in.test-support.ts";
 import { BriefingController } from "./briefing-controller.ts";
 
 type Ledger = Awaited<ReturnType<Persistence["read"]>>;
@@ -50,9 +48,6 @@ const probesFile: ProbesFile = {
 	acknowledgementSentence:
 		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
 	maxTimeSeconds: 300,
-	graceSeconds: 30,
-	ackTimeoutSeconds: 45,
-	maxRetries: 2,
 	probes: [
 		{
 			id: "Failure Handling",
@@ -65,8 +60,10 @@ const probesFile: ProbesFile = {
 	],
 };
 
-const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
-const pendingReview: ReviewRecord = { targetUrl: "/r@a..b" };
+const pendingReview: ReviewRecord = {
+	targetUrl: "/r@a..b",
+	posting: "pending",
+};
 
 const persistence = (): Persistence => ({
 	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),
@@ -100,36 +97,25 @@ const workdirFor = (
 	ackEffect: Effect.Effect<void, NotAcknowledged>,
 	told: Instructions,
 ): (() => Workdir) => {
-	const probeDir: ProbeDir = {
-		ledger: (): ReturnType<ProbeDir["ledger"]> => ({
-			acknowledged: (): Effect.Effect<void, NotAcknowledged> => ackEffect,
-			read: (): Effect.Effect<Ledger, NotAcknowledged> =>
-				Effect.fail(NotAcknowledged),
-			init: (): Effect.Effect<Ledger, NotAcknowledged> =>
-				Effect.fail(NotAcknowledged),
-			report: (): Effect.Effect<Ledger, NotAcknowledged> =>
-				Effect.fail(NotAcknowledged),
-			verdicts: (): Effect.Effect<readonly Verdict[]> => Effect.succeed([]),
-			standing: (remaining: readonly Rule[], total: number, maxTime: number) =>
-				Effect.succeed(ProbeStanding.of(remaining, [0, total], maxTime)),
-		}),
-		assign: (verdict: Verdict): Effect.Effect<Verdict, NotAssigned> =>
-			Effect.succeed(verdict),
-		instructions: (): Instructions => told,
-		launch: () =>
-			Effect.succeed({
-				terminate: () => Effect.succeed("Failure Handling" as const),
-			}),
-	};
+	const base = validatedWorkdirFor({
+		acknowledged: ackEffect,
+		read: Effect.fail(NotAcknowledged),
+		init: Effect.fail(NotValid),
+		assign: Effect.succeed({ ruleId: rule.id, type: "clean" }),
+		report: (): Effect.Effect<Ledger, NotAcknowledged> =>
+			Effect.fail(NotAcknowledged),
+		verdicts: [],
+	});
 	const validated: ValidatedWorkdir = {
-		probe: (): ProbeDir => probeDir,
-		target: (): Effect.Effect<TargetUrl> =>
-			Effect.succeed(TargetUrl.of("/r@a..b")),
-		saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl> =>
-			Effect.succeed(target),
+		...base,
+		probe: (handle: Probe): ProbeDir => ({
+			...base.probe(handle),
+			instructions: (): Instructions => told,
+		}),
 	};
 	return (): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
+		open: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
 	});
 };
 

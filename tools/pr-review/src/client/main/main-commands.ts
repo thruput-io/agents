@@ -25,9 +25,7 @@ const mainCommands = (controller: MainController): Commands => ({
 	status: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>
 		encodeStatus(
 			statusCommandOf(commandArguments).pipe(
-				Effect.flatMap((directory) =>
-					controller.status(directory).pipe(Effect.orDie),
-				),
+				Effect.flatMap((directory) => controller.status(directory)),
 			),
 		),
 });

@@ -14,11 +14,11 @@ import {
 type AzureCoords = readonly [string, string, string, number];
 
 const postThread = (
-	api: GeneratedAzureApi,
+	[api, init]: readonly [GeneratedAzureApi, RequestInit],
 	[org, proj, repo, prId]: AzureCoords,
 	body: GitPullRequestCommentThread,
 ): Effect.Effect<GitPullRequestCommentThread, Error> =>
-	checkOk((init) =>
+	checkOk(() =>
 		api.pullRequestThreadsCreate(
 			org,
 			proj,
@@ -31,11 +31,11 @@ const postThread = (
 	).pipe(Effect.map((res) => res.data));
 
 const postAttachment = (
-	api: GeneratedAzureApi,
+	[api, init]: readonly [GeneratedAzureApi, RequestInit],
 	[org, proj, repo, prId]: AzureCoords,
 	[fileName, content]: readonly [string, string],
 ): Effect.Effect<Attachment, Error> =>
-	checkCreated((init) =>
+	checkCreated(() =>
 		api.pullRequestAttachmentsCreate(
 			org,
 			proj,
@@ -49,11 +49,11 @@ const postAttachment = (
 	).pipe(Effect.map((res) => res.data));
 
 const putVote = (
-	api: GeneratedAzureApi,
+	[api, init]: readonly [GeneratedAzureApi, RequestInit],
 	[org, proj, repo, prId]: AzureCoords,
 	[reviewerId, vote]: readonly [string, IdentityRefWithVote],
 ): Effect.Effect<void, Error> =>
-	checkOk((init) =>
+	checkOk(() =>
 		api.pullRequestReviewersCreatePullRequestReviewer(
 			org,
 			proj,

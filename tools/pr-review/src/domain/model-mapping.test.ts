@@ -42,11 +42,11 @@ const entryOf = (
 const spawn = SpawnTemplate.of(
 	["agent", ["--model", "<model>", "<permission>"], {}],
 	ModelMapping.of("sonnet", "opus"),
-	PermissionMapping.of({
-		reviewTool: ["--tool", "probe"],
-		repoRead: ["--tool", "repo"],
-		web: ["--tool", "web"],
-	}),
+	PermissionMapping.of(
+		["--tool", "probe"],
+		["--tool", "repo"],
+		["--tool", "web"],
+	),
 );
 
 const probesFile: ProbesFile = {
@@ -55,9 +55,6 @@ const probesFile: ProbesFile = {
 	acknowledgementSentence:
 		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
 	maxTimeSeconds: 300,
-	graceSeconds: 30,
-	ackTimeoutSeconds: 45,
-	maxRetries: 2,
 	probes: [
 		entryOf("Contracts", "fast", ["review-tool"]),
 		entryOf("Purpose", "reasoning", ["review-tool", "repo-read", "web"]),
@@ -65,7 +62,7 @@ const probesFile: ProbesFile = {
 };
 
 const emptyLedger: Ledger = { ruleGroup: "Contracts", verdicts: [] };
-const emptyReview: ReviewRecord = { targetUrl: "/r@a..b" };
+const emptyReview: ReviewRecord = { targetUrl: "/r@a..b", posting: "pending" };
 
 const stubPersistence = (): Persistence => ({
 	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),

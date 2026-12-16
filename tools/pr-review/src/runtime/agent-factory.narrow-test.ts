@@ -43,11 +43,7 @@ const templateFor = (bin: string): SpawnTemplate =>
 	SpawnTemplate.of(
 		[bin, ["<model>", "<max-time>", "<permission>"], { customFlag: "yes" }],
 		ModelMapping.of("sonnet", "opus"),
-		PermissionMapping.of({
-			reviewTool: ["<probe-bin>"],
-			repoRead: [],
-			web: [],
-		}),
+		PermissionMapping.of(["<probe-bin>"], [], []),
 	);
 
 const readProbeOutputs = async (

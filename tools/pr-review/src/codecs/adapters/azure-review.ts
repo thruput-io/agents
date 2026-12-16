@@ -1,9 +1,7 @@
 import { Effect } from "effect";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
-import {
-	type InlineFinding,
-	ReviewReport,
-} from "../../domain/review-report.ts";
+import type { InlineFinding } from "../../domain/inline-finding.ts";
+import { ReviewReport } from "../../domain/review-report.ts";
 import {
 	PullRequestAttachmentsCreateResponse,
 	PullRequestReviewersCreatePullRequestReviewerBody,
@@ -25,10 +23,6 @@ import type { Verdict } from "../../generated/domain/domain.g.ts";
 const VOTE_APPROVE = 10;
 const VOTE_REJECT = -10;
 const LINE_OFFSET = 1;
-
-type Finalize = (
-	attachment: Attachment,
-) => Effect.Effect<readonly [string, GitPullRequestCommentThread], HostError>;
 
 const hostError = (err: Error | HostError | UnknownFormat): HostError => {
 	if (err instanceof Error) {
@@ -64,12 +58,12 @@ const encodeSummaryThread = (content: string): GitPullRequestCommentThread =>
 const toInlineThread = (
 	finding: InlineFinding,
 ): GitPullRequestCommentThread => {
-	const pos = { line: finding.line, offset: LINE_OFFSET };
+	const pos = { line: finding.line(), offset: LINE_OFFSET };
 	return encodeThread({
-		comments: commentFor(finding.body),
+		comments: commentFor(finding.body()),
 		status: CommentThreadStatus.active,
 		threadContext: {
-			filePath: toAdoPath(finding.file),
+			filePath: toAdoPath(finding.file()),
 			rightFileStart: pos,
 			rightFileEnd: pos,
 		},
@@ -109,7 +103,12 @@ const encode = (
 	readonly [
 		readonly [string, string],
 		readonly GitPullRequestCommentThread[],
-		Finalize,
+		(
+			attachment: Attachment,
+		) => Effect.Effect<
+			readonly [string, GitPullRequestCommentThread],
+			HostError
+		>,
 		IdentityRefWithVote,
 	],
 	HostError
@@ -125,7 +124,12 @@ const encode = (
 		}
 		const report = ReviewReport.of(headSha, verdicts);
 		const inlineThreads = report.inlineFindings().map(toInlineThread);
-		const finalize: Finalize = (att: Attachment) => encodeSummary(report, att);
+		const finalize = (
+			att: Attachment,
+		): Effect.Effect<
+			readonly [string, GitPullRequestCommentThread],
+			HostError
+		> => encodeSummary(report, att);
 		return Effect.succeed([
 			report.ledger(),
 			inlineThreads,

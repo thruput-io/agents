@@ -31,10 +31,10 @@ class Hosts implements Host {
 		Object.freeze(this);
 	}
 
-	static create(): Hosts {
+	static create(githubToken: string, azurePat: string): Hosts {
 		return new Hosts([
-			GitHubHost.create(createGitHubClient()),
-			AzureHost.create(createAzureClient()),
+			GitHubHost.create(createGitHubClient(githubToken)),
+			AzureHost.create(createAzureClient(azurePat)),
 			GitHost.create(localGitClient, process.stderr),
 		]);
 	}

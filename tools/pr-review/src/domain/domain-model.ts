@@ -1,8 +1,8 @@
 import { ProbeTier } from "../generated/domain/domain.g.ts";
 
 interface ModelCases<Result> {
-	readonly fast: () => Result;
-	readonly reasoning: () => Result;
+	fast: () => Result;
+	reasoning: () => Result;
 }
 
 class DomainModel {

@@ -54,6 +54,7 @@ const sampleRule: Rule = {
 const emptyLedger: Ledger = { ruleGroup: "Failure Handling", verdicts: [] };
 const pendingReview: ReviewRecord = {
 	targetUrl: "/repo@a..b",
+	posting: "pending",
 };
 const probesFile: ProbesFile = {
 	workflow: ["Read rules"],
@@ -61,9 +62,6 @@ const probesFile: ProbesFile = {
 	acknowledgementSentence:
 		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
 	maxTimeSeconds: 300,
-	graceSeconds: 30,
-	ackTimeoutSeconds: 45,
-	maxRetries: 2,
 	probes: [
 		{
 			id: "Failure Handling",
@@ -117,10 +115,13 @@ const validated: ValidatedWorkdir = {
 				DomainModel.from("fast"),
 			),
 	}),
-	target: (): Effect.Effect<TargetUrl, WorkdirFailed> =>
-		Effect.succeed(TargetUrl.of("/repo@a..b")),
+	review: (): Effect.Effect<readonly [TargetUrl, "pending"]> =>
+		Effect.succeed([TargetUrl.of("/repo@a..b"), "pending"] as const),
 	saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl, WorkdirFailed> =>
 		Effect.succeed(target),
+	recordPosting: (
+		posting: "pending" | "posted" | "failed",
+	): Effect.Effect<"pending" | "posted" | "failed"> => Effect.succeed(posting),
 };
 
 const emptyZip = Archive.of(new Uint8Array());
@@ -154,6 +155,7 @@ const agents: AgentsFactory = {
 const workdirOf = (): Workdir => ({
 	ensure: (): Effect.Effect<ValidatedWorkdir, WorkdirFailed> =>
 		Effect.succeed(validated),
+	open: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
 });
 
 const spawnSpec = [

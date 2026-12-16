@@ -4,18 +4,21 @@ import { Effect } from "effect";
 import { HostError } from "../../domain/errors.ts";
 import type {
 	Host,
+	PostingState,
 	Probe,
 	Rule,
 	SubAgent,
 	Verdict,
 } from "../../domain/index.ts";
 import {
-	emptyLedger,
 	hostPosting,
-	type Ledger,
-	type LedgerStub,
 	pagesAllowing,
 	recordingHost,
+} from "../common/ports-stand-in.test-support.ts";
+import {
+	emptyLedger,
+	type Ledger,
+	type LedgerStub,
 	stubPersistence,
 	workdirForStub,
 } from "../common/stand-in.test-support.ts";
@@ -65,51 +68,64 @@ const stubWith = (verdicts: readonly Verdict[]): LedgerStub => ({
 const makeController = (
 	stub: LedgerStub,
 	rules: readonly Rule[],
-	ports: readonly [SubAgentLookup, Host],
+	ports: readonly [SubAgentLookup, Host, PostingState[]],
 ): ProgressController =>
 	ProgressController.over({
-		workdirOf: workdirForStub(stub),
+		workdirOf: workdirForStub(
+			stub,
+			"pending",
+			(state: PostingState): PostingState => {
+				ports[2].push(state);
+				return state;
+			},
+		),
 		pagesOf: pagesAllowing(),
 		persistence: stubPersistence(rules),
 		subAgentOf: ports[0],
 		host: ports[1],
 	});
 
-it("report terminates probe and posts to host on the final verdict", async () => {
+it("report terminates probe, posts to host, and records posted state on the final verdict", async () => {
 	const terminated: Probe[] = [];
 	const posted: (readonly Verdict[])[] = [];
-	const ports: readonly [SubAgentLookup, Host] = [
+	const states: PostingState[] = [];
+	const ports: readonly [SubAgentLookup, Host, PostingState[]] = [
 		recordingSubAgents(terminated),
 		recordingHost(posted),
+		states,
 	];
-	const partial = makeController(
-		{ ...stubWith([verdictA]), assign: Effect.succeed(verdictA) },
-		[ruleA, ruleB],
-		ports,
-	);
-	const final = makeController(
-		stubWith([verdictA, verdictB]),
-		[ruleA, ruleB],
-		ports,
-	);
 	const mid = await Effect.runPromise(
-		partial.report(["Failure Handling", "/w"], verdictA),
+		makeController(
+			{ ...stubWith([verdictA]), assign: Effect.succeed(verdictA) },
+			[ruleA, ruleB],
+			ports,
+		).report(["Failure Handling", "/w"], verdictA),
 	);
 	const end = await Effect.runPromise(
-		final.report(["Failure Handling", "/w"], verdictB),
+		makeController(
+			stubWith([verdictA, verdictB]),
+			[ruleA, ruleB],
+			ports,
+		).report(["Failure Handling", "/w"], verdictB),
 	);
 	assert.deepEqual(
-		[mid.remaining(), mid.completed(), end.remaining(), terminated, posted],
-		[[ruleB], 1, [], ["Failure Handling"], [[verdictA, verdictB]]],
+		[mid.remaining(), mid.completed(), end.remaining(), terminated, states],
+		[[ruleB], 1, [], ["Failure Handling"], ["posted"]],
 	);
+	assert.deepEqual(posted, [[verdictA, verdictB]]);
 });
 
-it("report still terminates probe when host postReport fails", async () => {
+it("report records failed posting state and terminates probe when host postReport fails", async () => {
 	const terminated: Probe[] = [];
+	const states: PostingState[] = [];
 	const failing = makeController(
 		{ ...stubWith([verdictA]), assign: Effect.succeed(verdictA) },
 		[ruleA],
-		[recordingSubAgents(terminated), hostPosting(() => Effect.fail(HostError))],
+		[
+			recordingSubAgents(terminated),
+			hostPosting(() => Effect.fail(HostError)),
+			states,
+		],
 	);
 
 	const standing = await Effect.runPromise(
@@ -117,7 +133,7 @@ it("report still terminates probe when host postReport fails", async () => {
 	);
 
 	assert.deepEqual(
-		[standing.remaining(), terminated],
-		[[], ["Failure Handling"]],
+		[standing.remaining(), terminated, states],
+		[[], ["Failure Handling"], ["failed"]],
 	);
 });

@@ -16,7 +16,7 @@ import type {
 	Verdict,
 	Workdir,
 } from "../../domain/index.ts";
-import { allStanding, unjudged } from "../common/standing.ts";
+import { allStanding, standingFor, unjudged } from "../common/standing.ts";
 
 interface ProgressPorts {
 	readonly workdirOf: (directory: string) => Workdir;
@@ -25,9 +25,6 @@ interface ProgressPorts {
 	readonly subAgentOf: (probe: Probe, directory: string) => SubAgent;
 	readonly host: Host;
 }
-
-const totalFor = (probe: Probe, rules: Rules): number =>
-	rules.rules.filter((rule) => rule.group === probe).length;
 
 const writeVerdict = (
 	workdir: ValidatedWorkdir,
@@ -40,16 +37,6 @@ const writeVerdict = (
 		Effect.map(({ verdicts }) => unjudged(probe, rules, verdicts)),
 	);
 };
-
-const standingFor = (
-	workdir: ValidatedWorkdir,
-	probe: Probe,
-	[remaining, rules, probes]: readonly [readonly Rule[], Rules, ProbesFile],
-): Effect.Effect<ProbeStanding> =>
-	workdir
-		.probe(probe)
-		.ledger()
-		.standing(remaining, totalFor(probe, rules), probes.maxTimeSeconds);
 
 class ProgressController {
 	private readonly ports: ProgressPorts;
@@ -83,20 +70,18 @@ class ProgressController {
 		);
 	}
 
-	ack([probe, directory]: readonly [
-		Probe,
-		string,
-	]): Effect.Effect<ProbeStanding> {
+	ack([probe, directory]: readonly [Probe, string]): Effect.Effect<
+		ProbeStanding,
+		NotValid
+	> {
 		return this.ports
 			.workdirOf(directory)
-			.ensure()
+			.open()
 			.pipe(
-				Effect.orDie,
 				Effect.flatMap((workdir: ValidatedWorkdir) => {
 					const ledger = workdir.probe(probe).ledger();
 					return ledger.read().pipe(
 						Effect.catch(() => ledger.init()),
-						Effect.orDie,
 						Effect.flatMap(({ verdicts }) =>
 							this.ackStanding(workdir, probe, verdicts),
 						),
@@ -105,23 +90,33 @@ class ProgressController {
 			);
 	}
 
+	private postAndRecord(
+		workdir: ValidatedWorkdir,
+		verdicts: readonly Verdict[],
+	): Effect.Effect<void, NotValid> {
+		return workdir.review().pipe(
+			Effect.flatMap(([target]) =>
+				this.ports.host.postReport(target, verdicts).pipe(
+					Effect.matchEffect({
+						onSuccess: () => workdir.recordPosting("posted"),
+						onFailure: () => workdir.recordPosting("failed"),
+					}),
+				),
+			),
+			Effect.asVoid,
+		);
+	}
+
 	private postIfComplete(
 		workdir: ValidatedWorkdir,
 		rules: Rules,
-	): Effect.Effect<void> {
+	): Effect.Effect<void, NotValid> {
 		return allStanding(workdir, rules).pipe(
 			Effect.flatMap(([missing, verdicts]) => {
 				if (missing.length > 0) {
 					return Effect.void;
 				}
-				return workdir.target().pipe(
-					Effect.orDie,
-					Effect.flatMap((target) =>
-						this.ports.host.postReport(target, verdicts),
-					),
-					Effect.catch(() => Effect.void),
-					Effect.asVoid,
-				);
+				return this.postAndRecord(workdir, verdicts);
 			}),
 		);
 	}
@@ -135,7 +130,7 @@ class ProgressController {
 			ProbesFile,
 		],
 		remaining: readonly Rule[],
-	): Effect.Effect<ProbeStanding> {
+	): Effect.Effect<ProbeStanding, NotValid> {
 		const build = (): Effect.Effect<ProbeStanding> =>
 			standingFor(workdir, probe, [remaining, rules, probes]);
 		if (remaining.length > 0) {
@@ -181,9 +176,8 @@ class ProgressController {
 	): Effect.Effect<ProbeStanding, NotValid | NotAcknowledged | NotAssigned> {
 		return this.ports
 			.workdirOf(directory)
-			.ensure()
+			.open()
 			.pipe(
-				Effect.orDie,
 				Effect.flatMap((workdir: ValidatedWorkdir) =>
 					this.recordVerdict(workdir, [probe, directory], verdict),
 				),

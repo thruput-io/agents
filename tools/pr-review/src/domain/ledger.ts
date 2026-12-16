@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { Effect } from "effect";
 import type {
 	Ledger,
@@ -6,7 +5,7 @@ import type {
 	Rule,
 	Verdict,
 } from "../generated/domain/domain.g.ts";
-import { NotAcknowledged } from "./errors.ts";
+import { NotAcknowledged, NotValid } from "./errors.ts";
 import type { Persistence } from "./persistance.ts";
 import { ProbeStanding } from "./probe-standing.ts";
 
@@ -15,7 +14,7 @@ const MS_PER_SECOND = 1000;
 interface LedgerOps {
 	acknowledged: () => Effect.Effect<void, NotAcknowledged>;
 	read: () => Effect.Effect<Ledger, NotAcknowledged>;
-	init: () => Effect.Effect<Ledger, NotAcknowledged>;
+	init: () => Effect.Effect<Ledger, NotValid>;
 	report: (verdict: Verdict) => Effect.Effect<Ledger, NotAcknowledged>;
 	verdicts: () => Effect.Effect<readonly Verdict[]>;
 	standing: (
@@ -56,10 +55,7 @@ class LedgerImpl implements LedgerOps {
 	}
 
 	acknowledged(): Effect.Effect<void, NotAcknowledged> {
-		if (existsSync(this.file)) {
-			return Effect.void;
-		}
-		return Effect.fail(NotAcknowledged);
+		return this.read().pipe(Effect.asVoid);
 	}
 
 	read(): Effect.Effect<Ledger, NotAcknowledged> {
@@ -69,16 +65,14 @@ class LedgerImpl implements LedgerOps {
 		});
 	}
 
-	init(): Effect.Effect<Ledger, NotAcknowledged> {
-		return Effect.tryPromise({
-			try: () =>
-				this.persistence.write(this.file, {
-					ruleGroup: this.ruleGroup,
-					ackedAt: Date.now(),
-					verdicts: [],
-				}),
-			catch: () => NotAcknowledged,
-		});
+	init(): Effect.Effect<Ledger, NotValid> {
+		return Effect.tryPromise(() =>
+			this.persistence.write(this.file, {
+				ruleGroup: this.ruleGroup,
+				ackedAt: Date.now(),
+				verdicts: [],
+			}),
+		).pipe(Effect.mapError((err: Error): NotValid => NotValid.fromCause(err)));
 	}
 
 	report(verdict: Verdict): Effect.Effect<Ledger, NotAcknowledged> {
@@ -95,9 +89,6 @@ class LedgerImpl implements LedgerOps {
 
 	verdicts(): Effect.Effect<readonly Verdict[]> {
 		const empty: readonly Verdict[] = [];
-		if (!existsSync(this.file)) {
-			return Effect.succeed(empty);
-		}
 		return this.read().pipe(
 			Effect.map(({ verdicts }) => verdicts),
 			Effect.catch(() => Effect.succeed(empty)),

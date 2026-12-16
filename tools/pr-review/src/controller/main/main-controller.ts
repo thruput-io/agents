@@ -6,8 +6,10 @@ import type {
 	HostError,
 	NotReviewable,
 	NotStarted,
+	NotValid,
 	PackagedChange,
 	Persistence,
+	PostingState,
 	Probe,
 	ProbesFile,
 	Rule,
@@ -110,42 +112,50 @@ class MainController {
 		readonly [string, readonly Rule[]],
 		NotReviewable | NotStarted | WorkdirFailed
 	> {
-		return this.ports.host.canHandle(url).pipe(
-			Effect.flatMap(
-				(handled: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> =>
-					this.ports.host.getChange(handled),
-			),
-			Effect.flatMap(
-				(
-					packaged: PackagedChange,
-				): Effect.Effect<
-					readonly [string, ValidatedWorkdir],
-					HostError | WorkdirFailed
-				> => this.ports.unpacker.unpack(packaged, directory),
-			),
-			Effect.flatMap(
-				([sessionDir, workdir]: readonly [string, ValidatedWorkdir]) =>
-					this.spawnAll(sessionDir, workdir, spawn),
-			),
-		);
+		return this.ports
+			.workdirOf(directory)
+			.ensure()
+			.pipe(
+				Effect.flatMap(() => this.ports.host.canHandle(url)),
+				Effect.flatMap(
+					(handled: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> =>
+						this.ports.host.getChange(handled),
+				),
+				Effect.flatMap(
+					(
+						packaged: PackagedChange,
+					): Effect.Effect<
+						readonly [string, ValidatedWorkdir],
+						HostError | WorkdirFailed
+					> => this.ports.unpacker.unpack(packaged, directory),
+				),
+				Effect.flatMap(
+					([sessionDir, workdir]: readonly [string, ValidatedWorkdir]) =>
+						this.spawnAll(sessionDir, workdir, spawn),
+				),
+			);
 	}
 
 	status(
 		directory: string,
-	): Effect.Effect<readonly [string, readonly Rule[]], WorkdirFailed> {
+	): Effect.Effect<readonly [string, readonly Rule[], PostingState], NotValid> {
 		return Effect.all([
-			this.ports.workdirOf(directory).ensure(),
+			this.ports.workdirOf(directory).open(),
 			Effect.promise(() => this.ports.persistence.readRules()),
 		]).pipe(
 			Effect.flatMap(([workdir, rules]) => {
 				const groups = [...new Set(rules.rules.map((rule) => rule.group))];
-				return Effect.forEach(groups, (probe) =>
-					unjudgedFor(probe, rules, workdir),
-				).pipe(
-					Effect.map((remaining): readonly [string, readonly Rule[]] => [
-						directory,
-						remaining.flat(),
-					]),
+				return Effect.all([
+					Effect.forEach(groups, (probe) => unjudgedFor(probe, rules, workdir)),
+					workdir.review(),
+				]).pipe(
+					Effect.map(
+						([remaining, [, posting]]): readonly [
+							string,
+							readonly Rule[],
+							PostingState,
+						] => [directory, remaining.flat(), posting],
+					),
 				);
 			}),
 		);

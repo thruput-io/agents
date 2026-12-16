@@ -64,12 +64,17 @@
 			"SurfaceFile": {
 				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/SurfaceFile"
 			},
+			"PostingState": {
+				"type": "string",
+				"enum": ["pending", "posted", "failed"]
+			},
 			"ReviewRecord": {
 				"type": "object",
 				"properties": {
-					"targetUrl": { "type": "string", "minLength": 1 }
+					"targetUrl": { "type": "string", "minLength": 1 },
+					"posting": { "$ref": "#/components/schemas/PostingState" }
 				},
-				"required": ["targetUrl"],
+				"required": ["targetUrl", "posting"],
 				"additionalProperties": false
 			}
 		}
