@@ -7,6 +7,8 @@ import type {
 	Pages,
 	Persistence,
 	Probe,
+	ProbeStanding,
+	ProbesFile,
 	Rule,
 	Rules,
 	SubAgent,
@@ -24,6 +26,9 @@ interface ProgressPorts {
 	readonly host: Host;
 }
 
+const totalFor = (probe: Probe, rules: Rules): number =>
+	rules.rules.filter((rule) => rule.group === probe).length;
+
 const writeVerdict = (
 	workdir: ValidatedWorkdir,
 	[probe, verdict]: readonly [Probe, Verdict],
@@ -36,6 +41,16 @@ const writeVerdict = (
 	);
 };
 
+const standingFor = (
+	workdir: ValidatedWorkdir,
+	probe: Probe,
+	[remaining, rules, probes]: readonly [readonly Rule[], Rules, ProbesFile],
+): Effect.Effect<ProbeStanding> =>
+	workdir
+		.probe(probe)
+		.ledger()
+		.standing(remaining, totalFor(probe, rules), probes.maxTimeSeconds);
+
 class ProgressController {
 	private readonly ports: ProgressPorts;
 
@@ -47,18 +62,31 @@ class ProgressController {
 		return new ProgressController(ports);
 	}
 
-	private remainingRules(
+	private ackStanding(
+		workdir: ValidatedWorkdir,
 		probe: Probe,
 		verdicts: readonly Verdict[],
-	): Effect.Effect<readonly Rule[]> {
-		return Effect.promise(() => this.ports.persistence.readRules()).pipe(
-			Effect.map((rules) => unjudged(probe, rules, verdicts)),
+	): Effect.Effect<ProbeStanding> {
+		return Effect.promise(() =>
+			Promise.all([
+				this.ports.persistence.readRules(),
+				this.ports.persistence.readProbes(),
+			]),
+		).pipe(
+			Effect.flatMap(([rules, probes]) =>
+				standingFor(workdir, probe, [
+					unjudged(probe, rules, verdicts),
+					rules,
+					probes,
+				]),
+			),
 		);
 	}
 
-	ack([probe, directory]: readonly [Probe, string]): Effect.Effect<
-		readonly Rule[]
-	> {
+	ack([probe, directory]: readonly [
+		Probe,
+		string,
+	]): Effect.Effect<ProbeStanding> {
 		return this.ports
 			.workdirOf(directory)
 			.ensure()
@@ -70,7 +98,7 @@ class ProgressController {
 						Effect.catch(() => ledger.init()),
 						Effect.orDie,
 						Effect.flatMap(({ verdicts }) =>
-							this.remainingRules(probe, verdicts),
+							this.ackStanding(workdir, probe, verdicts),
 						),
 					);
 				}),
@@ -100,15 +128,22 @@ class ProgressController {
 
 	private finishIfDone(
 		workdir: ValidatedWorkdir,
-		[probe, directory, rules]: readonly [Probe, string, Rules],
+		[probe, directory, rules, probes]: readonly [
+			Probe,
+			string,
+			Rules,
+			ProbesFile,
+		],
 		remaining: readonly Rule[],
-	): Effect.Effect<readonly Rule[]> {
+	): Effect.Effect<ProbeStanding> {
+		const build = (): Effect.Effect<ProbeStanding> =>
+			standingFor(workdir, probe, [remaining, rules, probes]);
 		if (remaining.length > 0) {
-			return Effect.succeed(remaining);
+			return build();
 		}
 		return this.postIfComplete(workdir, rules).pipe(
 			Effect.flatMap(() => this.ports.subAgentOf(probe, directory).terminate()),
-			Effect.map(() => remaining),
+			Effect.flatMap(build),
 		);
 	}
 
@@ -116,19 +151,24 @@ class ProgressController {
 		workdir: ValidatedWorkdir,
 		[probe, directory]: readonly [Probe, string],
 		verdict: Verdict,
-	): Effect.Effect<readonly Rule[], NotValid | NotAcknowledged | NotAssigned> {
+	): Effect.Effect<ProbeStanding, NotValid | NotAcknowledged | NotAssigned> {
 		const ledger = workdir.probe(probe).ledger();
 		return ledger.acknowledged().pipe(
 			Effect.flatMap(() =>
 				Effect.all([
 					this.ports.pagesOf(directory).onSurface(verdict),
 					Effect.promise(() => this.ports.persistence.readRules()),
+					Effect.promise(() => this.ports.persistence.readProbes()),
 				]),
 			),
-			Effect.flatMap(([checked, rules]) =>
+			Effect.flatMap(([checked, rules, probes]) =>
 				writeVerdict(workdir, [probe, checked], rules).pipe(
 					Effect.flatMap((remaining) =>
-						this.finishIfDone(workdir, [probe, directory, rules], remaining),
+						this.finishIfDone(
+							workdir,
+							[probe, directory, rules, probes],
+							remaining,
+						),
 					),
 				),
 			),
@@ -138,7 +178,7 @@ class ProgressController {
 	report(
 		[probe, directory]: readonly [Probe, string],
 		verdict: Verdict,
-	): Effect.Effect<readonly Rule[], NotValid | NotAcknowledged | NotAssigned> {
+	): Effect.Effect<ProbeStanding, NotValid | NotAcknowledged | NotAssigned> {
 		return this.ports
 			.workdirOf(directory)
 			.ensure()

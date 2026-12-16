@@ -11,12 +11,14 @@ import type {
 	PageStanding,
 	Pages,
 	Persistence,
+	Rule,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { ProbeStanding } from "../../domain/probe-standing.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { PagingController } from "./paging-controller.ts";
@@ -36,6 +38,12 @@ const workdirFor = (
 			report: (): Effect.Effect<Ledger, NotAcknowledged> =>
 				Effect.fail(NotAcknowledged),
 			verdicts: (): Effect.Effect<readonly Verdict[]> => Effect.succeed([]),
+			standing: (
+				remaining: readonly Rule[],
+				total: number,
+				maxTime: number,
+			): Effect.Effect<ProbeStanding> =>
+				Effect.succeed(ProbeStanding.of(remaining, [0, total], maxTime)),
 		}),
 		assign: (verdict: Verdict): Effect.Effect<Verdict, NotAssigned> =>
 			Effect.succeed(verdict),

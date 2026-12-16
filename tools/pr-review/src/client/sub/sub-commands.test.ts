@@ -30,6 +30,7 @@ import type {
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { ProbeStanding } from "../../domain/probe-standing.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { run } from "../common/runner.ts";
@@ -87,6 +88,14 @@ const validated: ValidatedWorkdir = {
 			report: (verdict: Verdict): Effect.Effect<Ledger> =>
 				Effect.succeed({ ruleGroup: "Failure Handling", verdicts: [verdict] }),
 			verdicts: (): Effect.Effect<readonly Verdict[]> => Effect.succeed([]),
+			standing: (remaining: readonly Rule[], total: number, maxTime: number) =>
+				Effect.succeed(
+					ProbeStanding.of(
+						remaining,
+						[Math.max(0, total - remaining.length), total],
+						maxTime,
+					),
+				),
 		}),
 		assign: (verdict: Verdict): Effect.Effect<Verdict, NotAssigned> =>
 			Effect.succeed(verdict),

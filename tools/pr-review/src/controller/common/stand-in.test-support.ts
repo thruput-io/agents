@@ -28,6 +28,7 @@ import type {
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { ProbeStanding } from "../../domain/probe-standing.ts";
 import type { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 
@@ -94,17 +95,30 @@ interface LedgerStub {
 	readonly verdicts: readonly Verdict[];
 }
 
+const ledgerOpsFor = (stub: LedgerStub): ReturnType<ProbeDir["ledger"]> => ({
+	acknowledged: (): Effect.Effect<void, NotAcknowledged> => stub.acknowledged,
+	read: (): Effect.Effect<Ledger, NotAcknowledged> => stub.read,
+	init: (): Effect.Effect<Ledger, NotAcknowledged> => stub.init,
+	report: stub.report,
+	verdicts: (): Effect.Effect<readonly Verdict[]> =>
+		Effect.succeed(stub.verdicts),
+	standing: (
+		remaining: readonly Rule[],
+		total: number,
+		maxTimeSeconds: number,
+	): Effect.Effect<ProbeStanding> =>
+		Effect.succeed(
+			ProbeStanding.of(
+				remaining,
+				[Math.max(0, total - remaining.length), total],
+				maxTimeSeconds,
+			),
+		),
+});
+
 const validatedWorkdirFor = (stub: LedgerStub): ValidatedWorkdir => ({
 	probe: (): ProbeDir => ({
-		ledger: (): ReturnType<ProbeDir["ledger"]> => ({
-			acknowledged: (): Effect.Effect<void, NotAcknowledged> =>
-				stub.acknowledged,
-			read: (): Effect.Effect<Ledger, NotAcknowledged> => stub.read,
-			init: (): Effect.Effect<Ledger, NotAcknowledged> => stub.init,
-			report: stub.report,
-			verdicts: (): Effect.Effect<readonly Verdict[]> =>
-				Effect.succeed(stub.verdicts),
-		}),
+		ledger: (): ReturnType<ProbeDir["ledger"]> => ledgerOpsFor(stub),
 		assign: (): Effect.Effect<Verdict, NotAssigned> => stub.assign,
 		instructions: (): Instructions => Instructions.of([[], "", [], ""]),
 		launch: (

@@ -566,9 +566,14 @@
 						"items": {
 							"$ref": "#/components/schemas/RuleId"
 						}
+					},
+					"status": {
+						"description": "Compact progress line: <completed>/<total> verdicts, time left : <seconds> seconds",
+						"type": "string",
+						"minLength": 1
 					}
 				},
-				"required": ["remaining"]
+				"required": ["remaining", "status"]
 			},
 			"UsageLine": {
 				"description": "How one command of the review tool is called and what it answers",

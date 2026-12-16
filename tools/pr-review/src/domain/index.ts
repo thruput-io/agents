@@ -25,6 +25,7 @@ export type { Instructions } from "./instructions.ts";
 export type { PackagedChange } from "./packaged-change.ts";
 export type { PageStanding, Pages } from "./pages.ts";
 export type { Persistence } from "./persistance.ts";
+export type { ProbeStanding } from "./probe-standing.ts";
 export type { SpawnTemplate } from "./spawn-template.ts";
 export type { TargetUrl } from "./target-url.ts";
 export type { GovernanceEntry, Term } from "./term.ts";

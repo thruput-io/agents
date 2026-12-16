@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { z } from "zod";
 import type { NotValid } from "../../domain/errors.ts";
 import { Instructions } from "../../domain/instructions.ts";
+import type { ProbeStanding } from "../../domain/probe-standing.ts";
 import {
 	Ack200Response,
 	AckDefaultResponse,
@@ -10,6 +11,9 @@ import {
 } from "../../generated/client/review-tool-probe.g.ts";
 import type { Rule } from "../../generated/domain/domain.g.ts";
 import { encode as encodeInstructions } from "./instructions-response.ts";
+
+const statusLine = (standing: ProbeStanding): string =>
+	`${standing.completed()}/${standing.total()} verdicts, time left : ${standing.secondsRemaining()} seconds`;
 
 const instructionsOrFailure = (
 	refused: Instructions | NotValid,
@@ -37,15 +41,16 @@ const encodeAckRefusal = (
 	);
 
 const encode = (
-	result: Effect.Effect<readonly Rule[], Instructions | NotValid>,
+	result: Effect.Effect<ProbeStanding, Instructions | NotValid>,
 ): Effect.Effect<
 	z.infer<typeof Ack200Response>,
 	z.infer<typeof AckDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map((remaining: readonly Rule[]) =>
+		Effect.map((standing: ProbeStanding) =>
 			Ack200Response.encode({
-				remaining: remaining.map((rule: Rule) => rule.id),
+				remaining: standing.remaining().map((rule: Rule) => rule.id),
+				status: statusLine(standing),
 			}),
 		),
 		Effect.catch(encodeAckRefusal),

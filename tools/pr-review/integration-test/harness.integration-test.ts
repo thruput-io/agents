@@ -20,7 +20,10 @@ interface PreparedSession {
 }
 
 const FailureOutput = z.object({ failure: z.string() });
-const RemainingOutput = z.object({ remaining: z.array(z.string()) });
+const RemainingOutput = z.object({
+	remaining: z.array(z.string()),
+	status: z.string().regex(/^\d+\/\d+ verdicts, time left : \d+ seconds$/u),
+});
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const mainBin = join(root, "skills/pr-review/dist/bin/review-tool.mjs");

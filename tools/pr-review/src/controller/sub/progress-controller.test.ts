@@ -85,7 +85,10 @@ it("ack initializes a missing ledger and returns remaining rules", async () => {
 		existing.ack(["Failure Handling", "/w"]),
 	);
 
-	assert.deepEqual([first, second], [[ruleA, ruleB], [ruleB]]);
+	assert.deepEqual(
+		[first.remaining(), first.completed(), first.total(), second.remaining()],
+		[[ruleA, ruleB], 0, 2, [ruleB]],
+	);
 });
 
 it("report rejects unacknowledged or unassigned verdicts", async () => {

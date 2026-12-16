@@ -92,17 +92,15 @@ it("report terminates probe and posts to host on the final verdict", async () =>
 		[ruleA, ruleB],
 		ports,
 	);
-
 	const mid = await Effect.runPromise(
 		partial.report(["Failure Handling", "/w"], verdictA),
 	);
 	const end = await Effect.runPromise(
 		final.report(["Failure Handling", "/w"], verdictB),
 	);
-
 	assert.deepEqual(
-		[mid, end, terminated, posted],
-		[[ruleB], [], ["Failure Handling"], [[verdictA, verdictB]]],
+		[mid.remaining(), mid.completed(), end.remaining(), terminated, posted],
+		[[ruleB], 1, [], ["Failure Handling"], [[verdictA, verdictB]]],
 	);
 });
 
@@ -114,9 +112,12 @@ it("report still terminates probe when host postReport fails", async () => {
 		[recordingSubAgents(terminated), hostPosting(() => Effect.fail(HostError))],
 	);
 
-	const remaining = await Effect.runPromise(
+	const standing = await Effect.runPromise(
 		failing.report(["Failure Handling", "/w"], verdictA),
 	);
 
-	assert.deepEqual([remaining, terminated], [[], ["Failure Handling"]]);
+	assert.deepEqual(
+		[standing.remaining(), terminated],
+		[[], ["Failure Handling"]],
+	);
 });

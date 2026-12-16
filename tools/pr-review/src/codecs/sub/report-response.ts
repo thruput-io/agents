@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { z } from "zod";
 import type { ReportErrorResponse } from "../../domain/errors.ts";
 import { Instructions } from "../../domain/instructions.ts";
+import type { ProbeStanding } from "../../domain/probe-standing.ts";
 import {
 	type Instructions200Response,
 	type InstructionsDefaultResponse,
@@ -10,6 +11,9 @@ import {
 } from "../../generated/client/review-tool-probe.g.ts";
 import type { Rule } from "../../generated/domain/domain.g.ts";
 import { encode as encodeInstructions } from "./instructions-response.ts";
+
+const statusLine = (standing: ProbeStanding): string =>
+	`${standing.completed()}/${standing.total()} verdicts, time left : ${standing.secondsRemaining()} seconds`;
 
 const encodeReportFailure = (
 	failure: ReportErrorResponse,
@@ -45,15 +49,16 @@ const encodeReportRefusal = (
 };
 
 const encode = (
-	result: Effect.Effect<readonly Rule[], Instructions | ReportErrorResponse>,
+	result: Effect.Effect<ProbeStanding, Instructions | ReportErrorResponse>,
 ): Effect.Effect<
 	z.infer<typeof Report200Response>,
 	z.infer<typeof ReportDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map((remaining: readonly Rule[]) =>
+		Effect.map((standing: ProbeStanding) =>
 			Report200Response.encode({
-				remaining: remaining.map((rule: Rule) => rule.id),
+				remaining: standing.remaining().map((rule: Rule) => rule.id),
+				status: statusLine(standing),
 			}),
 		),
 		Effect.catch(encodeReportRefusal),

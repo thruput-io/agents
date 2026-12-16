@@ -156,3 +156,25 @@ it("LedgerImpl tracks acknowledgement, initialization, reporting, and verdicts",
 		[NotAcknowledged, [], [verdict], [verdict]],
 	);
 });
+
+const MAX_TIME = 300;
+
+it("LedgerImpl.standing computes completed count and time remaining from ackedAt", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "unit-ledger-standing-"));
+	const ledger = new LedgerImpl(
+		"Failure Handling",
+		pathToFileURL(join(dir, "ledger.json")),
+		memoryPersistence(),
+	);
+	await Effect.runPromise(ledger.init());
+	const standing = await Effect.runPromise(ledger.standing([], 1, MAX_TIME));
+
+	assert.deepEqual(
+		[
+			standing.completed(),
+			standing.total(),
+			standing.secondsRemaining() <= MAX_TIME,
+		],
+		[1, 1, true],
+	);
+});

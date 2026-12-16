@@ -18,7 +18,6 @@ import {
 const RuleListOutput = z.object({
 	rules: z.array(z.object({ id: z.string() })),
 });
-
 const StatusOutput = z.object({
 	remaining: z.array(z.string()),
 	posting: z.enum(["pending", "posted", "failed"]),
@@ -46,8 +45,19 @@ const ALL_PROBES: readonly string[] = [
 	"Types",
 ];
 
-const readSavedLedger = (sessionDir: string, probeName: string): object =>
-	JSON.parse(readFileSync(join(sessionDir, probeName, "ledger.json"), "utf8"));
+const SavedLedger = z.object({
+	ruleGroup: z.string(),
+	ackedAt: z.number().int().positive(),
+	verdicts: z.array(z.record(z.string(), z.any())),
+});
+
+const readSavedLedger = (
+	sessionDir: string,
+	probeName: string,
+): z.infer<typeof SavedLedger> => {
+	const file = join(sessionDir, probeName, "ledger.json");
+	return SavedLedger.parse(JSON.parse(readFileSync(file, "utf8")));
+};
 
 const expectedLedger = (ruleId: string): object => ({
 	ruleGroup: "Failure Handling",
@@ -81,6 +91,21 @@ const allRulePayloads = (
 		return reportPayloadsFor(probe, acked.remaining);
 	});
 
+const reportViolation = (
+	probe: string,
+	rule: string,
+): z.infer<typeof RemainingOutput> => {
+	const payload = JSON.stringify({
+		probe,
+		rule,
+		anchor: "src/Orders/OrderService.cs:21",
+		description: "Swallows Exception and returns null",
+	});
+	return RemainingOutput.parse(
+		JSON.parse(runBin(probeBin, ["report", payload]).printed),
+	);
+};
+
 it("reporting a C# violation persists ledger on disk and updates main status", () => {
 	const { session, probe } = ackedProbe("Failure Handling");
 	const before = statusOf(session.sessionToken);
@@ -88,26 +113,23 @@ it("reporting a C# violation persists ledger on disk and updates main status", (
 		JSON.parse(runBin(probeBin, ["rules", probe]).printed),
 	).rules;
 	assert.ok(firstRule !== undefined);
-	const payload = JSON.stringify({
-		probe,
-		rule: firstRule.id,
-		anchor: "src/Orders/OrderService.cs:21",
-		description: "Swallows Exception and returns null",
-	});
-	const reported = RemainingOutput.parse(
-		JSON.parse(runBin(probeBin, ["report", payload]).printed),
-	);
+	const reported = reportViolation(probe, firstRule.id);
 	const after = statusOf(session.sessionToken);
-
+	const { ruleGroup, verdicts } = readSavedLedger(
+		session.sessionDir,
+		"Failure Handling",
+	);
 	assert.deepEqual(
 		[
 			reported.remaining.includes(firstRule.id),
+			reported.status.startsWith("1/8 verdicts, time left : "),
 			after.remaining.length,
 			after.posting,
-			readSavedLedger(session.sessionDir, "Failure Handling"),
+			{ ruleGroup, verdicts },
 		],
 		[
 			false,
+			true,
 			before.remaining.length - 1,
 			"pending",
 			expectedLedger(firstRule.id),
