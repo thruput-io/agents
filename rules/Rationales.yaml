@@ -263,17 +263,8 @@ rationales:
 - id: Standing Still Is Falling Behind
   parent: Easy to Change
   body: |
-    Software surrounded by a moving ecosystem decays the moment it stops moving with it. Treating older versions as an
-    option sacrifices [[Currency of Tools and Libraries]] and turns small, routine updates into silent drift and
-    Hyrum's Law coupling until a security disclosure or transitive conflict forces an unpracticed multi-version leap
-    under pressure, as Titus Winters details in *Software Engineering at Google*
-    ([Nothing Changes](https://abseil.io/resources/swe-book/html/ch21.html#nothing_changes_left_parenthesisaka_the);
-    [Importing](https://abseil.io/resources/swe-book/html/ch21.html#how_google_handles_importing_dependende)).
-    Moving to the [[Latest version]] removes version choice from the table and keeps every upgrade small and routine
+    Software surrounded by a moving ecosystem decays the moment it stops moving with it. Systems that do not stay
+    current quickly become legacy, sacrificing [[Currency of Tools and Libraries]] until change becomes costly
+    ([Software Engineering at Google, Nothing Changes](https://abseil.io/resources/swe-book/html/ch21.html#nothing_changes_left_parenthesisaka_the)).
+    Keeping systems current in small steps is far cheaper than paying back accumulated drift
     ([Martin Fowler, Frequency Reduces Difficulty](https://martinfowler.com/bliki/FrequencyReducesDifficulty.html)).
-    A [[Build-time artifact]] never ships to a runtime [[Environment]] and is exercised by our own build and [[Test]]s,
-    so newer pre-releases are safe to adopt early.
-  solutions:
-  - marker: SHOULD
-    body: |
-      Automate version updates in the repository so each new release lands and is verified as its own small [[Change]].
