@@ -102,16 +102,6 @@
 					}
 				}
 			}
-		},
-		{
-			"includes": ["src/adapters/**"],
-			"linter": {
-				"rules": {
-					"style": {
-						"noProcessEnv": "off"
-					}
-				}
-			}
 		}
 	]
 }

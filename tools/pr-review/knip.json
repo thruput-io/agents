@@ -1,6 +1,5 @@
 {
 	"$schema": "https://unpkg.com/knip@6/schema.json",
-	"ignoreDependencies": ["zod"],
 	"entry": [
 		"src/client/main/review-tool.ts!",
 		"src/client/sub/review-tool-probe.ts!",
