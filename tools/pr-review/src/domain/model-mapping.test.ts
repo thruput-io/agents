@@ -55,6 +55,9 @@ const probesFile: ProbesFile = {
 	acknowledgementSentence:
 		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
 	maxTimeSeconds: 300,
+	graceSeconds: 30,
+	ackTimeoutSeconds: 45,
+	maxRetries: 2,
 	probes: [
 		entryOf("Contracts", "fast", ["review-tool"]),
 		entryOf("Purpose", "reasoning", ["review-tool", "repo-read", "web"]),

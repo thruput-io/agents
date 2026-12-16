@@ -35,6 +35,9 @@ const probesFile: ProbesFile = {
 	acknowledgementRequest: "Ack",
 	acknowledgementSentence: ackSentence,
 	maxTimeSeconds: 300,
+	graceSeconds: 30,
+	ackTimeoutSeconds: 45,
+	maxRetries: 2,
 	probes: [
 		{
 			id: "Failure Handling",

@@ -12,9 +12,24 @@
 			"$ref": "#/$defs/AcknowledgementSentence"
 		},
 		"maxTimeSeconds": {
-			"description": "Maximum wall-clock seconds allowed for a single probe run",
+			"description": "Maximum wall-clock seconds allowed for a single probe run after ack",
 			"type": "integer",
 			"minimum": 1
+		},
+		"graceSeconds": {
+			"description": "Extra grace seconds after maxTimeSeconds before terminating and respawning an overdue probe",
+			"type": "integer",
+			"minimum": 0
+		},
+		"ackTimeoutSeconds": {
+			"description": "Seconds after spawn allowed for a probe to acknowledge before terminating and respawning",
+			"type": "integer",
+			"minimum": 1
+		},
+		"maxRetries": {
+			"description": "Maximum number of respawns allowed per probe",
+			"type": "integer",
+			"minimum": 0
 		},
 		"workflow": {
 			"description": "The generic workflow steps every probe follows, in order",
@@ -34,6 +49,9 @@
 		"acknowledgementRequest",
 		"acknowledgementSentence",
 		"maxTimeSeconds",
+		"graceSeconds",
+		"ackTimeoutSeconds",
+		"maxRetries",
 		"workflow",
 		"probes"
 	],
