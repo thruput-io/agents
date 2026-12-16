@@ -80,14 +80,11 @@ compatibility: Requires node. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs 
        }
      }
      ```
-   - **OpenCode V2** (replace `<provider>/<model>` with your active provider's fast and reasoning models from your model prompt or `opencode models`, and `<xdg-data-home>` with `${XDG_DATA_HOME:-$HOME/.local/share}` so provider credentials remain available while `HOME` is isolated):
+   - **OpenCode V2** (replace `<provider>/<model>` with your active provider's fast and reasoning models from your model prompt or `opencode models`):
      ```json
      {
        "template": ["opencode", "run", "--standalone", "--archived", "--auto", "--agent", "boxed", "-m", "<model>"],
        "env": {
-         "HOME": "<isolated-dir>",
-         "XDG_CONFIG_HOME": "<isolated-dir>",
-         "XDG_DATA_HOME": "<xdg-data-home>",
          "OPENCODE_CONFIG_DIR": "<isolated-dir>",
          "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
          "OPENCODE_DISABLE_CLAUDE_CODE": "1",
