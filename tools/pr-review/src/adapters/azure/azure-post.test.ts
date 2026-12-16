@@ -3,7 +3,7 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
 import { HostError } from "../../domain/errors.ts";
-import type { Verdict } from "../../domain/index.ts";
+import type { LedgerDocument, Verdict } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import type {
 	Attachment,
@@ -70,16 +70,18 @@ const recordingClient = (recorded: RecordedAzure): AzureClient => ({
 		}),
 	createAttachment: (
 		_coords: AzureCoords,
-		attachment: readonly [string, string],
+		ledger: LedgerDocument,
 	): Effect.Effect<Attachment, Error> =>
-		Effect.sync(() => {
-			recorded.attachments.push(attachment);
-			return {
-				author: { id: "rev-1" },
-				displayName: attachment[0],
-				url: `https://dev.azure.com/org/proj/_apis/git/attachments/${attachment[0]}`,
-			};
-		}),
+		Effect.sync(() =>
+			ledger.fold((name, content) => {
+				recorded.attachments.push([name, content]);
+				return {
+					author: { id: "rev-1" },
+					displayName: name,
+					url: `https://dev.azure.com/org/proj/_apis/git/attachments/${name}`,
+				};
+			}),
+		),
 	castVote: (
 		_coords: AzureCoords,
 		_reviewerId: string,

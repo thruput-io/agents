@@ -1,7 +1,14 @@
 import type { Verdict } from "../generated/domain/domain.g.ts";
+import type { CommitSha } from "./commit-sha.ts";
 import { InlineFinding } from "./inline-finding.ts";
+import { LedgerDocument } from "./ledger-document.ts";
 
 const RULES_URL = "https://thruput.se/agents/";
+
+interface OutcomeCases<Result> {
+	approve: () => Result;
+	requestChanges: () => Result;
+}
 
 const findingText = (ruleId: string, description: string): string =>
 	`**${ruleId}** ([rules](${RULES_URL}))\n\n${description}`;
@@ -37,13 +44,13 @@ const classify = (
 };
 
 class ReviewReport {
-	private readonly headSha: string;
+	private readonly headSha: CommitSha;
 	private readonly verdicts: readonly Verdict[];
 	private readonly inline: readonly InlineFinding[];
 	private readonly fileLevel: readonly string[];
 
 	private constructor(
-		headSha: string,
+		headSha: CommitSha,
 		verdicts: readonly Verdict[],
 		[inline, fileLevel]: readonly [readonly InlineFinding[], readonly string[]],
 	) {
@@ -54,37 +61,48 @@ class ReviewReport {
 		Object.freeze(this);
 	}
 
-	static of(headSha: string, verdicts: readonly Verdict[]): ReviewReport {
+	static of(headSha: CommitSha, verdicts: readonly Verdict[]): ReviewReport {
 		return new ReviewReport(headSha, verdicts, classify(verdicts));
 	}
 
-	approved(): boolean {
-		return this.inline.length + this.fileLevel.length === 0;
+	outcome<Result>(cases: OutcomeCases<Result>): Result {
+		if (this.inline.length + this.fileLevel.length === 0) {
+			return cases.approve();
+		}
+		return cases.requestChanges();
 	}
 
-	inlineFindings(): readonly InlineFinding[] {
-		return this.inline;
+	mapFindings<Result>(into: (finding: InlineFinding) => Result): Result[] {
+		return this.inline.map(into);
 	}
 
-	summary(): string {
+	foldSummary<Result>(into: (text: string) => Result): Result {
 		const totalViolations = this.inline.length + this.fileLevel.length;
-		if (totalViolations === 0) {
-			return `**Verdict: approve**\n\n${this.verdicts.length} rules checked at ${this.headSha} against [the rules](${RULES_URL}): 0 violations.`;
-		}
-		const header = `**Verdict: request-changes**\n\n${this.verdicts.length} rules checked at ${this.headSha} against [the rules](${RULES_URL}): ${totalViolations} violations.`;
-		if (this.fileLevel.length === 0) {
-			return header;
-		}
-		return `${header}\n\n${this.fileLevel.join("\n")}`;
+		return this.headSha.fold((sha) => {
+			if (totalViolations === 0) {
+				return into(
+					`**Verdict: approve**\n\n${this.verdicts.length} rules checked at ${sha} against [the rules](${RULES_URL}): 0 violations.`,
+				);
+			}
+			const header = `**Verdict: request-changes**\n\n${this.verdicts.length} rules checked at ${sha} against [the rules](${RULES_URL}): ${totalViolations} violations.`;
+			if (this.fileLevel.length === 0) {
+				return into(header);
+			}
+			return into(`${header}\n\n${this.fileLevel.join("\n")}`);
+		});
 	}
 
-	ledger(): readonly [string, string] {
-		const content = [
-			`Review Ledger (${this.headSha})`,
-			"rule\tverdict\tanchor\tdescription",
-			...this.verdicts.map(ledgerLine),
-		].join("\n");
-		return [`review-ledger-${this.headSha}.txt`, content];
+	ledger(): LedgerDocument {
+		return this.headSha.fold((sha) =>
+			LedgerDocument.of(
+				`review-ledger-${sha}.txt`,
+				[
+					`Review Ledger (${sha})`,
+					"rule\tverdict\tanchor\tdescription",
+					...this.verdicts.map(ledgerLine),
+				].join("\n"),
+			),
+		);
 	}
 }
 

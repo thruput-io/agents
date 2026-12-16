@@ -1,6 +1,8 @@
 import { Effect } from "effect";
+import { CommitSha } from "../../domain/commit-sha.ts";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
 import type { InlineFinding } from "../../domain/inline-finding.ts";
+import type { LedgerDocument } from "../../domain/ledger-document.ts";
 import { ReviewReport } from "../../domain/review-report.ts";
 import {
 	PullRequestAttachmentsCreateResponse,
@@ -55,26 +57,25 @@ const encodeSummaryThread = (content: string): GitPullRequestCommentThread =>
 		status: CommentThreadStatus.active,
 	});
 
-const toInlineThread = (
-	finding: InlineFinding,
-): GitPullRequestCommentThread => {
-	const pos = { line: finding.line(), offset: LINE_OFFSET };
-	return encodeThread({
-		comments: commentFor(finding.body()),
-		status: CommentThreadStatus.active,
-		threadContext: {
-			filePath: toAdoPath(finding.file()),
-			rightFileStart: pos,
-			rightFileEnd: pos,
-		},
+const toInlineThread = (finding: InlineFinding): GitPullRequestCommentThread =>
+	finding.fold((file, line, body) => {
+		const pos = { line, offset: LINE_OFFSET };
+		return encodeThread({
+			comments: commentFor(body),
+			status: CommentThreadStatus.active,
+			threadContext: {
+				filePath: toAdoPath(file),
+				rightFileStart: pos,
+				rightFileEnd: pos,
+			},
+		});
 	});
-};
 
-const voteFor = (approved: boolean): IdentityRefWithVote => {
-	let vote = VOTE_REJECT;
-	if (approved) {
-		vote = VOTE_APPROVE;
-	}
+const voteFor = (report: ReviewReport): IdentityRefWithVote => {
+	const vote = report.outcome({
+		approve: () => VOTE_APPROVE,
+		requestChanges: () => VOTE_REJECT,
+	});
 	PullRequestReviewersCreatePullRequestReviewerBody.encode({ vote });
 	return { vote };
 };
@@ -92,8 +93,12 @@ const encodeSummary = (
 				HostError.withDetails("attachment response missing author or url"),
 			);
 		}
-		const content = `${report.summary()}\n\nLedger: [${displayName}](${url})`;
-		return Effect.succeed([reviewerId, encodeSummaryThread(content)] as const);
+		return report.foldSummary((summary) =>
+			Effect.succeed([
+				reviewerId,
+				encodeSummaryThread(`${summary}\n\nLedger: [${displayName}](${url})`),
+			] as const),
+		);
 	}).pipe(Effect.mapError(hostError), Effect.flatten);
 
 const encode = (
@@ -101,7 +106,7 @@ const encode = (
 	verdicts: readonly Verdict[],
 ): Effect.Effect<
 	readonly [
-		readonly [string, string],
+		LedgerDocument,
 		readonly GitPullRequestCommentThread[],
 		(
 			attachment: Attachment,
@@ -122,8 +127,8 @@ const encode = (
 				HostError.withDetails("pull request missing head SHA"),
 			);
 		}
-		const report = ReviewReport.of(headSha, verdicts);
-		const inlineThreads = report.inlineFindings().map(toInlineThread);
+		const report = ReviewReport.of(CommitSha.of(headSha), verdicts);
+		const inlineThreads = report.mapFindings(toInlineThread);
 		const finalize = (
 			att: Attachment,
 		): Effect.Effect<
@@ -134,7 +139,7 @@ const encode = (
 			report.ledger(),
 			inlineThreads,
 			finalize,
-			voteFor(report.approved()),
+			voteFor(report),
 		] as const);
 	}).pipe(Effect.mapError(hostError), Effect.flatten);
 

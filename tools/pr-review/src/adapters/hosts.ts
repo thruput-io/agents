@@ -12,10 +12,12 @@ import type {
 } from "../domain/index.ts";
 import { createAzureClient } from "./azure/azure-client.ts";
 import { AzureHost } from "./azure/azure-host.ts";
+import type { AzureToken } from "./azure/azure-token.ts";
 import { GitHost } from "./git/git-host.ts";
 import { localGitClient } from "./git/git-tree.ts";
 import { createGitHubClient } from "./github/github-client.ts";
 import { GitHubHost } from "./github/github-host.ts";
+import type { GitHubToken } from "./github/github-token.ts";
 
 const tryHost = (
 	host: Host,
@@ -31,10 +33,10 @@ class Hosts implements Host {
 		Object.freeze(this);
 	}
 
-	static create(githubToken: string, azurePat: string): Hosts {
+	static create(githubToken: GitHubToken, azureToken: AzureToken): Hosts {
 		return new Hosts([
 			GitHubHost.create(createGitHubClient(githubToken)),
-			AzureHost.create(createAzureClient(azurePat)),
+			AzureHost.create(createAzureClient(azureToken)),
 			GitHost.create(localGitClient, process.stderr),
 		]);
 	}

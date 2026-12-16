@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { CommitSha } from "../../domain/index.ts";
 import {
 	type PullRequest,
 	type PullRequestReview,
@@ -7,6 +8,7 @@ import {
 	pullsGet,
 	reposDownloadZipballArchive,
 } from "../../generated/adapters/github/client.g.ts";
+import type { GitHubToken } from "./github-token.ts";
 import { stripTopDirectory } from "./github-zip.ts";
 
 interface GitHubClient {
@@ -15,7 +17,7 @@ interface GitHubClient {
 	) => Effect.Effect<PullRequest, Error>;
 	readonly downloadZipball: (
 		coords: readonly [string, string],
-		ref: string,
+		ref: CommitSha,
 	) => Effect.Effect<Uint8Array, Error>;
 	readonly createReview: (
 		coords: readonly [string, string, number],
@@ -37,18 +39,6 @@ const generatedApi: GeneratedGitHubApi = {
 	pullsCreateReview,
 };
 
-const requestInitFor = (token: string): RequestInit => {
-	const base: Record<string, string> = {
-		accept: "application/vnd.github+json",
-		"x-github-api-version": "2022-11-28",
-		"user-agent": "thruput-review-tool",
-	};
-	if (token.length > 0) {
-		return { headers: { ...base, authorization: `Bearer ${token}` } };
-	}
-	return { headers: base };
-};
-
 const httpError = (status: number): Error => new Error(`GitHub HTTP ${status}`);
 
 const checkOk = <R extends { readonly status: number }>(
@@ -64,10 +54,12 @@ const checkOk = <R extends { readonly status: number }>(
 
 const fetchZipball = (
 	api: GeneratedGitHubApi,
-	[owner, repo, ref]: readonly [string, string, string],
+	[owner, repo, ref]: readonly [string, string, CommitSha],
 	init: RequestInit,
 ): Effect.Effect<Uint8Array, Error> =>
-	checkOk(() => api.reposDownloadZipballArchive(owner, repo, ref, init)).pipe(
+	checkOk(() =>
+		ref.fold((sha) => api.reposDownloadZipballArchive(owner, repo, sha, init)),
+	).pipe(
 		Effect.flatMap((res) =>
 			Effect.tryPromise(async () =>
 				stripTopDirectory(new Uint8Array(await res.data.arrayBuffer())),
@@ -76,10 +68,10 @@ const fetchZipball = (
 	);
 
 const createGitHubClient = (
-	token: string,
+	token: GitHubToken,
 	api: GeneratedGitHubApi = generatedApi,
 ): GitHubClient => {
-	const init = requestInitFor(token);
+	const init = token.requestInit();
 	return {
 		getPull: ([owner, repo, num]: readonly [
 			string,
@@ -91,7 +83,7 @@ const createGitHubClient = (
 			),
 		downloadZipball: (
 			[owner, repo]: readonly [string, string],
-			ref: string,
+			ref: CommitSha,
 		): Effect.Effect<Uint8Array, Error> =>
 			fetchZipball(api, [owner, repo, ref], init),
 		createReview: (

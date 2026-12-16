@@ -8,6 +8,7 @@ import {
 	encode as encodeReview,
 } from "../../codecs/adapters/azure-review.ts";
 import type {
+	CommitRange,
 	Host,
 	HostError,
 	NotReviewable,
@@ -46,15 +47,24 @@ class AzureHost implements Host {
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
 		return encodeAddress(url).pipe(
 			Effect.flatMap((coords) =>
-				decodeChange(url, this.client.getPull(coords), ([baseSha, headSha]) =>
-					Effect.all(
-						[
-							this.client.downloadZipball(coords, baseSha),
-							this.client.downloadZipball(coords, headSha),
-						],
-						{ concurrency: "unbounded" },
-					),
+				decodeChange(url, this.client.getPull(coords), (refs) =>
+					this.loadPair(coords, refs),
 				),
+			),
+		);
+	}
+
+	private loadPair(
+		coords: AzureCoords,
+		refs: CommitRange,
+	): Effect.Effect<readonly [Uint8Array, Uint8Array], Error> {
+		return refs.fold((baseSha, headSha) =>
+			Effect.all(
+				[
+					this.client.downloadZipball(coords, baseSha),
+					this.client.downloadZipball(coords, headSha),
+				],
+				{ concurrency: "unbounded" },
 			),
 		);
 	}

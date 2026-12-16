@@ -1,5 +1,5 @@
-import { Buffer } from "node:buffer";
 import { Effect } from "effect";
+import type { CommitSha } from "../../domain/index.ts";
 import {
 	ItemsListRecursionLevel,
 	ItemsListVersionDescriptorVersionType,
@@ -31,27 +31,17 @@ const generatedApi: GeneratedAzureApi = {
 	pullRequestReviewersCreatePullRequestReviewer,
 };
 
-const itemsParams = (sha: string): Parameters<typeof itemsList>[3] => ({
-	...API_VERSION,
-	scopePath: "/",
-	recursionLevel: ItemsListRecursionLevel.full,
-	$format: "zip",
-	"versionDescriptor.version": sha,
-	"versionDescriptor.versionType": ItemsListVersionDescriptorVersionType.commit,
-	zipForUnix: true,
-});
-
-const requestInitFor = (pat: string): RequestInit => {
-	const base: Record<string, string> = {
-		accept: "application/json",
-		"user-agent": "thruput-review-tool",
-	};
-	if (pat.length > 0) {
-		const encoded = Buffer.from(`:${pat}`).toString("base64");
-		return { headers: { ...base, authorization: `Basic ${encoded}` } };
-	}
-	return { headers: base };
-};
+const itemsParams = (commit: CommitSha): Parameters<typeof itemsList>[3] =>
+	commit.fold((sha) => ({
+		...API_VERSION,
+		scopePath: "/",
+		recursionLevel: ItemsListRecursionLevel.full,
+		$format: "zip",
+		"versionDescriptor.version": sha,
+		"versionDescriptor.versionType":
+			ItemsListVersionDescriptorVersionType.commit,
+		zipForUnix: true,
+	}));
 
 const httpError = (status: number): Error =>
 	new Error(`Azure DevOps HTTP ${status}`);
@@ -79,11 +69,4 @@ const checkCreated = <R extends { readonly status: number }>(
 	);
 
 export type { GeneratedAzureApi };
-export {
-	API_VERSION,
-	checkCreated,
-	checkOk,
-	generatedApi,
-	itemsParams,
-	requestInitFor,
-};
+export { API_VERSION, checkCreated, checkOk, generatedApi, itemsParams };

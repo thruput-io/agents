@@ -5,7 +5,7 @@ import { faker } from "@faker-js/faker";
 import { Effect } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { HostError, Refused, TooLarge } from "../../domain/errors.ts";
-import type { NotReviewable } from "../../domain/index.ts";
+import type { CommitSha, NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import {
 	getPullsCreateReviewResponseMock,
@@ -15,6 +15,7 @@ import {
 } from "../../generated/adapters/github/client.g.ts";
 import { createGitHubClient, type GitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
+import { GitHubToken } from "./github-token.ts";
 
 type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[1]>;
 
@@ -58,19 +59,23 @@ const failureOf = (overrides: Partial<GitHubClient>): Promise<NotReviewable> =>
 		Effect.flip(GitHubHost.create(clientWith(overrides)).getChange(prUrl)),
 	);
 
+const recordDownload =
+	(downloaded: string[]) =>
+	(
+		_coords: readonly [string, string],
+		ref: CommitSha,
+	): Effect.Effect<Uint8Array, Error> =>
+		Effect.sync(() =>
+			ref.fold((sha) => {
+				downloaded.push(sha);
+				return zipSync({ "src/a.cs": strToU8(sha) });
+			}),
+		);
+
 it("getChange fetches base and head zipballs for an open reviewable PR", async () => {
 	const downloaded: string[] = [];
 	const host = GitHubHost.create(
-		clientWith({
-			downloadZipball: (
-				_coords: readonly [string, string],
-				ref: string,
-			): Effect.Effect<Uint8Array, Error> =>
-				Effect.sync(() => {
-					downloaded.push(ref);
-					return zipSync({ "src/a.cs": strToU8(ref) });
-				}),
-		}),
+		clientWith({ downloadZipball: recordDownload(downloaded) }),
 	);
 
 	const packaged = await Effect.runPromise(host.getChange(prUrl));
@@ -138,7 +143,10 @@ const zipApi = (
 it("createGitHubClient strips zipball prefix via generated zipball endpoint", async () => {
 	const rawZip = zipSync({ "org-repo-abc123/src/a.cs": strToU8("class A {}") });
 	const seen: (readonly [string, string, string])[] = [];
-	const okClient = createGitHubClient("tok", zipApi(rawZip, seen));
+	const okClient = createGitHubClient(
+		GitHubToken.from("tok"),
+		zipApi(rawZip, seen),
+	);
 
 	const packaged = await Effect.runPromise(
 		GitHubHost.create({

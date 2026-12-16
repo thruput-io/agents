@@ -4,12 +4,17 @@ import { Effect } from "effect";
 import { HostError } from "../../domain/errors.ts";
 import type {
 	Host,
-	PostingState,
+	Posting,
 	Probe,
 	Rule,
 	SubAgent,
 	Verdict,
 } from "../../domain/index.ts";
+import {
+	PostingFailed,
+	PostingPending,
+	PostingPosted,
+} from "../../domain/posting.ts";
 import {
 	hostPosting,
 	pagesAllowing,
@@ -68,13 +73,13 @@ const stubWith = (verdicts: readonly Verdict[]): LedgerStub => ({
 const makeController = (
 	stub: LedgerStub,
 	rules: readonly Rule[],
-	ports: readonly [SubAgentLookup, Host, PostingState[]],
+	ports: readonly [SubAgentLookup, Host, Posting[]],
 ): ProgressController =>
 	ProgressController.over({
 		workdirOf: workdirForStub(
 			stub,
-			"pending",
-			(state: PostingState): PostingState => {
+			PostingPending,
+			(state: Posting): Posting => {
 				ports[2].push(state);
 				return state;
 			},
@@ -88,8 +93,8 @@ const makeController = (
 it("report terminates probe, posts to host, and records posted state on the final verdict", async () => {
 	const terminated: Probe[] = [];
 	const posted: (readonly Verdict[])[] = [];
-	const states: PostingState[] = [];
-	const ports: readonly [SubAgentLookup, Host, PostingState[]] = [
+	const states: Posting[] = [];
+	const ports: readonly [SubAgentLookup, Host, Posting[]] = [
 		recordingSubAgents(terminated),
 		recordingHost(posted),
 		states,
@@ -110,14 +115,14 @@ it("report terminates probe, posts to host, and records posted state on the fina
 	);
 	assert.deepEqual(
 		[mid.remaining(), mid.completed(), end.remaining(), terminated, states],
-		[[ruleB], 1, [], ["Failure Handling"], ["posted"]],
+		[[ruleB], 1, [], ["Failure Handling"], [PostingPosted]],
 	);
 	assert.deepEqual(posted, [[verdictA, verdictB]]);
 });
 
 it("report records failed posting state and terminates probe when host postReport fails", async () => {
 	const terminated: Probe[] = [];
-	const states: PostingState[] = [];
+	const states: Posting[] = [];
 	const failing = makeController(
 		{ ...stubWith([verdictA]), assign: Effect.succeed(verdictA) },
 		[ruleA],
@@ -134,6 +139,6 @@ it("report records failed posting state and terminates probe when host postRepor
 
 	assert.deepEqual(
 		[standing.remaining(), terminated, states],
-		[[], ["Failure Handling"], ["failed"]],
+		[[], ["Failure Handling"], [PostingFailed]],
 	);
 });

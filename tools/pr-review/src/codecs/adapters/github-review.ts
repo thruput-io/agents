@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { CommitSha } from "../../domain/commit-sha.ts";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
 import type { InlineFinding } from "../../domain/inline-finding.ts";
 import { ReviewReport } from "../../domain/review-report.ts";
@@ -26,31 +27,27 @@ const hostError = (err: Error | HostError | UnknownFormat): HostError => {
 
 const toReviewComment = (
 	finding: InlineFinding,
-): PullsCreateReviewBodyCommentsItem => ({
-	path: finding.file(),
-	line: finding.line(),
-	side: "RIGHT",
-	body: finding.body(),
-});
-
-const reviewEvent = (approved: boolean): "REQUEST_CHANGES" | "APPROVE" => {
-	if (approved) {
-		return "APPROVE";
-	}
-	return "REQUEST_CHANGES";
-};
+): PullsCreateReviewBodyCommentsItem =>
+	finding.fold((path, line, body) => ({ path, line, side: "RIGHT", body }));
 
 const buildBody = (
-	headSha: string,
+	headSha: CommitSha,
 	verdicts: readonly Verdict[],
 ): PullsCreateReviewBody => {
 	const report = ReviewReport.of(headSha, verdicts);
-	return PullsCreateReviewBodySchema.encode({
-		[COMMIT_ID_KEY]: headSha,
-		event: reviewEvent(report.approved()),
-		body: report.summary(),
-		comments: report.inlineFindings().map(toReviewComment),
-	});
+	return headSha.fold((sha) =>
+		report.foldSummary((body) =>
+			PullsCreateReviewBodySchema.encode({
+				[COMMIT_ID_KEY]: sha,
+				event: report.outcome({
+					approve: () => "APPROVE",
+					requestChanges: () => "REQUEST_CHANGES",
+				}),
+				body,
+				comments: report.mapFindings(toReviewComment),
+			}),
+		),
+	);
 };
 
 const encode = (
@@ -58,7 +55,10 @@ const encode = (
 	verdicts: readonly Verdict[],
 ): Effect.Effect<PullsCreateReviewBody, HostError> =>
 	Effect.try(() =>
-		buildBody(PullsGetResponse.decode(rawPull).head.sha, verdicts),
+		buildBody(
+			CommitSha.of(PullsGetResponse.decode(rawPull).head.sha),
+			verdicts,
+		),
 	).pipe(Effect.mapError(hostError));
 
 const decode = (

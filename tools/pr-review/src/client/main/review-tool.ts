@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import process from "node:process";
 import { Config, Effect, Schema } from "effect";
+import { AzureToken } from "../../adapters/azure/azure-token.ts";
+import { GitHubToken } from "../../adapters/github/github-token.ts";
 import { Hosts } from "../../adapters/hosts.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
 import { diskChangeUnpacker } from "../../persistence/disk/change-unpacker.ts";
@@ -17,16 +19,19 @@ const readEnv = (key: string): Effect.Effect<string> =>
 		);
 	}).pipe(Effect.orElseSucceed(() => ""));
 
-const [githubToken, azurePat]: readonly [string, string] =
+const [githubToken, azureToken]: readonly [GitHubToken, AzureToken] =
 	await Effect.runPromise(
-		Effect.all([readEnv("GH_TOKEN"), readEnv("AZURE_DEVOPS_EXT_PAT")]),
+		Effect.all([
+			readEnv("GH_TOKEN").pipe(Effect.map(GitHubToken.from)),
+			readEnv("AZURE_DEVOPS_EXT_PAT").pipe(Effect.map(AzureToken.from)),
+		]),
 	);
 
 const printed: Printed = await Effect.runPromise(
 	run(
 		mainTool(
 			MainController.over({
-				host: Hosts.create(githubToken, azurePat),
+				host: Hosts.create(githubToken, azureToken),
 				unpacker: diskChangeUnpacker,
 				workdirOf: diskWorkdir,
 				persistence: diskPersistence,

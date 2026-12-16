@@ -11,7 +11,6 @@ import type {
 	AgentsFactory,
 	NotStarted,
 	Persistence,
-	PostingState,
 	ProbesFile,
 	Rule,
 	Rules,
@@ -21,6 +20,12 @@ import type {
 	Workdir,
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
+import {
+	type Posting,
+	PostingFailed,
+	PostingPending,
+	PostingPosted,
+} from "../../domain/posting.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
 import { ProbeStanding } from "../../domain/probe-standing.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
@@ -105,12 +110,12 @@ const ledgerOpsFor = (stub: LedgerStub): ReturnType<ProbeDir["ledger"]> => ({
 		),
 });
 
-const noopRecord = (state: PostingState): PostingState => state;
+const noopRecord = (state: Posting): Posting => state;
 
 const validatedWorkdirFor = (
 	stub: LedgerStub,
-	posting: PostingState = "pending",
-	onPosting: (state: PostingState) => PostingState = noopRecord,
+	posting: Posting = PostingPending,
+	onPosting: (state: Posting) => Posting = noopRecord,
 ): ValidatedWorkdir => ({
 	probe: (): ProbeDir => ({
 		ledger: (): ReturnType<ProbeDir["ledger"]> => ledgerOpsFor(stub),
@@ -126,19 +131,21 @@ const validatedWorkdirFor = (
 				DomainModel.from("fast"),
 			),
 	}),
-	review: (): Effect.Effect<readonly [TargetUrl, PostingState], NotValid> =>
+	review: (): Effect.Effect<readonly [TargetUrl, Posting], NotValid> =>
 		Effect.succeed([sampleTarget, posting] as const),
 	saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl, WorkdirFailed> =>
 		Effect.succeed(target),
-	recordPosting: (next: PostingState): Effect.Effect<PostingState, NotValid> =>
-		Effect.sync((): PostingState => onPosting(next)),
+	markPosted: (): Effect.Effect<Posting, NotValid> =>
+		Effect.sync((): Posting => onPosting(PostingPosted)),
+	markFailed: (): Effect.Effect<Posting, NotValid> =>
+		Effect.sync((): Posting => onPosting(PostingFailed)),
 });
 
 const workdirForStub =
 	(
 		stub: LedgerStub,
-		posting: PostingState = "pending",
-		onPosting: (state: PostingState) => PostingState = noopRecord,
+		posting: Posting = PostingPending,
+		onPosting: (state: Posting) => Posting = noopRecord,
 	): (() => Workdir) =>
 	(): Workdir => ({
 		ensure: (): Effect.Effect<ValidatedWorkdir, WorkdirFailed> =>

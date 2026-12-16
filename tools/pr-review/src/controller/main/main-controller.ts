@@ -9,7 +9,7 @@ import type {
 	NotValid,
 	PackagedChange,
 	Persistence,
-	PostingState,
+	Posting,
 	Probe,
 	ProbesFile,
 	Rule,
@@ -138,7 +138,7 @@ class MainController {
 
 	status(
 		directory: string,
-	): Effect.Effect<readonly [string, readonly Rule[], PostingState], NotValid> {
+	): Effect.Effect<readonly [string, readonly Rule[], Posting], NotValid> {
 		return Effect.all([
 			this.ports.workdirOf(directory).open(),
 			Effect.promise(() => this.ports.persistence.readRules()),
@@ -153,7 +153,7 @@ class MainController {
 						([remaining, [, posting]]): readonly [
 							string,
 							readonly Rule[],
-							PostingState,
+							Posting,
 						] => [directory, remaining.flat(), posting],
 					),
 				);

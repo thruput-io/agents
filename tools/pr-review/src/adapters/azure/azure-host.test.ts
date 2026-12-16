@@ -14,6 +14,7 @@ import type {
 import { type AzureClient, createAzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
 import { checkOk, type GeneratedAzureApi } from "./azure-http.ts";
+import { AzureToken } from "./azure-token.ts";
 
 const HTTP_OK = 200;
 const HTTP_NON_AUTHORITATIVE = 203;
@@ -95,7 +96,7 @@ const unusedApi: GeneratedAzureApi = {
 it("createAzureClient downloads zipball via generated itemsList endpoint", async () => {
 	const rawZip = zipSync({ "src/a.cs": strToU8("class A {}") });
 	const seen: (string | undefined)[] = [];
-	const okClient = createAzureClient("", {
+	const okClient = createAzureClient(AzureToken.from(""), {
 		...unusedApi,
 		itemsList: (
 			...args: Parameters<GeneratedAzureApi["itemsList"]>

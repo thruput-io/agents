@@ -98,8 +98,8 @@ class ProgressController {
 			Effect.flatMap(([target]) =>
 				this.ports.host.postReport(target, verdicts).pipe(
 					Effect.matchEffect({
-						onSuccess: () => workdir.recordPosting("posted"),
-						onFailure: () => workdir.recordPosting("failed"),
+						onSuccess: () => workdir.markPosted(),
+						onFailure: () => workdir.markFailed(),
 					}),
 				),
 			),

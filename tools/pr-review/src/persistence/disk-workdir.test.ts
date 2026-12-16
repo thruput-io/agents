@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { PostingFailed, PostingPending } from "../domain/posting.ts";
 import { TargetUrl } from "../domain/target-url.ts";
 import { diskWorkdir } from "./disk-workdir.ts";
 
@@ -31,12 +32,12 @@ it("diskWorkdir persists targetUrl and updates posting state across open", async
 		ensured.saveTarget(TargetUrl.of("/repos/change.git@main..feature")),
 	);
 	const [savedUrl, initialPosting] = await Effect.runPromise(ensured.review());
-	await Effect.runPromise(ensured.recordPosting("failed"));
+	await Effect.runPromise(ensured.markFailed());
 	const reopened = await Effect.runPromise(diskWorkdir(sessionDir).open());
 	const [, updatedPosting] = await Effect.runPromise(reopened.review());
 
 	assert.deepEqual(
 		[savedUrl.address(), initialPosting, updatedPosting],
-		["/repos/change.git@main..feature", "pending", "failed"],
+		["/repos/change.git@main..feature", PostingPending, PostingFailed],
 	);
 });

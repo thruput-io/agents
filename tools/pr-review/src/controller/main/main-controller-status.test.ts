@@ -17,6 +17,7 @@ import type {
 	Verdict,
 	Workdir,
 } from "../../domain/index.ts";
+import { PostingFailed, PostingPending } from "../../domain/posting.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 import {
 	emptyLedger,
@@ -91,9 +92,9 @@ it("status lists unjudged rules with real posting state and fails on missing ses
 		statusController(workdirForStub(stubFor([]))).status("/w/s"),
 	);
 	const done = await Effect.runPromise(
-		statusController(workdirForStub(stubFor([cleanVerdict]), "failed")).status(
-			"/w/s",
-		),
+		statusController(
+			workdirForStub(stubFor([cleanVerdict]), PostingFailed),
+		).status("/w/s"),
 	);
 	const err = await Effect.runPromise(
 		Effect.flip(statusController(brokenWorkdir).status("/w/s")),
@@ -101,6 +102,10 @@ it("status lists unjudged rules with real posting state and fails on missing ses
 
 	assert.deepEqual(
 		[open, done, err],
-		[["/w/s", [sampleRule], "pending"], ["/w/s", [], "failed"], NotValid],
+		[
+			["/w/s", [sampleRule], PostingPending],
+			["/w/s", [], PostingFailed],
+			NotValid,
+		],
 	);
 });

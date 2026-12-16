@@ -4,11 +4,17 @@ import { pathToFileURL } from "node:url";
 import { Effect } from "effect";
 import { NotValid, WorkdirFailed } from "../domain/errors.ts";
 import type { Persistence } from "../domain/persistance.ts";
+import {
+	Posting,
+	PostingFailed,
+	PostingPending,
+	PostingPosted,
+} from "../domain/posting.ts";
 import { type ProbeDir, ProbeImpl } from "../domain/probe-dir.ts";
 import { TargetUrl } from "../domain/target-url.ts";
 import type { ValidatedWorkdir } from "../domain/validated-workdir.ts";
 import type { Workdir } from "../domain/workdir.ts";
-import type { PostingState, ProbeId } from "../generated/domain/domain.g.ts";
+import { PostingState, type ProbeId } from "../generated/domain/domain.g.ts";
 import { diskPersistence } from "./persistance.ts";
 
 const REVIEW_FILE = "review.json";
@@ -16,6 +22,27 @@ const REVIEW_FILE = "review.json";
 const toNotValid = (err: Error): NotValid => NotValid.fromCause(err);
 const toWorkdirFailed = (err: Error): WorkdirFailed =>
 	WorkdirFailed.fromCause(err);
+
+const wireState = (posting: Posting): PostingState =>
+	posting.match({
+		pending: () => PostingState.enum.pending,
+		posted: () => PostingState.enum.posted,
+		failed: () => PostingState.enum.failed,
+	});
+
+const persistPosting = (
+	persistence: Persistence,
+	reviewFile: URL,
+	posting: Posting,
+): Effect.Effect<Posting, NotValid> =>
+	Effect.tryPromise(async (): Promise<Posting> => {
+		const existing = await persistence.readReview(reviewFile);
+		const saved = await persistence.writeReview(reviewFile, {
+			targetUrl: existing.targetUrl,
+			posting: wireState(posting),
+		});
+		return Posting.from(saved.posting);
+	}).pipe(Effect.mapError(toNotValid));
 
 const validatedAt = (
 	dir: string,
@@ -29,32 +56,23 @@ const validatedAt = (
 				pathToFileURL(join(dir, handle, "ledger.json")),
 				persistence,
 			),
-		review: (): Effect.Effect<readonly [TargetUrl, PostingState], NotValid> =>
-			Effect.tryPromise(
-				async (): Promise<readonly [TargetUrl, PostingState]> => {
-					const record = await persistence.readReview(reviewFile);
-					return [TargetUrl.of(record.targetUrl), record.posting];
-				},
-			).pipe(Effect.mapError(toNotValid)),
+		review: (): Effect.Effect<readonly [TargetUrl, Posting], NotValid> =>
+			Effect.tryPromise(async (): Promise<readonly [TargetUrl, Posting]> => {
+				const record = await persistence.readReview(reviewFile);
+				return [TargetUrl.of(record.targetUrl), Posting.from(record.posting)];
+			}).pipe(Effect.mapError(toNotValid)),
 		saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl, WorkdirFailed> =>
 			Effect.tryPromise(async (): Promise<TargetUrl> => {
 				const saved = await persistence.writeReview(reviewFile, {
 					targetUrl: target.address(),
-					posting: "pending",
+					posting: wireState(PostingPending),
 				});
 				return TargetUrl.of(saved.targetUrl);
 			}).pipe(Effect.mapError(toWorkdirFailed)),
-		recordPosting: (
-			posting: PostingState,
-		): Effect.Effect<PostingState, NotValid> =>
-			Effect.tryPromise(async (): Promise<PostingState> => {
-				const existing = await persistence.readReview(reviewFile);
-				const saved = await persistence.writeReview(reviewFile, {
-					targetUrl: existing.targetUrl,
-					posting,
-				});
-				return saved.posting;
-			}).pipe(Effect.mapError(toNotValid)),
+		markPosted: (): Effect.Effect<Posting, NotValid> =>
+			persistPosting(persistence, reviewFile, PostingPosted),
+		markFailed: (): Effect.Effect<Posting, NotValid> =>
+			persistPosting(persistence, reviewFile, PostingFailed),
 	};
 };
 

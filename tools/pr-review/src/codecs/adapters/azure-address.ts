@@ -1,5 +1,7 @@
 import { Effect } from "effect";
 import { Archive } from "../../domain/archive.ts";
+import { CommitRange } from "../../domain/commit-range.ts";
+import { CommitSha } from "../../domain/commit-sha.ts";
 import { HostError, Refused, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
@@ -66,7 +68,7 @@ const encode = (
 
 const checkReviewable = (
 	pr: GitPullRequest,
-): Effect.Effect<readonly [string, string], NotReviewable> => {
+): Effect.Effect<CommitRange, NotReviewable> => {
 	const headSha = pr.lastMergeSourceCommit?.commitId;
 	const baseSha = pr.lastMergeTargetCommit?.commitId;
 	if (!(headSha && baseSha)) {
@@ -77,14 +79,16 @@ const checkReviewable = (
 	if (pr.status !== "active" || pr.mergeStatus === "conflicts") {
 		return Effect.fail(Refused);
 	}
-	return Effect.succeed([baseSha, headSha] as const);
+	return Effect.succeed(
+		CommitRange.of(CommitSha.of(baseSha), CommitSha.of(headSha)),
+	);
 };
 
 const decode = (
 	url: TargetUrl,
 	fetched: Effect.Effect<GitPullRequest, Error>,
 	load: (
-		refs: readonly [string, string],
+		refs: CommitRange,
 	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
 ): Effect.Effect<PackagedChange, NotReviewable> =>
 	fetched.pipe(

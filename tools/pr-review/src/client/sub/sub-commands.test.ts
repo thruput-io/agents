@@ -7,15 +7,12 @@ import {
 	emptyLedger,
 	type Ledger,
 	stubPersistence,
+	validatedWorkdirFor,
 } from "../../controller/common/stand-in.test-support.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
 import { ProgressController } from "../../controller/sub/progress-controller.ts";
-import {
-	NoPage,
-	type NotAssigned,
-	type NotStarted,
-} from "../../domain/errors.ts";
+import { NoPage } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import type {
 	PageStanding,
@@ -30,9 +27,7 @@ import type {
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
-import { ProbeStanding } from "../../domain/probe-standing.ts";
 import { Surface } from "../../domain/surface.ts";
-import { TargetUrl } from "../../domain/target-url.ts";
 import { run } from "../common/runner.ts";
 import { probeUsage, subTool } from "./sub-commands.ts";
 
@@ -79,40 +74,22 @@ const persistence: Persistence = {
 		}),
 };
 
+const baseValidated = validatedWorkdirFor({
+	acknowledged: Effect.void,
+	read: Effect.succeed(emptyLedger),
+	init: Effect.succeed(emptyLedger),
+	assign: Effect.succeed({ ruleId: sampleRule.id, type: "clean" }),
+	report: (verdict: Verdict): Effect.Effect<Ledger> =>
+		Effect.succeed({ ruleGroup: "Failure Handling", verdicts: [verdict] }),
+	verdicts: [],
+});
+
 const validated: ValidatedWorkdir = {
-	probe: (): ProbeDir => ({
-		ledger: (): ReturnType<ProbeDir["ledger"]> => ({
-			acknowledged: (): Effect.Effect<void> => Effect.void,
-			read: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
-			init: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
-			report: (verdict: Verdict): Effect.Effect<Ledger> =>
-				Effect.succeed({ ruleGroup: "Failure Handling", verdicts: [verdict] }),
-			verdicts: (): Effect.Effect<readonly Verdict[]> => Effect.succeed([]),
-			standing: (remaining: readonly Rule[], total: number, maxTime: number) =>
-				Effect.succeed(
-					ProbeStanding.of(
-						remaining,
-						[Math.max(0, total - remaining.length), total],
-						maxTime,
-					),
-				),
-		}),
-		assign: (verdict: Verdict): Effect.Effect<Verdict, NotAssigned> =>
-			Effect.succeed(verdict),
+	...baseValidated,
+	probe: (id: Probe): ProbeDir => ({
+		...baseValidated.probe(id),
 		instructions: (): Instructions => told,
-		launch: (): Effect.Effect<SubAgent, NotStarted> =>
-			Effect.succeed({
-				terminate: (): Effect.Effect<Probe> =>
-					Effect.succeed("Failure Handling"),
-			}),
 	}),
-	review: (): Effect.Effect<readonly [TargetUrl, "pending"]> =>
-		Effect.succeed([TargetUrl.of("/r@a..b"), "pending"] as const),
-	saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl> =>
-		Effect.succeed(target),
-	recordPosting: (
-		posting: "pending" | "posted" | "failed",
-	): Effect.Effect<"pending" | "posted" | "failed"> => Effect.succeed(posting),
 };
 
 const workdirOf = (): Workdir => ({

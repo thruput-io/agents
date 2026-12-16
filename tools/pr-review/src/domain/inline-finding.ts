@@ -14,16 +14,10 @@ class InlineFinding {
 		return new InlineFinding(path, lineNumber, message);
 	}
 
-	file(): string {
-		return this.path;
-	}
-
-	line(): number {
-		return this.lineNumber;
-	}
-
-	body(): string {
-		return this.message;
+	fold<Result>(
+		into: (file: string, line: number, body: string) => Result,
+	): Result {
+		return into(this.path, this.lineNumber, this.message);
 	}
 }
 

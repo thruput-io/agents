@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { CommitSha, LedgerDocument } from "../../domain/index.ts";
 import type {
 	Attachment,
 	GitPullRequest,
@@ -11,8 +12,8 @@ import {
 	type GeneratedAzureApi,
 	generatedApi,
 	itemsParams,
-	requestInitFor,
 } from "./azure-http.ts";
+import type { AzureToken } from "./azure-token.ts";
 import { postAttachment, postThread, putVote } from "./azure-write.ts";
 
 type AzureCoords = readonly [string, string, string, number];
@@ -23,7 +24,7 @@ interface AzureClient {
 	) => Effect.Effect<GitPullRequest, Error>;
 	readonly downloadZipball: (
 		coords: AzureCoords,
-		sha: string,
+		sha: CommitSha,
 	) => Effect.Effect<Uint8Array, Error>;
 	readonly createThread: (
 		coords: AzureCoords,
@@ -31,7 +32,7 @@ interface AzureClient {
 	) => Effect.Effect<GitPullRequestCommentThread, Error>;
 	readonly createAttachment: (
 		coords: AzureCoords,
-		attachment: readonly [string, string],
+		ledger: LedgerDocument,
 	) => Effect.Effect<Attachment, Error>;
 	readonly castVote: (
 		coords: AzureCoords,
@@ -43,7 +44,7 @@ interface AzureClient {
 const fetchZipball = (
 	[api, init]: readonly [GeneratedAzureApi, RequestInit],
 	[org, proj, repo]: AzureCoords,
-	sha: string,
+	sha: CommitSha,
 ): Effect.Effect<Uint8Array, Error> =>
 	checkOk(() => api.itemsList(org, proj, repo, itemsParams(sha), init)).pipe(
 		Effect.flatMap((res) =>
@@ -65,19 +66,19 @@ const fetchPull = (
 	).pipe(Effect.map((res) => res.data));
 
 const createAzureClient = (
-	pat: string,
+	token: AzureToken,
 	api: GeneratedAzureApi = generatedApi,
 ): AzureClient => {
 	const transport: readonly [GeneratedAzureApi, RequestInit] = [
 		api,
-		requestInitFor(pat),
+		token.requestInit(),
 	];
 	return {
 		getPull: (coords: AzureCoords): Effect.Effect<GitPullRequest, Error> =>
 			fetchPull(transport, coords),
 		downloadZipball: (
 			coords: AzureCoords,
-			sha: string,
+			sha: CommitSha,
 		): Effect.Effect<Uint8Array, Error> => fetchZipball(transport, coords, sha),
 		createThread: (
 			coords: AzureCoords,
@@ -86,9 +87,9 @@ const createAzureClient = (
 			postThread(transport, coords, body),
 		createAttachment: (
 			coords: AzureCoords,
-			attachment: readonly [string, string],
+			ledger: LedgerDocument,
 		): Effect.Effect<Attachment, Error> =>
-			postAttachment(transport, coords, attachment),
+			postAttachment(transport, coords, ledger),
 		castVote: (
 			coords: AzureCoords,
 			reviewerId: string,

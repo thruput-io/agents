@@ -10,6 +10,7 @@ import { HostError, NotValid } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { Pages } from "../../domain/pages.ts";
+import { PostingPending } from "../../domain/posting.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { diskChangeUnpacker } from "./change-unpacker.ts";
@@ -175,6 +176,6 @@ it("unpack persists targetUrl and pending posting state on disk", async () => {
 
 	assert.deepEqual(
 		[savedUrl.address(), posting],
-		["/repos/change.git@main..feature", "pending"],
+		["/repos/change.git@main..feature", PostingPending],
 	);
 });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { encode } from "../../codecs/adapters/azure-address.ts";
+import { LedgerDocument } from "../../domain/ledger-document.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import {
 	CommentCommentType,
@@ -11,6 +12,7 @@ import {
 } from "../../generated/adapters/azure/client.g.ts";
 import { createAzureClient } from "./azure-client.ts";
 import type { GeneratedAzureApi } from "./azure-http.ts";
+import { AzureToken } from "./azure-token.ts";
 
 const VIOLATION_LINE = 23;
 const VOTE_APPROVE = 10;
@@ -78,13 +80,16 @@ const failingApi: GeneratedAzureApi = {
 
 it("createAzureClient decodes generated responses and fails on HTTP errors", async () => {
 	const target = Effect.runSync(encode(prUrl));
-	const okClient = createAzureClient("pat", okApi);
-	const failClient = createAzureClient("", failingApi);
+	const okClient = createAzureClient(AzureToken.from("pat"), okApi);
+	const failClient = createAzureClient(AzureToken.from(""), failingApi);
 	const [pr, created, attachment] = await Promise.all([
 		Effect.runPromise(okClient.getPull(target)),
 		Effect.runPromise(okClient.createThread(target, sampleInlineThread)),
 		Effect.runPromise(
-			okClient.createAttachment(target, ["review-ledger-h2.txt", "ledger"]),
+			okClient.createAttachment(
+				target,
+				LedgerDocument.of("review-ledger-h2.txt", "ledger"),
+			),
 		),
 	]);
 	await Effect.runPromise(

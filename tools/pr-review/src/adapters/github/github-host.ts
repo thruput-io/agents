@@ -8,6 +8,7 @@ import {
 	encode as encodeReview,
 } from "../../codecs/adapters/github-review.ts";
 import type {
+	CommitRange,
 	Host,
 	HostError,
 	NotReviewable,
@@ -40,15 +41,24 @@ class GitHubHost implements Host {
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
 		return encodeAddress(url).pipe(
 			Effect.flatMap((coords) =>
-				decodeChange(url, this.client.getPull(coords), ([baseSha, headSha]) =>
-					Effect.all(
-						[
-							this.client.downloadZipball([coords[0], coords[1]], baseSha),
-							this.client.downloadZipball([coords[0], coords[1]], headSha),
-						],
-						{ concurrency: "unbounded" },
-					),
+				decodeChange(url, this.client.getPull(coords), (refs) =>
+					this.loadPair([coords[0], coords[1]], refs),
 				),
+			),
+		);
+	}
+
+	private loadPair(
+		repo: readonly [string, string],
+		refs: CommitRange,
+	): Effect.Effect<readonly [Uint8Array, Uint8Array], Error> {
+		return refs.fold((baseSha, headSha) =>
+			Effect.all(
+				[
+					this.client.downloadZipball(repo, baseSha),
+					this.client.downloadZipball(repo, headSha),
+				],
+				{ concurrency: "unbounded" },
 			),
 		);
 	}

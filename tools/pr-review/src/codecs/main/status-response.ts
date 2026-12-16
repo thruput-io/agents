@@ -1,15 +1,27 @@
 import { Effect } from "effect";
 import type { z } from "zod";
 import type { StatusErrorResponse } from "../../domain/errors.ts";
+import type { Posting } from "../../domain/posting.ts";
 import {
 	Status200Response,
 	StatusDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
-import type { PostingState, Rule } from "../../generated/domain/domain.g.ts";
+import type { Rule } from "../../generated/domain/domain.g.ts";
+
+const wirePosting = (
+	posting: Posting,
+): z.infer<typeof Status200Response.shape.posting> => {
+	const states = Status200Response.shape.posting.enum;
+	return posting.match({
+		pending: () => states.pending,
+		posted: () => states.posted,
+		failed: () => states.failed,
+	});
+};
 
 const encode = (
 	result: Effect.Effect<
-		readonly [string, readonly Rule[], PostingState],
+		readonly [string, readonly Rule[], Posting],
 		StatusErrorResponse
 	>,
 ): Effect.Effect<
@@ -21,12 +33,12 @@ const encode = (
 			([session, remaining, posting]: readonly [
 				string,
 				readonly Rule[],
-				PostingState,
+				Posting,
 			]) =>
 				Status200Response.encode({
 					session,
 					remaining: remaining.map((rule: Rule) => rule.id),
-					posting,
+					posting: wirePosting(posting),
 				}),
 		),
 		Effect.mapError((failure: StatusErrorResponse) => {

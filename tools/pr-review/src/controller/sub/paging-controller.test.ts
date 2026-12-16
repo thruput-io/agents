@@ -18,6 +18,12 @@ import type {
 	Workdir,
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
+import {
+	type Posting,
+	PostingFailed,
+	PostingPending,
+	PostingPosted,
+} from "../../domain/posting.ts";
 import type { ProbeDir } from "../../domain/probe-dir.ts";
 import { ProbeStanding } from "../../domain/probe-standing.ts";
 import { Surface } from "../../domain/surface.ts";
@@ -28,13 +34,12 @@ type Ledger = Awaited<ReturnType<Persistence["read"]>>;
 
 const validatedFrom = (dir: ProbeDir): ValidatedWorkdir => ({
 	probe: (): ProbeDir => dir,
-	review: (): Effect.Effect<readonly [TargetUrl, "pending"]> =>
-		Effect.succeed([TargetUrl.of("/r@a..b"), "pending"] as const),
+	review: (): Effect.Effect<readonly [TargetUrl, Posting]> =>
+		Effect.succeed([TargetUrl.of("/r@a..b"), PostingPending] as const),
 	saveTarget: (target: TargetUrl): Effect.Effect<TargetUrl> =>
 		Effect.succeed(target),
-	recordPosting: (
-		posting: "pending" | "posted" | "failed",
-	): Effect.Effect<"pending" | "posted" | "failed"> => Effect.succeed(posting),
+	markPosted: (): Effect.Effect<Posting> => Effect.succeed(PostingPosted),
+	markFailed: (): Effect.Effect<Posting> => Effect.succeed(PostingFailed),
 });
 
 const workdirFor = (

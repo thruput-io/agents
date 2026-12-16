@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import process from "node:process";
 import { Config, Effect, Schema } from "effect";
+import { AzureToken } from "../../adapters/azure/azure-token.ts";
+import { GitHubToken } from "../../adapters/github/github-token.ts";
 import { Hosts } from "../../adapters/hosts.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
@@ -19,9 +21,12 @@ const readEnv = (key: string): Effect.Effect<string> =>
 		);
 	}).pipe(Effect.orElseSucceed(() => ""));
 
-const [githubToken, azurePat]: readonly [string, string] =
+const [githubToken, azureToken]: readonly [GitHubToken, AzureToken] =
 	await Effect.runPromise(
-		Effect.all([readEnv("GH_TOKEN"), readEnv("AZURE_DEVOPS_EXT_PAT")]),
+		Effect.all([
+			readEnv("GH_TOKEN").pipe(Effect.map(GitHubToken.from)),
+			readEnv("AZURE_DEVOPS_EXT_PAT").pipe(Effect.map(AzureToken.from)),
+		]),
 	);
 
 const printed: Printed = await Effect.runPromise(
@@ -34,7 +39,7 @@ const printed: Printed = await Effect.runPromise(
 				pagesOf: pagesIn,
 				persistence: diskPersistence,
 				subAgentOf: AgentFactory.subAgent,
-				host: Hosts.create(githubToken, azurePat),
+				host: Hosts.create(githubToken, azureToken),
 			}),
 		),
 		process.argv.slice(2),
