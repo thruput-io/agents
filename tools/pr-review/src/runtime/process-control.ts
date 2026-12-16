@@ -19,6 +19,7 @@ const STARTUP_CHECK_MS = 250;
 
 const openDetached = (plan: LaunchPlan): ReturnType<typeof x>["process"] => {
 	mkdirSync(plan.isolatedDir, { recursive: true });
+	mkdirSync(plan.cwd, { recursive: true });
 	writeFileSync(plan.promptFile, plan.prompt, "utf8");
 	const fds = [
 		openSync(plan.promptFile, "r"),
@@ -28,7 +29,7 @@ const openDetached = (plan: LaunchPlan): ReturnType<typeof x>["process"] => {
 	const proc = x(plan.bin, [...plan.args], {
 		persist: true,
 		nodeOptions: {
-			cwd: plan.probeDir,
+			cwd: plan.cwd,
 			env: Object.fromEntries(plan.envEntries),
 			stdio: [...fds],
 		},

@@ -59,6 +59,15 @@ const capture = (
 	return [Effect.runSync(agents.spawn(probe, permissions, model)), seen[0]];
 };
 
+const fastArgs = [
+	"--model",
+	"sonnet",
+	"--timeout",
+	"300",
+	"--tools=Bash(node /dist/probe.mjs *)",
+	"Bash(node /dist/probe.mjs *)",
+];
+
 it("expands <model>, <permission>, <max-time>, and path placeholders for fast probes", () => {
 	const [sub, plan] = capture(
 		"Contracts",
@@ -67,18 +76,18 @@ it("expands <model>, <permission>, <max-time>, and path placeholders for fast pr
 	);
 
 	assert.deepEqual(
-		[Effect.runSync(sub.terminate()), plan?.bin, plan?.args, plan?.envEntries],
+		[
+			Effect.runSync(sub.terminate()),
+			plan?.bin,
+			plan?.cwd,
+			plan?.args,
+			plan?.envEntries,
+		],
 		[
 			"Contracts",
 			"agent",
-			[
-				"--model",
-				"sonnet",
-				"--timeout",
-				"300",
-				"--tools=Bash(node /dist/probe.mjs *)",
-				"Bash(node /dist/probe.mjs *)",
-			],
+			"/work/s/Contracts",
+			fastArgs,
 			[
 				["isolated", "/work/s/Contracts/isolated"],
 				["repo", "/work/s/repo"],
@@ -96,9 +105,10 @@ it("splices multi-permission fragments for reasoning probes", () => {
 	);
 
 	assert.deepEqual(
-		[Effect.runSync(sub.terminate()), plan?.args],
+		[Effect.runSync(sub.terminate()), plan?.cwd, plan?.args],
 		[
 			"Reuse",
+			"/work/s/repo",
 			[
 				"--model",
 				"opus",

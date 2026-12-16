@@ -45,7 +45,7 @@ compatibility: Requires node. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs 
    }
    ```
 
-   `review-tool.mjs` launches each probe detached (no shell, `cwd` = `<probe-dir>`, prompt on `stdin`) and expands these placeholders in `template` and `env`:
+   `review-tool.mjs` launches each probe detached (no shell, `cwd` = `<repo-dir>` for repo-scoped probes and `<probe-dir>` for diff-only probes, prompt on `stdin`) and expands these placeholders in `template` and `env`:
    - `<model>` — `models.fast` or `models.reasoning` for that probe's tier
    - `<permission>` — standalone array item splices `permissions[p]` for each granted permission; embedded inside a string comma-joins them
    - `<max-time>` — per-probe wall-clock timeout in seconds
@@ -97,7 +97,7 @@ compatibility: Requires node. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs 
        "models": { "fast": "<provider>/<fast-model>", "reasoning": "<provider>/<reasoning-model>" },
        "permissions": {
          "review-tool": ["{\"action\":\"shell\",\"resource\":\"node <probe-bin> *\",\"effect\":\"allow\"}"],
-         "repo-read": ["{\"action\":\"external_directory\",\"resource\":\"<repo-dir>\",\"effect\":\"allow\"}", "{\"action\":\"external_directory\",\"resource\":\"<repo-dir>/**\",\"effect\":\"allow\"}", "{\"action\":\"read\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"grep\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"glob\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"read\",\"resource\":\"**/AGENTS.md\",\"effect\":\"deny\"}", "{\"action\":\"read\",\"resource\":\"**/CLAUDE.md\",\"effect\":\"deny\"}"],
+         "repo-read": ["{\"action\":\"read\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"grep\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"glob\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"read\",\"resource\":\"**/AGENTS.md\",\"effect\":\"deny\"}", "{\"action\":\"read\",\"resource\":\"**/CLAUDE.md\",\"effect\":\"deny\"}"],
          "web": ["{\"action\":\"websearch\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"webfetch\",\"resource\":\"*\",\"effect\":\"allow\"}"]
        }
      }

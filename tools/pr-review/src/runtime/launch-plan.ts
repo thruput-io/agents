@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { DomainModel } from "../domain/domain-model.ts";
 import type { DomainPermissions } from "../domain/domain-permissions.ts";
 import type { SpawnTemplate } from "../domain/spawn-template.ts";
-import type { ProbeId } from "../generated/domain/domain.g.ts";
+import { type ProbeId, ProbePermission } from "../generated/domain/domain.g.ts";
 
 interface LaunchPlan {
 	readonly bin: string;
@@ -11,6 +11,7 @@ interface LaunchPlan {
 	readonly envEntries: readonly (readonly [string, string])[];
 	readonly prompt: string;
 	readonly promptFile: string;
+	readonly cwd: string;
 	readonly probeDir: string;
 	readonly isolatedDir: string;
 	readonly pidFile: string;
@@ -58,6 +59,17 @@ const expandEnv = (
 		],
 	);
 
+const startDirFor = (
+	permissions: DomainPermissions,
+	probeDir: string,
+	repoDir: string,
+): string => {
+	if (permissions.all().includes(ProbePermission.enum["repo-read"])) {
+		return repoDir;
+	}
+	return probeDir;
+};
+
 const buildPlan = (
 	[probe, permissions, model]: readonly [
 		ProbeId,
@@ -72,6 +84,7 @@ const buildPlan = (
 	);
 	const probeDir = join(ctx.sessionDir, probe);
 	const isolatedDir = join(probeDir, "isolated");
+	const repoDir = join(ctx.sessionDir, "repo");
 	const permissionArgs = spawn.permissionsFor(permissions);
 	const replacements: readonly (readonly [string, string])[] = [
 		["<model>", spawn.modelFor(model)],
@@ -79,7 +92,7 @@ const buildPlan = (
 		["<max-time>", String(ctx.maxTimeSeconds)],
 		["<probe-bin>", ctx.probeBin],
 		["<isolated-dir>", isolatedDir],
-		["<repo-dir>", join(ctx.sessionDir, "repo")],
+		["<repo-dir>", repoDir],
 		["<probe-dir>", probeDir],
 	];
 	return {
@@ -88,6 +101,7 @@ const buildPlan = (
 		envEntries: expandEnv(spawn.env(), replacements),
 		prompt: `Run node ${ctx.probeBin} instructions ${handle} and follow every instruction it returns.`,
 		promptFile: join(probeDir, "prompt.txt"),
+		cwd: startDirFor(permissions, probeDir, repoDir),
 		probeDir,
 		isolatedDir,
 		pidFile: join(probeDir, "pid"),
