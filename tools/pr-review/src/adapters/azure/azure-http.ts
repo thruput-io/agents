@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import type { CommitSha } from "../../domain/index.ts";
 import {
 	ItemsListRecursionLevel,
 	ItemsListVersionDescriptorVersionType,
@@ -31,17 +30,15 @@ const generatedApi: GeneratedAzureApi = {
 	pullRequestReviewersCreatePullRequestReviewer,
 };
 
-const itemsParams = (commit: CommitSha): Parameters<typeof itemsList>[3] =>
-	commit.fold((sha) => ({
-		...API_VERSION,
-		scopePath: "/",
-		recursionLevel: ItemsListRecursionLevel.full,
-		$format: "zip",
-		"versionDescriptor.version": sha,
-		"versionDescriptor.versionType":
-			ItemsListVersionDescriptorVersionType.commit,
-		zipForUnix: true,
-	}));
+const itemsParams = (sha: string): Parameters<typeof itemsList>[3] => ({
+	...API_VERSION,
+	scopePath: "/",
+	recursionLevel: ItemsListRecursionLevel.full,
+	$format: "zip",
+	"versionDescriptor.version": sha,
+	"versionDescriptor.versionType": ItemsListVersionDescriptorVersionType.commit,
+	zipForUnix: true,
+});
 
 const httpError = (status: number): Error =>
 	new Error(`Azure DevOps HTTP ${status}`);

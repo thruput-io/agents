@@ -1,9 +1,6 @@
 import { Effect } from "effect";
-import { CommitSha } from "../../domain/commit-sha.ts";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
-import type { InlineFinding } from "../../domain/inline-finding.ts";
-import type { LedgerDocument } from "../../domain/ledger-document.ts";
-import { ReviewReport } from "../../domain/review-report.ts";
+import { ReviewVerdicts } from "../../domain/review-verdicts.ts";
 import {
 	PullRequestAttachmentsCreateResponse,
 	PullRequestReviewersCreatePullRequestReviewerBody,
@@ -13,15 +10,19 @@ import {
 } from "../../generated/adapters/azure/azure.g.ts";
 import {
 	type Attachment,
-	type Comment,
 	CommentCommentType,
 	CommentThreadStatus,
 	type GitPullRequest,
 	type GitPullRequestCommentThread,
 	type IdentityRefWithVote,
 } from "../../generated/adapters/azure/client.g.ts";
-import type { Verdict } from "../../generated/domain/domain.g.ts";
+import type {
+	LineAnchor,
+	Verdict,
+	Violation,
+} from "../../generated/domain/domain.g.ts";
 
+const RULES_URL = "https://thruput.se/agents/";
 const VOTE_APPROVE = 10;
 const VOTE_REJECT = -10;
 const LINE_OFFSET = 1;
@@ -30,7 +31,10 @@ const hostError = (err: Error | HostError | UnknownFormat): HostError => {
 	if (err instanceof Error) {
 		return HostError.fromCause(err);
 	}
-	return HostError.withDetails(err.details());
+	return err.onCause({
+		present: (cause: Error) => HostError.fromCause(cause),
+		absent: () => HostError,
+	});
 };
 
 const toAdoPath = (path: string): string => {
@@ -41,38 +45,38 @@ const toAdoPath = (path: string): string => {
 };
 
 const encodeThread = (
-	thread: GitPullRequestCommentThread,
+	content: string,
+	threadContext: GitPullRequestCommentThread["threadContext"],
 ): GitPullRequestCommentThread => {
+	const base: GitPullRequestCommentThread = {
+		comments: [
+			{ parentCommentId: 0, commentType: CommentCommentType.text, content },
+		],
+		status: CommentThreadStatus.active,
+	};
+	let thread = base;
+	if (threadContext !== undefined) {
+		thread = { ...base, threadContext };
+	}
 	PullRequestThreadsCreateBody.encode(thread);
 	return thread;
 };
 
-const commentFor = (content: string): Comment[] => [
-	{ parentCommentId: 0, commentType: CommentCommentType.text, content },
-];
-
-const encodeSummaryThread = (content: string): GitPullRequestCommentThread =>
-	encodeThread({
-		comments: commentFor(content),
-		status: CommentThreadStatus.active,
+const toInlineThread = ([v, anchor]: readonly [
+	Violation,
+	LineAnchor,
+]): GitPullRequestCommentThread => {
+	const pos = { line: anchor.line, offset: LINE_OFFSET };
+	const content = `**${v.ruleId}** ([rules](${RULES_URL}))\n\n${v.description}`;
+	return encodeThread(content, {
+		filePath: toAdoPath(anchor.file),
+		rightFileStart: pos,
+		rightFileEnd: pos,
 	});
+};
 
-const toInlineThread = (finding: InlineFinding): GitPullRequestCommentThread =>
-	finding.fold((file, line, body) => {
-		const pos = { line, offset: LINE_OFFSET };
-		return encodeThread({
-			comments: commentFor(body),
-			status: CommentThreadStatus.active,
-			threadContext: {
-				filePath: toAdoPath(file),
-				rightFileStart: pos,
-				rightFileEnd: pos,
-			},
-		});
-	});
-
-const voteFor = (report: ReviewReport): IdentityRefWithVote => {
-	const vote = report.outcome({
+const voteFor = (reviewed: ReviewVerdicts): IdentityRefWithVote => {
+	const vote = reviewed.outcome({
 		approve: () => VOTE_APPROVE,
 		requestChanges: () => VOTE_REJECT,
 	});
@@ -81,8 +85,8 @@ const voteFor = (report: ReviewReport): IdentityRefWithVote => {
 };
 
 const encodeSummary = (
-	report: ReviewReport,
 	raw: Attachment,
+	buildSummary: (link: readonly [string, string]) => string,
 ): Effect.Effect<readonly [string, GitPullRequestCommentThread], HostError> =>
 	Effect.try(() => {
 		const att = PullRequestAttachmentsCreateResponse.decode(raw);
@@ -90,15 +94,16 @@ const encodeSummary = (
 		const { displayName, url } = att;
 		if (!(reviewerId && displayName && url)) {
 			return Effect.fail(
-				HostError.withDetails("attachment response missing author or url"),
+				HostError.fromCause(
+					new Error("attachment response missing author or url"),
+				),
 			);
 		}
-		return report.foldSummary((summary) =>
-			Effect.succeed([
-				reviewerId,
-				encodeSummaryThread(`${summary}\n\nLedger: [${displayName}](${url})`),
-			] as const),
-		);
+		const content = buildSummary([displayName, url]);
+		return Effect.succeed([
+			reviewerId,
+			encodeThread(content, undefined),
+		] as const);
 	}).pipe(Effect.mapError(hostError), Effect.flatten);
 
 const encode = (
@@ -106,10 +111,11 @@ const encode = (
 	verdicts: readonly Verdict[],
 ): Effect.Effect<
 	readonly [
-		LedgerDocument,
+		string,
 		readonly GitPullRequestCommentThread[],
 		(
 			attachment: Attachment,
+			buildSummary: (link: readonly [string, string]) => string,
 		) => Effect.Effect<
 			readonly [string, GitPullRequestCommentThread],
 			HostError
@@ -124,22 +130,15 @@ const encode = (
 				?.commitId;
 		if (!headSha) {
 			return Effect.fail(
-				HostError.withDetails("pull request missing head SHA"),
+				HostError.fromCause(new Error("pull request missing head SHA")),
 			);
 		}
-		const report = ReviewReport.of(CommitSha.of(headSha), verdicts);
-		const inlineThreads = report.mapFindings(toInlineThread);
-		const finalize = (
-			att: Attachment,
-		): Effect.Effect<
-			readonly [string, GitPullRequestCommentThread],
-			HostError
-		> => encodeSummary(report, att);
+		const reviewed = ReviewVerdicts.of(verdicts);
 		return Effect.succeed([
-			report.ledger(),
-			inlineThreads,
-			finalize,
-			voteFor(report),
+			headSha,
+			reviewed.lineViolations().map(toInlineThread),
+			encodeSummary,
+			voteFor(reviewed),
 		] as const);
 	}).pipe(Effect.mapError(hostError), Effect.flatten);
 

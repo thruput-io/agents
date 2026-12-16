@@ -13,6 +13,7 @@ import {
 	workdirForStub,
 } from "../../controller/common/stand-in.test-support.ts";
 import { MainController } from "../../controller/main/main-controller.ts";
+import type { AgentsFactory } from "../../domain/agent.ts";
 import { Archive } from "../../domain/archive.ts";
 import type {
 	HostError,
@@ -21,7 +22,7 @@ import type {
 	WorkdirFailed,
 } from "../../domain/errors.ts";
 import type {
-	AgentsFactory,
+	AgentsProvider,
 	ChangeUnpacker,
 	Host,
 	NotReviewable,
@@ -82,6 +83,10 @@ const agents: AgentsFactory = {
 		}),
 };
 
+const agentsProvider: AgentsProvider = {
+	forSession: (): AgentsFactory => agents,
+};
+
 const spawnSpec = [
 	'{"template":["agent","<model>","<permission>"],',
 	'"models":{"fast":"s","reasoning":"o"},',
@@ -96,8 +101,8 @@ it("mainTool routes -h, prepare, and status commands", async () => {
 			unpacker,
 			workdirOf: workdirForStub(stub),
 			persistence: stubPersistence([sampleRule]),
-			agentsOf: (): AgentsFactory => agents,
 		}),
+		(): AgentsProvider => agentsProvider,
 	);
 	const help = await Effect.runPromise(run(commands, ["-h"]));
 	const prepared = await Effect.runPromise(

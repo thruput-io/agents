@@ -24,11 +24,11 @@ const encodeReportFailure = (
 		notAcknowledged: () => codes.notAcknowledged,
 		notAssigned: () => codes.notAssigned,
 	});
-	const details = failure.details();
-	if (details.length > 0) {
-		return ReportDefaultResponse.encode({ failure: code, details });
-	}
-	return ReportDefaultResponse.encode({ failure: code });
+	return failure.onCause({
+		present: (err: Error) =>
+			ReportDefaultResponse.encode({ failure: code, details: err.message }),
+		absent: () => ReportDefaultResponse.encode({ failure: code }),
+	});
 };
 
 const encodeReportRefusal = (

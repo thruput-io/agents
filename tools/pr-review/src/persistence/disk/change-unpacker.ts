@@ -72,7 +72,7 @@ const validateEntries = (
 				base.ok &&
 				head.ok &&
 				Object.entries(head.files).every(isContainedIn(checkoutRoot)),
-			() => HostError.withDetails("invalid or unsafe archive entries"),
+			() => HostError.fromCause(new Error("invalid or unsafe archive entries")),
 		),
 		Effect.map(({ head }) => Object.entries(head.files)),
 	);

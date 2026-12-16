@@ -3,16 +3,12 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { NotValid, UnknownFormat, WorkdirFailed } from "../../domain/errors.ts";
 import type {
-	AgentsFactory,
 	ChangeUnpacker,
 	Host,
 	HostError,
 	NotReviewable,
-	NotStarted,
 	PackagedChange,
-	Probe,
 	Rule,
-	SubAgent,
 	ValidatedWorkdir,
 	Verdict,
 	Workdir,
@@ -65,13 +61,6 @@ const silentUnpacker: ChangeUnpacker = {
 	> => Effect.fail(WorkdirFailed),
 };
 
-const silentAgents: AgentsFactory = {
-	spawn: (probe: Probe): Effect.Effect<SubAgent, NotStarted> =>
-		Effect.succeed({
-			terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),
-		}),
-};
-
 const brokenWorkdir = (): Workdir => ({
 	ensure: (): Effect.Effect<ValidatedWorkdir, WorkdirFailed> =>
 		Effect.fail(WorkdirFailed),
@@ -84,7 +73,6 @@ const statusController = (workdirOf: () => Workdir): MainController =>
 		unpacker: silentUnpacker,
 		workdirOf,
 		persistence: stubPersistence([sampleRule]),
-		agentsOf: (): AgentsFactory => silentAgents,
 	});
 
 it("status lists unjudged rules with real posting state and fails on missing session", async () => {

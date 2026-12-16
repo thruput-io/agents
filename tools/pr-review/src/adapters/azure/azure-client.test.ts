@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { encode } from "../../codecs/adapters/azure-address.ts";
-import { LedgerDocument } from "../../domain/ledger-document.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import {
 	CommentCommentType,
@@ -86,10 +85,7 @@ it("createAzureClient decodes generated responses and fails on HTTP errors", asy
 		Effect.runPromise(okClient.getPull(target)),
 		Effect.runPromise(okClient.createThread(target, sampleInlineThread)),
 		Effect.runPromise(
-			okClient.createAttachment(
-				target,
-				LedgerDocument.of("review-ledger-h2.txt", "ledger"),
-			),
+			okClient.createAttachment(target, ["review-ledger-h2.txt", "ledger"]),
 		),
 	]);
 	await Effect.runPromise(

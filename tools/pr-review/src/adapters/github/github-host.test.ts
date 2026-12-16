@@ -5,7 +5,7 @@ import { faker } from "@faker-js/faker";
 import { Effect } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { HostError, Refused, TooLarge } from "../../domain/errors.ts";
-import type { CommitSha, NotReviewable } from "../../domain/index.ts";
+import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import {
 	getPullsCreateReviewResponseMock,
@@ -63,14 +63,12 @@ const recordDownload =
 	(downloaded: string[]) =>
 	(
 		_coords: readonly [string, string],
-		ref: CommitSha,
+		sha: string,
 	): Effect.Effect<Uint8Array, Error> =>
-		Effect.sync(() =>
-			ref.fold((sha) => {
-				downloaded.push(sha);
-				return zipSync({ "src/a.cs": strToU8(sha) });
-			}),
-		);
+		Effect.sync(() => {
+			downloaded.push(sha);
+			return zipSync({ "src/a.cs": strToU8(sha) });
+		});
 
 it("getChange fetches base and head zipballs for an open reviewable PR", async () => {
 	const downloaded: string[] = [];
@@ -114,7 +112,7 @@ it("getChange rejects closed, dirty, oversized, and failing PRs", async () => {
 		Refused,
 		Refused,
 		TooLarge,
-		HostError.withDetails("boom"),
+		HostError.fromCause(new Error("boom")),
 	]);
 });
 

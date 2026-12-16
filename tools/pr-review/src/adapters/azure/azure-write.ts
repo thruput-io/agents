@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import type { LedgerDocument } from "../../domain/index.ts";
 import type {
 	Attachment,
 	GitPullRequestCommentThread,
@@ -34,20 +33,18 @@ const postThread = (
 const postAttachment = (
 	[api, init]: readonly [GeneratedAzureApi, RequestInit],
 	[org, proj, repo, prId]: AzureCoords,
-	ledger: LedgerDocument,
+	[fileName, content]: readonly [string, string],
 ): Effect.Effect<Attachment, Error> =>
 	checkCreated(() =>
-		ledger.fold((fileName, content) =>
-			api.pullRequestAttachmentsCreate(
-				org,
-				proj,
-				repo,
-				prId,
-				fileName,
-				new Blob([content], { type: "application/octet-stream" }),
-				API_VERSION,
-				init,
-			),
+		api.pullRequestAttachmentsCreate(
+			org,
+			proj,
+			repo,
+			prId,
+			fileName,
+			new Blob([content], { type: "application/octet-stream" }),
+			API_VERSION,
+			init,
 		),
 	).pipe(Effect.map((res) => res.data));
 

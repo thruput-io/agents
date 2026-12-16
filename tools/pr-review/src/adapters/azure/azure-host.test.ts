@@ -80,7 +80,11 @@ it("getChange rejects conflicted, completed, and failing PRs", async () => {
 		failureOf({ getPull: () => Effect.fail(new Error("boom")) }),
 	]);
 
-	assert.deepEqual(results, [Refused, Refused, HostError.withDetails("boom")]);
+	assert.deepEqual(results, [
+		Refused,
+		Refused,
+		HostError.fromCause(new Error("boom")),
+	]);
 });
 
 const unused = (): Promise<never> => Promise.reject(new Error("unused"));

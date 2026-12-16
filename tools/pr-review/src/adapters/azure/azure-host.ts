@@ -8,7 +8,6 @@ import {
 	encode as encodeReview,
 } from "../../codecs/adapters/azure-review.ts";
 import type {
-	CommitRange,
 	Host,
 	HostError,
 	NotReviewable,
@@ -22,6 +21,7 @@ import type {
 	IdentityRefWithVote,
 } from "../../generated/adapters/azure/client.g.ts";
 import type { AzureClient } from "./azure-client.ts";
+import { formatAzureLedger, formatAzureSummary } from "./azure-ledger.ts";
 
 type AzureCoords = readonly [string, string, string, number];
 
@@ -56,16 +56,14 @@ class AzureHost implements Host {
 
 	private loadPair(
 		coords: AzureCoords,
-		refs: CommitRange,
+		[baseSha, headSha]: readonly [string, string],
 	): Effect.Effect<readonly [Uint8Array, Uint8Array], Error> {
-		return refs.fold((baseSha, headSha) =>
-			Effect.all(
-				[
-					this.client.downloadZipball(coords, baseSha),
-					this.client.downloadZipball(coords, headSha),
-				],
-				{ concurrency: "unbounded" },
-			),
+		return Effect.all(
+			[
+				this.client.downloadZipball(coords, baseSha),
+				this.client.downloadZipball(coords, headSha),
+			],
+			{ concurrency: "unbounded" },
 		);
 	}
 
@@ -102,18 +100,22 @@ class AzureHost implements Host {
 	): Effect.Effect<readonly GitPullRequestCommentThread[], Error | HostError> {
 		return this.client.getPull(coords).pipe(
 			Effect.flatMap((pr) => encodeReview(pr, verdicts)),
-			Effect.flatMap(([ledgerFile, inlineThreads, finalize, vote]) =>
-				this.client.createAttachment(coords, ledgerFile).pipe(
-					Effect.flatMap(finalize),
-					Effect.flatMap(([reviewerId, summaryThread]) =>
-						this.postThreadsAndVote(
-							coords,
-							[...inlineThreads, summaryThread],
-							[reviewerId, vote],
+			Effect.flatMap(([headSha, inlineThreads, finalize, vote]) => {
+				const buildSummary = (link: readonly [string, string]): string =>
+					formatAzureSummary(headSha, verdicts, link);
+				return this.client
+					.createAttachment(coords, formatAzureLedger(headSha, verdicts))
+					.pipe(
+						Effect.flatMap((att) => finalize(att, buildSummary)),
+						Effect.flatMap(([reviewerId, summaryThread]) =>
+							this.postThreadsAndVote(
+								coords,
+								[...inlineThreads, summaryThread],
+								[reviewerId, vote],
+							),
 						),
-					),
-				),
-			),
+					);
+			}),
 		);
 	}
 }

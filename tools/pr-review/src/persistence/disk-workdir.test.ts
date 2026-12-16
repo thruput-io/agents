@@ -37,7 +37,11 @@ it("diskWorkdir persists targetUrl and updates posting state across open", async
 	const [, updatedPosting] = await Effect.runPromise(reopened.review());
 
 	assert.deepEqual(
-		[savedUrl.address(), initialPosting, updatedPosting],
-		["/repos/change.git@main..feature", PostingPending, PostingFailed],
+		[savedUrl, initialPosting, updatedPosting],
+		[
+			TargetUrl.of("/repos/change.git@main..feature"),
+			PostingPending,
+			PostingFailed,
+		],
 	);
 });

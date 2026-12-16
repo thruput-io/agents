@@ -18,37 +18,41 @@ type ErrorCases<Result, Kind extends ErrorKind = ErrorKind> = {
 	readonly [K in Kind]: () => Result;
 };
 
-const causeMessage = (err: Error): string => {
+interface CauseCases<Result> {
+	present: (err: Error) => Result;
+	absent: () => Result;
+}
+
+const rootError = (err: Error): Error => {
 	if (err.cause instanceof Error && err.cause.message.length > 0) {
-		return err.cause.message;
+		return err.cause;
 	}
-	return err.message;
+	return err;
 };
 
 class DomainError<Kind extends ErrorKind = ErrorKind> {
 	private readonly errorKind: Kind;
-	private readonly detailText: string;
+	private readonly causeError: Error | undefined;
 
-	private constructor(kind: Kind, detailText: string) {
+	private constructor(kind: Kind, causeError: Error | undefined) {
 		this.errorKind = kind;
-		this.detailText = detailText;
+		this.causeError = causeError;
 		Object.freeze(this);
 	}
 
 	static of<Selected extends ErrorKind>(kind: Selected): DomainError<Selected> {
-		return new DomainError(kind, "");
-	}
-
-	withDetails(detailText: string): DomainError<Kind> {
-		return new DomainError(this.errorKind, detailText);
+		return new DomainError(kind, undefined);
 	}
 
 	fromCause(err: Error): DomainError<Kind> {
-		return new DomainError(this.errorKind, causeMessage(err));
+		return new DomainError(this.errorKind, rootError(err));
 	}
 
-	details(): string {
-		return this.detailText;
+	onCause<Result>(cases: CauseCases<Result>): Result {
+		if (this.causeError !== undefined && this.causeError.message.length > 0) {
+			return cases.present(this.causeError);
+		}
+		return cases.absent();
 	}
 
 	match<Result>(cases: ErrorCases<Result, Kind>): Result {

@@ -23,11 +23,14 @@ const encode = (
 					notAcknowledged: () =>
 						RulesDefaultResponse.shape.failure.enum.notAcknowledged,
 				});
-				const details = failure.details();
-				if (details.length > 0) {
-					return RulesDefaultResponse.encode({ failure: code, details });
-				}
-				return RulesDefaultResponse.encode({ failure: code });
+				return failure.onCause({
+					present: (err: Error) =>
+						RulesDefaultResponse.encode({
+							failure: code,
+							details: err.message,
+						}),
+					absent: () => RulesDefaultResponse.encode({ failure: code }),
+				});
 			},
 		}),
 	);

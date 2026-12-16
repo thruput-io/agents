@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type {
-	AgentsFactory,
+	AgentsProvider,
 	ChangeUnpacker,
 	Host,
 	HostError,
@@ -14,7 +14,6 @@ import type {
 	ProbesFile,
 	Rule,
 	Rules,
-	SpawnTemplate,
 	TargetUrl,
 	ValidatedWorkdir,
 	Verdict,
@@ -27,11 +26,6 @@ interface MainPorts {
 	readonly unpacker: ChangeUnpacker;
 	readonly workdirOf: (directory: string) => Workdir;
 	readonly persistence: Persistence;
-	readonly agentsOf: (
-		sessionDir: string,
-		spawn: SpawnTemplate,
-		maxTimeSeconds: number,
-	) => AgentsFactory;
 }
 
 const remainingFor = (
@@ -56,6 +50,22 @@ const unjudgedFor = (
 		.verdicts()
 		.pipe(Effect.map((verdicts) => remainingFor(probe, rules, verdicts)));
 
+const spawnProbes = (
+	[sessionDir, workdir]: readonly [string, ValidatedWorkdir],
+	agentsProvider: AgentsProvider,
+	[probes, rules]: readonly [ProbesFile, Rules],
+): Effect.Effect<readonly [string, readonly Rule[]], NotStarted> => {
+	const agents = agentsProvider.forSession(sessionDir, probes.maxTimeSeconds);
+	return Effect.forEach(probes.probes, (entry) =>
+		workdir.probe(entry.id).launch(probes, agents),
+	).pipe(
+		Effect.map((): readonly [string, readonly Rule[]] => [
+			sessionDir,
+			rules.rules,
+		]),
+	);
+};
+
 class MainController {
 	private readonly ports: MainPorts;
 
@@ -70,7 +80,7 @@ class MainController {
 	private spawnAll(
 		sessionDir: string,
 		workdir: ValidatedWorkdir,
-		spawn: SpawnTemplate,
+		agentsProvider: AgentsProvider,
 	): Effect.Effect<readonly [string, readonly Rule[]], NotStarted> {
 		return Effect.promise(() =>
 			Promise.all([
@@ -78,36 +88,16 @@ class MainController {
 				this.ports.persistence.readRules(),
 			]),
 		).pipe(
-			Effect.flatMap(([probes, rules]) =>
-				this.spawnProbes([sessionDir, workdir], spawn, [probes, rules]),
+			Effect.flatMap((loaded) =>
+				spawnProbes([sessionDir, workdir], agentsProvider, loaded),
 			),
-		);
-	}
-
-	private spawnProbes(
-		[sessionDir, workdir]: readonly [string, ValidatedWorkdir],
-		spawn: SpawnTemplate,
-		[probes, rules]: readonly [ProbesFile, Rules],
-	): Effect.Effect<readonly [string, readonly Rule[]], NotStarted> {
-		const agents = this.ports.agentsOf(
-			sessionDir,
-			spawn,
-			probes.maxTimeSeconds,
-		);
-		return Effect.forEach(probes.probes, (entry) =>
-			workdir.probe(entry.id).launch(probes, agents),
-		).pipe(
-			Effect.map((): readonly [string, readonly Rule[]] => [
-				sessionDir,
-				rules.rules,
-			]),
 		);
 	}
 
 	prepare(
 		url: TargetUrl,
 		directory: string,
-		spawn: SpawnTemplate,
+		agentsProvider: AgentsProvider,
 	): Effect.Effect<
 		readonly [string, readonly Rule[]],
 		NotReviewable | NotStarted | WorkdirFailed
@@ -131,7 +121,7 @@ class MainController {
 				),
 				Effect.flatMap(
 					([sessionDir, workdir]: readonly [string, ValidatedWorkdir]) =>
-						this.spawnAll(sessionDir, workdir, spawn),
+						this.spawnAll(sessionDir, workdir, agentsProvider),
 				),
 			);
 	}

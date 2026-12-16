@@ -32,11 +32,11 @@ const encode = (
 					PageDefaultResponse.shape.failure.enum.notAcknowledged,
 				noPage: () => PageDefaultResponse.shape.failure.enum.noPage,
 			});
-			const details = failure.details();
-			if (details.length > 0) {
-				return PageDefaultResponse.encode({ failure: code, details });
-			}
-			return PageDefaultResponse.encode({ failure: code });
+			return failure.onCause({
+				present: (err: Error) =>
+					PageDefaultResponse.encode({ failure: code, details: err.message }),
+				absent: () => PageDefaultResponse.encode({ failure: code }),
+			});
 		}),
 	);
 

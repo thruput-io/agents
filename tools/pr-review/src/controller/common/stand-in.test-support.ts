@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { AgentsFactory } from "../../domain/agent.ts";
 import { DomainModel } from "../../domain/domain-model.ts";
 import { DomainPermissions } from "../../domain/domain-permissions.ts";
 import type {
@@ -8,7 +9,6 @@ import type {
 	WorkdirFailed,
 } from "../../domain/errors.ts";
 import type {
-	AgentsFactory,
 	NotStarted,
 	Persistence,
 	ProbesFile,

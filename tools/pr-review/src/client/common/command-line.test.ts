@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { DomainModel } from "../../domain/domain-model.ts";
 import { NotValid } from "../../domain/errors.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import { Term } from "../../domain/term.ts";
 import {
 	ackCommandOf,
@@ -46,13 +46,8 @@ it("the arguments of prepare give the target URL, workdir, and spawn template", 
 	);
 
 	assert.deepEqual(
-		[
-			url.address(),
-			workdir,
-			spawn.bin(),
-			spawn.modelFor(DomainModel.from("fast")),
-		],
-		["https://host.test/change", "/work/run", "claude", "sonnet"],
+		[url, workdir, spawn.template[0], spawn.models.fast],
+		[TargetUrl.of("https://host.test/change"), "/work/run", "claude", "sonnet"],
 	);
 });
 
@@ -60,7 +55,10 @@ const prepareFailure = (args: readonly string[]): readonly [string, string] => {
 	const refused = Effect.runSync(Effect.flip(prepareCommandOf(args)));
 	return [
 		refused.match({ notValid: (): string => "notValid" }),
-		refused.details(),
+		refused.onCause({
+			present: (err: Error): string => err.message,
+			absent: (): string => "",
+		}),
 	];
 };
 

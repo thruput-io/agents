@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import type { CommitSha } from "../../domain/index.ts";
 import {
 	type PullRequest,
 	type PullRequestReview,
@@ -17,7 +16,7 @@ interface GitHubClient {
 	) => Effect.Effect<PullRequest, Error>;
 	readonly downloadZipball: (
 		coords: readonly [string, string],
-		ref: CommitSha,
+		ref: PullRequest["head"]["sha"],
 	) => Effect.Effect<Uint8Array, Error>;
 	readonly createReview: (
 		coords: readonly [string, string, number],
@@ -54,12 +53,10 @@ const checkOk = <R extends { readonly status: number }>(
 
 const fetchZipball = (
 	api: GeneratedGitHubApi,
-	[owner, repo, ref]: readonly [string, string, CommitSha],
+	[owner, repo, ref]: readonly [string, string, PullRequest["head"]["sha"]],
 	init: RequestInit,
 ): Effect.Effect<Uint8Array, Error> =>
-	checkOk(() =>
-		ref.fold((sha) => api.reposDownloadZipballArchive(owner, repo, sha, init)),
-	).pipe(
+	checkOk(() => api.reposDownloadZipballArchive(owner, repo, ref, init)).pipe(
 		Effect.flatMap((res) =>
 			Effect.tryPromise(async () =>
 				stripTopDirectory(new Uint8Array(await res.data.arrayBuffer())),
@@ -83,7 +80,7 @@ const createGitHubClient = (
 			),
 		downloadZipball: (
 			[owner, repo]: readonly [string, string],
-			ref: CommitSha,
+			ref: PullRequest["head"]["sha"],
 		): Effect.Effect<Uint8Array, Error> =>
 			fetchZipball(api, [owner, repo, ref], init),
 		createReview: (

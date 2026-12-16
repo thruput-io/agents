@@ -2,8 +2,8 @@ import { Buffer } from "node:buffer";
 import { join } from "node:path";
 import type { DomainModel } from "../domain/domain-model.ts";
 import type { DomainPermissions } from "../domain/domain-permissions.ts";
-import type { SpawnTemplate } from "../domain/spawn-template.ts";
 import { type ProbeId, ProbePermission } from "../generated/domain/domain.g.ts";
+import type { SpawnTemplate } from "./spawn-template.ts";
 
 interface LaunchPlan {
 	readonly bin: string;

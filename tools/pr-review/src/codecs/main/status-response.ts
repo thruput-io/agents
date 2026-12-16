@@ -45,11 +45,11 @@ const encode = (
 			const code = failure.match({
 				notValid: () => StatusDefaultResponse.shape.failure.enum.notValid,
 			});
-			const details = failure.details();
-			if (details.length > 0) {
-				return StatusDefaultResponse.encode({ failure: code, details });
-			}
-			return StatusDefaultResponse.encode({ failure: code });
+			return failure.onCause({
+				present: (err: Error) =>
+					StatusDefaultResponse.encode({ failure: code, details: err.message }),
+				absent: () => StatusDefaultResponse.encode({ failure: code }),
+			});
 		}),
 	);
 

@@ -62,11 +62,14 @@ const encode = (
 			const code = failure.match({
 				notValid: () => InstructionsDefaultResponse.shape.failure.enum.notValid,
 			});
-			const details = failure.details();
-			if (details.length > 0) {
-				return InstructionsDefaultResponse.encode({ failure: code, details });
-			}
-			return InstructionsDefaultResponse.encode({ failure: code });
+			return failure.onCause({
+				present: (err: Error) =>
+					InstructionsDefaultResponse.encode({
+						failure: code,
+						details: err.message,
+					}),
+				absent: () => InstructionsDefaultResponse.encode({ failure: code }),
+			});
 		}),
 	);
 

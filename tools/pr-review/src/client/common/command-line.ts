@@ -12,7 +12,6 @@ import type {
 	Forward,
 	NotValid,
 	Probe,
-	SpawnTemplate,
 	TargetUrl,
 	Term,
 	Verdict,
@@ -21,6 +20,7 @@ import {
 	CommandArgument,
 	CommandName,
 	PrepareBody,
+	type SpawnSpec,
 	StatusBody,
 } from "../../generated/client/review-tool.g.ts";
 import {
@@ -58,7 +58,7 @@ const commandLineOf = (given: Arguments): Effect.Effect<CommandLine, Error> => {
 
 const prepareCommandOf = (
 	commandArguments: Arguments,
-): Effect.Effect<readonly [TargetUrl, string, SpawnTemplate], NotValid> =>
+): Effect.Effect<readonly [TargetUrl, string, SpawnSpec], NotValid> =>
 	decodePrepare(jsonParsedBy(PrepareBody, commandArguments));
 
 const statusCommandOf = (

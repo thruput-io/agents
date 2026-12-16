@@ -1,14 +1,18 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
-import type { AgentsFactory, SubAgent } from "../domain/agent.ts";
+import type {
+	AgentsFactory,
+	AgentsProvider,
+	SubAgent,
+} from "../domain/agent.ts";
 import type { DomainModel } from "../domain/domain-model.ts";
 import type { DomainPermissions } from "../domain/domain-permissions.ts";
 import { NotStarted } from "../domain/errors.ts";
-import type { SpawnTemplate } from "../domain/spawn-template.ts";
 import type { ProbeId } from "../generated/domain/domain.g.ts";
 import { buildPlan, type LaunchPlan } from "./launch-plan.ts";
 import { launchProcess, stopPid } from "./process-control.ts";
+import { type SpawnInput, SpawnTemplate } from "./spawn-template.ts";
 
 interface ProcessRuntime {
 	readonly sessionDir: string;
@@ -46,6 +50,14 @@ class AgentFactory implements AgentsFactory {
 			launch: launchProcess,
 			stop: stopPid,
 		});
+	}
+
+	static providerFor(spec: SpawnInput): AgentsProvider {
+		const template = SpawnTemplate.from(spec);
+		return {
+			forSession: (sessionDir: string, maxTimeSeconds: number): AgentsFactory =>
+				AgentFactory.create(sessionDir, template, maxTimeSeconds),
+		};
 	}
 
 	static subAgent(probe: ProbeId, sessionDir: string): SubAgent {

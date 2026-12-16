@@ -71,7 +71,10 @@ it("get change fails with a host error for a local repository that does not exis
 				refused: () => "refused",
 				hostError: () => "hostError",
 			}),
-			failed.details().length > 0,
+			failed.onCause({
+				present: (err: Error) => err.message.length > 0,
+				absent: () => false,
+			}),
 		],
 		["hostError", true],
 	);

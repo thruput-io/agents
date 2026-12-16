@@ -3,11 +3,10 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { DomainModel } from "../domain/domain-model.ts";
 import { DomainPermissions } from "../domain/domain-permissions.ts";
+import { NotStarted } from "../domain/errors.ts";
 import type { Probe, SubAgent } from "../domain/index.ts";
-import { ModelMapping } from "../domain/model-mapping.ts";
-import { PermissionMapping } from "../domain/permission-mapping.ts";
-import { SpawnTemplate } from "../domain/spawn-template.ts";
 import { AgentFactory } from "./agent-factory.ts";
+import { SpawnTemplate } from "./spawn-template.ts";
 
 type Runtime = Parameters<typeof AgentFactory.over>[1];
 type LaunchPlan = Parameters<Runtime["launch"]>[0];
@@ -15,26 +14,24 @@ type LaunchPlan = Parameters<Runtime["launch"]>[0];
 const MAX_TIME = 300;
 
 const sampleSpawn = (): SpawnTemplate =>
-	SpawnTemplate.of(
-		[
+	SpawnTemplate.from({
+		template: [
 			"agent",
-			[
-				"--model",
-				"<model>",
-				"--timeout",
-				"<max-time>",
-				"--tools=<permission>",
-				"<permission>",
-			],
-			{ isolated: "<isolated-dir>", repo: "<repo-dir>", dir: "<probe-dir>" },
+			"--model",
+			"<model>",
+			"--timeout",
+			"<max-time>",
+			"--tools=<permission>",
+			"<permission>",
 		],
-		ModelMapping.of("sonnet", "opus"),
-		PermissionMapping.of(
-			["Bash(node <probe-bin> *)"],
-			["Read", "Grep"],
-			["WebSearch"],
-		),
-	);
+		env: { isolated: "<isolated-dir>", repo: "<repo-dir>", dir: "<probe-dir>" },
+		models: { fast: "sonnet", reasoning: "opus" },
+		permissions: {
+			"review-tool": ["Bash(node <probe-bin> *)"],
+			"repo-read": ["Read", "Grep"],
+			web: ["WebSearch"],
+		},
+	});
 
 const noopStop: Runtime["stop"] = (_pidFile: string, id: Probe) =>
 	Effect.succeed(id);
@@ -143,11 +140,8 @@ it("maps launch errors to NotStarted with details", () => {
 	);
 
 	assert.deepEqual(
-		[
-			failure.match({ notStarted: (): string => "notStarted" }),
-			failure.details(),
-		],
-		["notStarted", "enoent: missing binary"],
+		failure,
+		NotStarted.fromCause(new Error("enoent: missing binary")),
 	);
 });
 

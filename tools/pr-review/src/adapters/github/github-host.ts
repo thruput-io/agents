@@ -8,7 +8,6 @@ import {
 	encode as encodeReview,
 } from "../../codecs/adapters/github-review.ts";
 import type {
-	CommitRange,
 	Host,
 	HostError,
 	NotReviewable,
@@ -17,6 +16,7 @@ import type {
 	UnknownFormat,
 	Verdict,
 } from "../../domain/index.ts";
+import type { PullRequest } from "../../generated/adapters/github/client.g.ts";
 import type { GitHubClient } from "./github-client.ts";
 
 const canHandleGitHub = (
@@ -50,16 +50,17 @@ class GitHubHost implements Host {
 
 	private loadPair(
 		repo: readonly [string, string],
-		refs: CommitRange,
+		[baseSha, headSha]: readonly [
+			PullRequest["base"]["sha"],
+			PullRequest["head"]["sha"],
+		],
 	): Effect.Effect<readonly [Uint8Array, Uint8Array], Error> {
-		return refs.fold((baseSha, headSha) =>
-			Effect.all(
-				[
-					this.client.downloadZipball(repo, baseSha),
-					this.client.downloadZipball(repo, headSha),
-				],
-				{ concurrency: "unbounded" },
-			),
+		return Effect.all(
+			[
+				this.client.downloadZipball(repo, baseSha),
+				this.client.downloadZipball(repo, headSha),
+			],
+			{ concurrency: "unbounded" },
 		);
 	}
 

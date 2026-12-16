@@ -1,7 +1,5 @@
 import { Effect } from "effect";
 import { Archive } from "../../domain/archive.ts";
-import { CommitRange } from "../../domain/commit-range.ts";
-import { CommitSha } from "../../domain/commit-sha.ts";
 import {
 	HostError,
 	Refused,
@@ -58,7 +56,10 @@ const encode = (
 
 const checkReviewable = (
 	pr: PullRequest,
-): Effect.Effect<CommitRange, NotReviewable> => {
+): Effect.Effect<
+	readonly [PullRequest["base"]["sha"], PullRequest["head"]["sha"]],
+	NotReviewable
+> => {
 	if (pr.state !== "open" || pr.mergeable_state === "dirty") {
 		return Effect.fail(Refused);
 	}
@@ -70,16 +71,14 @@ const checkReviewable = (
 	) {
 		return Effect.fail(TooLarge);
 	}
-	return Effect.succeed(
-		CommitRange.of(CommitSha.of(pr.base.sha), CommitSha.of(pr.head.sha)),
-	);
+	return Effect.succeed([pr.base.sha, pr.head.sha] as const);
 };
 
 const decode = (
 	url: TargetUrl,
 	fetched: Effect.Effect<PullRequest, Error>,
 	load: (
-		refs: CommitRange,
+		refs: readonly [PullRequest["base"]["sha"], PullRequest["head"]["sha"]],
 	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
 ): Effect.Effect<PackagedChange, NotReviewable> =>
 	fetched.pipe(

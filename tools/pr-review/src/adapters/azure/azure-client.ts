@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import type { CommitSha, LedgerDocument } from "../../domain/index.ts";
 import type {
 	Attachment,
 	GitPullRequest,
@@ -24,7 +23,7 @@ interface AzureClient {
 	) => Effect.Effect<GitPullRequest, Error>;
 	readonly downloadZipball: (
 		coords: AzureCoords,
-		sha: CommitSha,
+		sha: string,
 	) => Effect.Effect<Uint8Array, Error>;
 	readonly createThread: (
 		coords: AzureCoords,
@@ -32,7 +31,7 @@ interface AzureClient {
 	) => Effect.Effect<GitPullRequestCommentThread, Error>;
 	readonly createAttachment: (
 		coords: AzureCoords,
-		ledger: LedgerDocument,
+		attachment: readonly [string, string],
 	) => Effect.Effect<Attachment, Error>;
 	readonly castVote: (
 		coords: AzureCoords,
@@ -44,7 +43,7 @@ interface AzureClient {
 const fetchZipball = (
 	[api, init]: readonly [GeneratedAzureApi, RequestInit],
 	[org, proj, repo]: AzureCoords,
-	sha: CommitSha,
+	sha: string,
 ): Effect.Effect<Uint8Array, Error> =>
 	checkOk(() => api.itemsList(org, proj, repo, itemsParams(sha), init)).pipe(
 		Effect.flatMap((res) =>
@@ -78,7 +77,7 @@ const createAzureClient = (
 			fetchPull(transport, coords),
 		downloadZipball: (
 			coords: AzureCoords,
-			sha: CommitSha,
+			sha: string,
 		): Effect.Effect<Uint8Array, Error> => fetchZipball(transport, coords, sha),
 		createThread: (
 			coords: AzureCoords,
@@ -87,9 +86,9 @@ const createAzureClient = (
 			postThread(transport, coords, body),
 		createAttachment: (
 			coords: AzureCoords,
-			ledger: LedgerDocument,
+			attachment: readonly [string, string],
 		): Effect.Effect<Attachment, Error> =>
-			postAttachment(transport, coords, ledger),
+			postAttachment(transport, coords, attachment),
 		castVote: (
 			coords: AzureCoords,
 			reviewerId: string,

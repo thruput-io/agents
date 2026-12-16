@@ -161,7 +161,7 @@ it("rejects zip entries attempting path traversal (Zip Slip)", async () => {
 
 	assert.deepEqual(
 		failed,
-		HostError.withDetails("invalid or unsafe archive entries"),
+		HostError.fromCause(new Error("invalid or unsafe archive entries")),
 	);
 });
 
@@ -175,7 +175,7 @@ it("unpack persists targetUrl and pending posting state on disk", async () => {
 	const [savedUrl, posting] = await Effect.runPromise(validated.review());
 
 	assert.deepEqual(
-		[savedUrl.address(), posting],
-		["/repos/change.git@main..feature", PostingPending],
+		[savedUrl, posting],
+		[TargetUrl.of("/repos/change.git@main..feature"), PostingPending],
 	);
 });

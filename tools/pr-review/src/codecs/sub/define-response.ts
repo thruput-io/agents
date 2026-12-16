@@ -30,11 +30,11 @@ const encode = (
 				notValid: () => DefineDefaultResponse.shape.failure.enum.notValid,
 				notDefined: () => DefineDefaultResponse.shape.failure.enum.notDefined,
 			});
-			const details = failure.details();
-			if (details.length > 0) {
-				return DefineDefaultResponse.encode({ failure: code, details });
-			}
-			return DefineDefaultResponse.encode({ failure: code });
+			return failure.onCause({
+				present: (err: Error) =>
+					DefineDefaultResponse.encode({ failure: code, details: err.message }),
+				absent: () => DefineDefaultResponse.encode({ failure: code }),
+			});
 		}),
 	);
 

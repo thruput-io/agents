@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import type { AgentsFactory } from "../../domain/agent.ts";
 import { Archive } from "../../domain/archive.ts";
 import {
 	type HostError,
@@ -9,7 +10,7 @@ import {
 	type WorkdirFailed,
 } from "../../domain/errors.ts";
 import type {
-	AgentsFactory,
+	AgentsProvider,
 	ChangeUnpacker,
 	Host,
 	NotReviewable,
@@ -21,9 +22,6 @@ import type {
 	Verdict,
 	Workdir,
 } from "../../domain/index.ts";
-import { ModelMapping } from "../../domain/model-mapping.ts";
-import { PermissionMapping } from "../../domain/permission-mapping.ts";
-import { SpawnTemplate } from "../../domain/spawn-template.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import {
 	emptyLedger,
@@ -86,24 +84,17 @@ const subOf = (probe: Probe): SubAgent => ({
 	terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),
 });
 
-const controllerOf = (
-	host: Host,
-	workdirOf: () => Workdir,
-	agents: AgentsFactory,
-): MainController =>
+const controllerOf = (host: Host, workdirOf: () => Workdir): MainController =>
 	MainController.over({
 		host,
 		unpacker,
 		workdirOf,
 		persistence: stubPersistence([sampleRule]),
-		agentsOf: () => agents,
 	});
 
-const sampleSpawn = SpawnTemplate.of(
-	["agent", ["-p", "<model>", "<permission>"], {}],
-	ModelMapping.of("sonnet", "opus"),
-	PermissionMapping.of([], [], []),
-);
+const providerOf = (agents: AgentsFactory): AgentsProvider => ({
+	forSession: (): AgentsFactory => agents,
+});
 
 it("prepare unpacks, spawns probes, and returns session and rules", async () => {
 	const spawned: Probe[] = [];
@@ -117,10 +108,10 @@ it("prepare unpacks, spawns probes, and returns session and rules", async () => 
 	};
 
 	const result = await Effect.runPromise(
-		controllerOf(okHost(url), workdirForStub(stubFor([])), agents).prepare(
+		controllerOf(okHost(url), workdirForStub(stubFor([]))).prepare(
 			url,
 			"/work",
-			sampleSpawn,
+			providerOf(agents),
 		),
 	);
 
@@ -137,10 +128,10 @@ const prepareFailureOf = (
 ): Promise<NotReviewable | NotStarted | WorkdirFailed> =>
 	Effect.runPromise(
 		Effect.flip(
-			controllerOf(host, workdirForStub(stubFor([])), agents).prepare(
+			controllerOf(host, workdirForStub(stubFor([]))).prepare(
 				url,
 				"/w",
-				sampleSpawn,
+				providerOf(agents),
 			),
 		),
 	);

@@ -12,11 +12,9 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { DomainModel } from "../domain/domain-model.ts";
 import { DomainPermissions } from "../domain/domain-permissions.ts";
-import type { NotStarted } from "../domain/errors.ts";
-import { ModelMapping } from "../domain/model-mapping.ts";
-import { PermissionMapping } from "../domain/permission-mapping.ts";
-import { SpawnTemplate } from "../domain/spawn-template.ts";
+import { NotStarted } from "../domain/errors.ts";
 import { AgentFactory } from "./agent-factory.ts";
+import { SpawnTemplate } from "./spawn-template.ts";
 
 const EXECUTABLE_MODE = 0o755;
 const DECIMAL_RADIX = 10;
@@ -40,11 +38,16 @@ const makeStubBin = (dir: string, name: string): string => {
 };
 
 const templateFor = (bin: string): SpawnTemplate =>
-	SpawnTemplate.of(
-		[bin, ["<model>", "<max-time>", "<permission>"], { customFlag: "yes" }],
-		ModelMapping.of("sonnet", "opus"),
-		PermissionMapping.of(["<probe-bin>"], [], []),
-	);
+	SpawnTemplate.from({
+		template: [bin, "<model>", "<max-time>", "<permission>"],
+		env: { customFlag: "yes" },
+		models: { fast: "sonnet", reasoning: "opus" },
+		permissions: {
+			"review-tool": ["<probe-bin>"],
+			"repo-read": [],
+			web: [],
+		},
+	});
 
 const readProbeOutputs = async (
 	sessionDir: string,
@@ -119,12 +122,7 @@ it("fails with NotStarted and details when binary is missing or exits with stder
 	const stderrErr = await spawnFailOf(sessionDir, badBin);
 
 	assert.deepEqual(
-		[
-			missingErr.match({ notStarted: (): string => "notStarted" }),
-			missingErr.details().includes("ENOENT"),
-			stderrErr.match({ notStarted: (): string => "notStarted" }),
-			stderrErr.details(),
-		],
-		["notStarted", true, "notStarted", "unknown flag --bad"],
+		[missingErr.match({ notStarted: (): string => "notStarted" }), stderrErr],
+		["notStarted", NotStarted.fromCause(new Error("unknown flag --bad"))],
 	);
 });

@@ -41,14 +41,15 @@ const encode = (
 			}),
 		),
 		Effect.mapError((failure: PrepareErrorResponse) => {
-			const detail = failure.details();
-			if (detail.length > 0) {
-				return PrepareDefaultResponse.encode({
-					failure: failureCode(failure),
-					details: detail,
-				});
-			}
-			return PrepareDefaultResponse.encode({ failure: failureCode(failure) });
+			const code = failureCode(failure);
+			return failure.onCause({
+				present: (err: Error) =>
+					PrepareDefaultResponse.encode({
+						failure: code,
+						details: err.message,
+					}),
+				absent: () => PrepareDefaultResponse.encode({ failure: code }),
+			});
 		}),
 	);
 

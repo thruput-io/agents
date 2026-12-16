@@ -15,7 +15,10 @@ const hostError = (err: Error | HostError | UnknownFormat): HostError => {
 	if (err instanceof Error) {
 		return HostError.fromCause(err);
 	}
-	return HostError.withDetails(err.details());
+	return err.onCause({
+		present: (cause: Error) => HostError.fromCause(cause),
+		absent: () => HostError,
+	});
 };
 
 const localPathOf = (
