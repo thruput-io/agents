@@ -260,3 +260,11 @@ rationales:
   - marker: SHOULD
     body: |
       Group [[Calls over the network]] together and minimize round-trips.
+- id: Standing Still Is Falling Behind
+  parent: Easy to Change
+  body: |
+    Software surrounded by a moving ecosystem decays the moment it stops moving with it. Systems that do not stay
+    current quickly become legacy, sacrificing [[Currency of Tools and Libraries]] until change becomes costly
+    ([Software Engineering at Google, Nothing Changes](https://abseil.io/resources/swe-book/html/ch21.html#nothing_changes_left_parenthesisaka_the)).
+    Keeping systems current in small steps is far cheaper than paying back accumulated drift
+    ([Martin Fowler, Frequency Reduces Difficulty](https://martinfowler.com/bliki/FrequencyReducesDifficulty.html)).

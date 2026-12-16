@@ -135,3 +135,12 @@ principles:
   parent: Amdahl's Law and the I/O-bound reality
   body: |
     [[In-memory operation]]s are not optimized; [[Calls over the network]] are batched, never iterated over.
+- id: Roll forward
+  parent: Standing Still Is Falling Behind
+  body: |
+    When a dependency or tool causes a problem, bump aggressively forward to a newer release rather than working around
+    it or downgrading.
+- id: Update before touching
+  parent: Standing Still Is Falling Behind
+  body: |
+    Before changing a system or [[Component]], bring its dependencies and tools up to their [[Latest version]].
