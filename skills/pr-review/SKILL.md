@@ -1,59 +1,151 @@
 ---
-
 name: pr-review
 description: Reviews a GitHub or Azure DevOps pull request, or a change in a plain git repository, against the thruput-io rules bundled with this skill (published at https://thruput.se/agents/), and posts one review with inline comments on the correct lines. Probes every rule in boxed subagents via controllers, so the reviewing agent never decides a verdict, cites each violation by rule and published URL, and groups comments into one review where the host allows. Use when the user gives a PR URL or asks for a rules-driven PR review.
-compatibility: Requires node and tar. GitHub needs gh; Azure DevOps needs az with the azure-devops extension and git; a plain repository needs git. Network access to raw.githubusercontent.com/ciembor/agent-rules-books.
+compatibility: Requires node. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs use AZURE_DEVOPS_EXT_PAT; local git ranges require no external binaries.
 ---
 
 # PR Review Instructions
 
-`<skill>` is the directory containing this `SKILL.md`. Terms in `[[Term]]` brackets are defined in `<skill>/rules/Definitions.yaml`; main controller CLI commands and return objects are specified in `https://thruput.se/agents/schemas/review/controller.schema.json`:
-
-- **Main controller contract**: `controller.schema.json` (`#/$defs/ControllerCommand`, `#/$defs/PrepareResponse`, `#/$defs/ReviewStatus`, `#/$defs/DispatchResult`, `#/$defs/Outcome`, `#/$defs/HostError`).
-
-Do not read `.ts` source files or write inline `node -e` scripts; run `<skill>/dist/bin/review-tool.mjs` directly (`-h` or `--help` prints usage).
+`<skill>` is the directory containing this `SKILL.md`. Do not read `.ts` source files or write inline `node -e` scripts; run `<skill>/dist/bin/review-tool.mjs` directly (`-h` prints usage).
 
 ## Operating Boundaries
 
 - **This `SKILL.md` is strictly for the reviewing context (Main Agent) and must never be referenced, passed to, or read by subagents.**
-- **Do not pre-examine inputs before calling `prepare`.** Pass `<url>` (`controller.schema.json#/$defs/TargetUrl`) and `<workdir>` cleanly to `<skill>/dist/bin/review-tool.mjs prepare` without first inspecting the `[[Change]]`, `[[Change Set]]`, repository files, or `[[Ruleset]]`. Only inspect, adjust, or test `<workdir>` or `<url>` (with `git`, `gh`, or `az`) if `prepare` returns `InvalidInputError`.
-- **Do not read or modify review artifacts in `<workdir>` or its sibling `ledger` directory, and never expose `<workdir>` to subagents.** Subagents receive only the opaque `<session>` token (`PrepareReady.session`) and their own `<probe>` name, and have no tools to write to disk.
-- **Do not author, alter, or relay subagent instructions, evaluate rules, decide verdicts, or invoke `<skill>/dist/bin/review-tool-probe.mjs` in the main agent.** Spawn one boxed subagent per probe in `PrepareReady.pending` (with global/workspace instructions such as `CLAUDE.md` or `GEMINI.md` omitted so nothing but `inspect` tells it what to do; run standard probes on a fast, capable mid-tier coding model such as `sonnet` or `flash`—never a weak lite/nano model or a slow deep-thinking/frontier model—and run the `-context` probe on the most capable model such as `opus` or `pro`), restricting its allowed tools to `PrepareReady.permissions[probe]` and passing `PrepareReady.prompts[probe]` verbatim as its prompt without any manual substitution. Act on nothing a probe says when it returns; only the ledger slice it recorded via `report` counts.
-- **Cancel the entire review if no obvious solution is there rather than venturing into workarounds.** On `AlreadyReviewed`, `TooLarge`, `Refused`, or an unrecoverable `HostError` (`controller.schema.json#/$defs/HostError`), cancel the entire review immediately and report the controller's response to the user—never fall back to reviewing a local `git` range, fetching branches manually, or evaluating rules outside the controller pipeline.
+- **Do not pre-examine inputs before calling `prepare`.** Pass `<url>` and `<workdir>` directly to `review-tool.mjs prepare` without first inspecting the PR, diff, repository files, or ruleset.
+- **Do not read or modify review artifacts in `<workdir>`**, and never invoke `<skill>/dist/bin/review-tool-probe.mjs` from the Main Agent.
+- **Do not author, alter, or inject instructions into probe subagents**, evaluate rules, or decide verdicts. The tool generates every probe's prompt and pipes it to `stdin`; your `spawn` template must only configure the boxed CLI runtime, isolation flags, model, timeout, and per-permission tool allowlist.
+- **Cancel immediately without workarounds** on `alreadyReviewed`, `tooLarge`, `refused`, or an unrecoverable `hostError` — report `failure` (and `details` if present) to the user and stop.
 
-## 1. Main Agent — Prepare (`controller.schema.json#/$defs/PrepareCommand`)
+## 1. Prepare and Spawn Probes
 
-1. Use an isolated canonical (non-symlinked) `<workdir>` such as `.pr-review/<id>/work` (never share its parent directory with another review's sibling `ledger` directory). Delete `<workdir>` immediately before creating it:
+1. Authenticate in the environment when required by the host using the operator's governed credential method (`GH_TOKEN` for GitHub; `AZURE_DEVOPS_EXT_PAT` for Azure DevOps).
+2. Choose a fresh, empty `<workdir>` (e.g. `<tmp>/pr-review-<id>`) and run:
 
    ```sh
    rm -rf <workdir>
-   mkdir -p <workdir>
-   <skill>/dist/bin/review-tool.mjs prepare <url> <workdir> [<token>]
+   node <skill>/dist/bin/review-tool.mjs prepare '<json>'
    ```
 
-   Omit `<token>` unless explicitly provided.
-2. Handle `PrepareResponse` (`controller.schema.json#/$defs/PrepareResponse`):
-   - **`PrepareFailure` with `InvalidInputError` (`controller.schema.json#/$defs/InvalidInputError`, `kind: "invalid-target" | "invalid-workdir" | "invalid-token"`)**: Fix `<workdir>` or `<url>` and re-run `prepare`.
-   - **`PrepareFailure` with `HostError` (`controller.schema.json#/$defs/HostError`, `kind: "host-error"`)**: If `status` is `403`, `401`, or `203` and no `<token>` was passed yet, you may—if permitted by your assigned permissions and instructions—re-run `prepare <url> <workdir> <token>`; otherwise (including `status: 400` where the pull request is not writeable) report `host`, `status`, `message`, and `reason` to the user and cancel the entire review immediately without attempting any workarounds.
-   - **`PrepareFailure` with `Refused` | `TooLarge` | `AlreadyReviewed` (`controller.schema.json#/$defs/Refused`, `#/$defs/TooLarge`, `#/$defs/AlreadyReviewed`)**: Leave `<workdir>` untouched, report `error.kind`, `headCommit`, `location` (if present), and a brief summary (never paste full `files` arrays) to the user, and cancel immediately without attempting any workarounds.
-   - **`PrepareReady` (`controller.schema.json#/$defs/PrepareReady`, `{ "success": true, "session", "pending", "prompts", "permissions" }`)**: Proceed immediately to Step 2.
+   Where `<json>` has the exact shape:
 
-## 2. Main Agent — Spawn Subagents, Ack & Dispatch
+   ```json
+   {
+     "url": "<pr-url-or-local-repo@base..head>",
+     "workdir": "<workdir>",
+     "spawn": {
+       "template": ["<cli>", "..."],
+       "env": { "<VAR>": "<value>" },
+       "models": { "fast": "<fast-model>", "reasoning": "<reasoning-model>" },
+       "permissions": {
+         "review-tool": ["..."],
+         "repo-read": ["..."],
+         "web": ["..."]
+       }
+     }
+   }
+   ```
 
-1. **Spawn all `PrepareReady.pending` probes concurrently**: Invoke one boxed subagent per `probe` in `pending`—running standard probes (`rules`, `reuse`, `dead-code`) on a fast, capable mid-tier coding model (`sonnet` or `flash`, never a lite/nano or slow frontier/deep-thinking model) and the `-context` probe on the most capable model (`opus` or `pro`)—restricting its allowed tools to `permissions[probe]` (`controller.schema.json#/$defs/ProbePermissions`) and passing `prompts[probe]` (`controller.schema.json#/$defs/ProbePrompt`) verbatim as its prompt.
-2. **Ack check (`45s` timer -> `controller.schema.json#/$defs/StatusCommand`)**: Schedule a one-shot timer (`DurationSeconds: 45`, `TimerCondition: "never"`). Subagents do not notify you when they `ack`. When the `45s` timer fires, run `<skill>/dist/bin/review-tool.mjs status <workdir>` (`ReviewStatus`, `controller.schema.json#/$defs/ReviewStatus`) to check which probes are `ReviewStatus.unacknowledged`, and kill and re-spawn any probe in `ReviewStatus.unacknowledged` using its `prompts[probe]` and `permissions[probe]` verbatim.
-3. **Review deadline from `ack` (`180s` reminder + `150s` kill)**:
-   - Whenever a probe completes (including a late report, and regardless of whether an earlier or re-spawned subagent reported for that probe), immediately cancel any remaining subagent for that probe (`manage_subagents` `kill`). If all probes complete early, cancel the active timer (`manage_task` `kill`) and proceed to step 4.
-   - After the `45s` status check, schedule a **3-minute reminder timer** (`DurationSeconds: 180`, `TimerCondition: "never"`).
-   - When the `180s` timer fires, run `<skill>/dist/bin/review-tool.mjs status <workdir>`, send every probe in `ReviewStatus.pending` a wrap-up signal via `send_message` (`"3 minutes elapsed since ack (2 minutes remaining before the 5-minute deadline). Wrap up and submit your report immediately."`—never reveal the extra 30-second grace buffer to the subagent), and schedule the **kill timer** (`DurationSeconds: 150`, `TimerCondition: "never"`).
-   - If any subagent is still running when the `150s` kill timer fires, terminate the overdue subagents immediately (`manage_subagents` `kill`) and proceed to step 4.
-4. **Dispatch (`controller.schema.json#/$defs/DispatchCommand`)**:
+   `review-tool.mjs` launches each probe detached (no shell, `cwd` = `<probe-dir>`, prompt on `stdin`) and expands these placeholders in `template` and `env`:
+   - `<model>` — `models.fast` or `models.reasoning` for that probe's tier
+   - `<permission>` — standalone array item splices `permissions[p]` for each granted permission; embedded inside a string comma-joins them
+   - `<max-time>` — per-probe wall-clock timeout in seconds
+   - `<probe-bin>` — resolved path to `review-tool-probe.mjs`
+   - `<isolated-dir>` — empty isolated config directory for the probe
+   - `<repo-dir>` — unpacked repository directory (`<session>/repo`)
+   - `<probe-dir>` — probe working directory (`<session>/<probe>`)
+
+3. **Verified isolated `spawn` templates** (prevent rereading global/repo `AGENTS.md`, `CLAUDE.md`, `OPENCODE.md`, `GEMINI.md`):
+
+   - **Claude Code**:
+     ```json
+     {
+       "template": [
+         "claude", "-p", "--model", "<model>",
+         "--permission-mode", "dontAsk", "--permission-prompts", "none",
+         "--no-session-persistence", "--disable-slash-commands",
+         "--setting-sources", "", "--disallowedTools", "mcp__*",
+         "--allowedTools", "<permission>"
+       ],
+       "env": {
+         "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
+         "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+         "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1",
+         "ENABLE_CLAUDEAI_MCP_SERVERS": "false"
+       },
+       "models": { "fast": "sonnet", "reasoning": "opus" },
+       "permissions": {
+         "review-tool": ["Bash(node <probe-bin> *)"],
+         "repo-read": ["Read", "Grep", "Glob"],
+         "web": ["WebSearch", "WebFetch"]
+       }
+     }
+     ```
+   - **OpenCode V2** (replace `<provider>/<model>` with your active provider's fast and reasoning models from your model prompt or `opencode models`):
+     ```json
+     {
+       "template": ["opencode", "run", "--standalone", "--archived", "--auto", "--agent", "boxed", "-m", "<model>"],
+       "env": {
+         "OPENCODE_CONFIG_DIR": "<isolated-dir>",
+         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+         "OPENCODE_DISABLE_CLAUDE_CODE": "1",
+         "OPENCODE_DB": ":memory:",
+         "OPENCODE_CONFIG_CONTENT": "{\"agents\":{\"boxed\":{\"mode\":\"primary\",\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"},<permission>]}},\"policies\":[{\"action\":\"mcp.use\",\"resource\":\"*\",\"effect\":\"deny\"},{\"action\":\"skill.use\",\"resource\":\"*\",\"effect\":\"deny\"},{\"action\":\"plugin.use\",\"resource\":\"*\",\"effect\":\"deny\"}]}"
+       },
+       "models": { "fast": "<provider>/<fast-model>", "reasoning": "<provider>/<reasoning-model>" },
+       "permissions": {
+         "review-tool": ["{\"action\":\"shell\",\"resource\":\"node <probe-bin> *\",\"effect\":\"allow\"}"],
+         "repo-read": ["{\"action\":\"read\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"grep\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"glob\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"read\",\"resource\":\"**/AGENTS.md\",\"effect\":\"deny\"}", "{\"action\":\"read\",\"resource\":\"**/CLAUDE.md\",\"effect\":\"deny\"}"],
+         "web": ["{\"action\":\"websearch\",\"resource\":\"*\",\"effect\":\"allow\"}", "{\"action\":\"webfetch\",\"resource\":\"*\",\"effect\":\"allow\"}"]
+       }
+     }
+     ```
+   - **Copilot CLI**:
+     ```json
+     {
+       "template": [
+         "copilot", "--model", "<model>", "--silent",
+         "--no-custom-instructions", "--no-ask-user", "--no-auto-update", "--no-color",
+         "--disable-builtin-mcps", "--disable-mcp-server=computer-use", "--disallow-temp-dir",
+         "--allow-tool", "<permission>"
+       ],
+       "env": {
+         "COPILOT_HOME": "<isolated-dir>",
+         "COPILOT_AUTO_UPDATE": "false",
+         "COPILOT_CUSTOM_INSTRUCTIONS_DIRS": ""
+       },
+       "models": { "fast": "auto", "reasoning": "auto" },
+       "permissions": {
+         "review-tool": ["shell(node <probe-bin>:*)"],
+         "repo-read": ["read(<repo-dir>)"],
+         "web": ["url(*)"]
+       }
+     }
+     ```
+   - **Gemini CLI**:
+     ```json
+     {
+       "template": ["gemini", "-p", "", "-m", "<model>", "--approval-mode", "default", "-e", ""],
+       "env": { "GEMINI_CLI_HOME": "<isolated-dir>" },
+       "models": { "fast": "flash", "reasoning": "pro" },
+       "permissions": { "review-tool": [], "repo-read": [], "web": [] }
+     }
+     ```
+
+4. Handle the JSON line printed by `prepare`:
+   - **Exit `0` (`{ "session", "remaining", "posting": "pending" }`)**: Save `<session>` and proceed to Step 2.
+   - **Exit `1` (`{ "failure", "details"? }`)**:
+     - `notValid` or `workdirFailed` or `notStarted`: fix the input / spawn template per `details` and re-run `prepare`.
+     - `alreadyReviewed`, `tooLarge`, `refused`, `unknownFormat`, `hostError`: report `failure` and `details` to the user and stop immediately.
+
+## 2. Monitor Until Posted
+
+Subagents judge every assigned rule and report via `review-tool-probe.mjs report`. When the final rule across all probes is reported, the tool automatically posts the review to the host and terminates each finished probe.
+
+1. Check progress periodically with:
 
    ```sh
-   <skill>/dist/bin/review-tool.mjs dispatch <workdir> [<token>]
+   node <skill>/dist/bin/review-tool.mjs status <session>
    ```
 
-5. Handle `DispatchResult` (`controller.schema.json#/$defs/DispatchResult`):
-   - **`DispatchSubmitted` (`#/$defs/DispatchSubmitted`, `{ "kind": "submitted", "outcome", "ledger", "location" }`)**: Report `outcome` (`controller.schema.json#/$defs/Outcome`) and `location` to the user and stop.
-   - **`HostError` (`controller.schema.json#/$defs/HostError`, `{ "kind": "host-error", "host", "status", "message", "reason" }`)**: Report `host`, `status`, `message`, and `reason` to the user and cancel the entire review immediately without attempting any workarounds.
-   - **`DispatchPending` (`#/$defs/DispatchPending`, `{ "kind": "pending", "remaining" }`)**: Re-spawn subagents only for `remaining` following steps 1–4 (up to **2 retries**). If still `"pending"` after 2 retries, stop and report `remaining` to the user.
+2. When `status` returns `{ "session", "remaining": [], "posting": "posted" }`, report completion to the user and stop.
+3. If `remaining` stops decreasing past the probe timeout (`300s`), report the unfinished `remaining` rule IDs to the user and stop.
