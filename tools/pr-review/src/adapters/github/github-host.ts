@@ -40,20 +40,14 @@ class GitHubHost implements Host {
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
 		return encodeAddress(url).pipe(
 			Effect.flatMap((coords) =>
-				decodeChange(
-					url,
+				decodeChange(url, this.client.getPull(coords), ([baseSha, headSha]) =>
 					Effect.all(
-						[this.client.getPull(coords), this.client.listReviews(coords)],
+						[
+							this.client.downloadZipball([coords[0], coords[1]], baseSha),
+							this.client.downloadZipball([coords[0], coords[1]], headSha),
+						],
 						{ concurrency: "unbounded" },
 					),
-					([baseSha, headSha]) =>
-						Effect.all(
-							[
-								this.client.downloadZipball([coords[0], coords[1]], baseSha),
-								this.client.downloadZipball([coords[0], coords[1]], headSha),
-							],
-							{ concurrency: "unbounded" },
-						),
 				),
 			),
 		);

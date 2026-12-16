@@ -8,12 +8,10 @@ import {
 	pullRequestReviewersCreatePullRequestReviewer,
 	pullRequestsGetPullRequest,
 	pullRequestThreadsCreate,
-	pullRequestThreadsList,
 } from "../../generated/adapters/azure/client.g.ts";
 
 interface GeneratedAzureApi {
 	readonly pullRequestsGetPullRequest: typeof pullRequestsGetPullRequest;
-	readonly pullRequestThreadsList: typeof pullRequestThreadsList;
 	readonly itemsList: typeof itemsList;
 	readonly pullRequestThreadsCreate: typeof pullRequestThreadsCreate;
 	readonly pullRequestAttachmentsCreate: typeof pullRequestAttachmentsCreate;
@@ -28,7 +26,6 @@ const API_VERSION = { "api-version": "7.1" } as const;
 
 const generatedApi: GeneratedAzureApi = {
 	pullRequestsGetPullRequest,
-	pullRequestThreadsList,
 	itemsList,
 	pullRequestThreadsCreate,
 	pullRequestAttachmentsCreate,

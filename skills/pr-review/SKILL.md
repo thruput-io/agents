@@ -14,7 +14,7 @@ compatibility: Requires node. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs 
 - **Do not pre-examine inputs before calling `prepare`.** Pass `<url>` and `<workdir>` directly to `review-tool.mjs prepare` without first inspecting the PR, diff, repository files, or ruleset.
 - **Do not read or modify review artifacts in `<workdir>`**, and never invoke `<skill>/dist/bin/review-tool-probe.mjs` from the Main Agent.
 - **Do not author, alter, or inject instructions into probe subagents**, evaluate rules, or decide verdicts. The tool generates every probe's prompt and pipes it to `stdin`; your `spawn` template must only configure the boxed CLI runtime, isolation flags, model, timeout, and per-permission tool allowlist.
-- **Cancel immediately without workarounds** on `alreadyReviewed`, `tooLarge`, `refused`, or an unrecoverable `hostError` — report `failure` (and `details` if present) to the user and stop.
+- **Cancel immediately without workarounds** on `tooLarge`, `refused`, or an unrecoverable `hostError` — report `failure` (and `details` if present) to the user and stop.
 
 ## 1. Prepare and Spawn Probes
 
@@ -135,7 +135,7 @@ compatibility: Requires node. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs 
    - **Exit `0` (`{ "session", "remaining", "posting": "pending" }`)**: Save `<session>` and proceed to Step 2.
    - **Exit `1` (`{ "failure", "details"? }`)**:
      - `notValid` or `workdirFailed` or `notStarted`: fix the input / spawn template per `details` and re-run `prepare`.
-     - `alreadyReviewed`, `tooLarge`, `refused`, `unknownFormat`, `hostError`: report `failure` and `details` to the user and stop immediately.
+     - `tooLarge`, `refused`, `unknownFormat`, `hostError`: report `failure` and `details` to the user and stop immediately.
 
 ## 2. Monitor Until Posted
 

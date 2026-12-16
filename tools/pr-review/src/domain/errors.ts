@@ -1,6 +1,5 @@
 const ErrorKind = {
 	unknownFormat: "unknownFormat",
-	alreadyReviewed: "alreadyReviewed",
 	tooLarge: "tooLarge",
 	refused: "refused",
 	hostError: "hostError",
@@ -61,10 +60,6 @@ const UnknownFormat: DomainError<typeof ErrorKind.unknownFormat> =
 	DomainError.of(ErrorKind.unknownFormat);
 type UnknownFormat = typeof UnknownFormat;
 
-const AlreadyReviewed: DomainError<typeof ErrorKind.alreadyReviewed> =
-	DomainError.of(ErrorKind.alreadyReviewed);
-type AlreadyReviewed = typeof AlreadyReviewed;
-
 const TooLarge: DomainError<typeof ErrorKind.tooLarge> = DomainError.of(
 	ErrorKind.tooLarge,
 );
@@ -113,12 +108,7 @@ const NoPage: DomainError<typeof ErrorKind.noPage> = DomainError.of(
 );
 type NoPage = typeof NoPage;
 
-type HostErrorResponse =
-	| UnknownFormat
-	| AlreadyReviewed
-	| TooLarge
-	| Refused
-	| HostError;
+type HostErrorResponse = UnknownFormat | TooLarge | Refused | HostError;
 type PrepareErrorResponse =
 	| HostErrorResponse
 	| NotValid
@@ -141,7 +131,6 @@ export type {
 	StatusErrorResponse,
 };
 export {
-	AlreadyReviewed,
 	HostError,
 	NoPage,
 	NotAcknowledged,

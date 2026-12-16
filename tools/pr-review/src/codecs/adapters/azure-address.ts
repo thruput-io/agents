@@ -1,22 +1,11 @@
 import { Effect } from "effect";
 import { Archive } from "../../domain/archive.ts";
-import {
-	AlreadyReviewed,
-	HostError,
-	Refused,
-	UnknownFormat,
-} from "../../domain/errors.ts";
+import { HostError, Refused, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
-import {
-	PullRequestsGetPullRequestResponse,
-	PullRequestThreadsListResponse,
-} from "../../generated/adapters/azure/azure.g.ts";
-import type {
-	GitPullRequest,
-	PullRequestThreadsList200,
-} from "../../generated/adapters/azure/client.g.ts";
+import { PullRequestsGetPullRequestResponse } from "../../generated/adapters/azure/azure.g.ts";
+import type { GitPullRequest } from "../../generated/adapters/azure/client.g.ts";
 
 const DEV_AZURE_HOST = "dev.azure.com";
 const PR_PATH =
@@ -77,7 +66,6 @@ const encode = (
 
 const checkReviewable = (
 	pr: GitPullRequest,
-	threads: PullRequestThreadsList200,
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
 	const headSha = pr.lastMergeSourceCommit?.commitId;
 	const baseSha = pr.lastMergeTargetCommit?.commitId;
@@ -85,18 +73,6 @@ const checkReviewable = (
 		return Effect.fail(
 			HostError.withDetails("pull request missing commit SHAs"),
 		);
-	}
-	const reviewed = threads.value.some((thread) => {
-		const content = thread.comments?.[0]?.content;
-		return (
-			thread.isDeleted !== true &&
-			typeof content === "string" &&
-			content.startsWith("**Verdict:") &&
-			content.includes(headSha)
-		);
-	});
-	if (reviewed) {
-		return Effect.fail(AlreadyReviewed);
 	}
 	if (pr.status !== "active" || pr.mergeStatus === "conflicts") {
 		return Effect.fail(Refused);
@@ -106,26 +82,19 @@ const checkReviewable = (
 
 const decode = (
 	url: TargetUrl,
-	fetched: Effect.Effect<
-		readonly [GitPullRequest, PullRequestThreadsList200],
-		Error
-	>,
+	fetched: Effect.Effect<GitPullRequest, Error>,
 	load: (
 		refs: readonly [string, string],
 	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
 ): Effect.Effect<PackagedChange, NotReviewable> =>
 	fetched.pipe(
 		Effect.mapError(hostError),
-		Effect.flatMap(([rawPull, rawThreads]) =>
-			Effect.try(
-				() =>
-					[
-						PullRequestsGetPullRequestResponse.decode(rawPull),
-						PullRequestThreadsListResponse.decode(rawThreads),
-					] as const,
-			).pipe(Effect.mapError(hostError)),
+		Effect.flatMap((rawPull) =>
+			Effect.try(() => PullRequestsGetPullRequestResponse.decode(rawPull)).pipe(
+				Effect.mapError(hostError),
+			),
 		),
-		Effect.flatMap(([pr, threads]) => checkReviewable(pr, threads)),
+		Effect.flatMap(checkReviewable),
 		Effect.map(
 			(refs): PackagedChange => ({
 				readArchives: (): Effect.Effect<

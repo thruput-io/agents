@@ -67,7 +67,6 @@ it("get change fails with a host error for a local repository that does not exis
 		[
 			failed.match({
 				unknownFormat: () => "unknownFormat",
-				alreadyReviewed: () => "alreadyReviewed",
 				tooLarge: () => "tooLarge",
 				refused: () => "refused",
 				hostError: () => "hostError",

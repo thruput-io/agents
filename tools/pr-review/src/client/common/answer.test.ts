@@ -10,7 +10,6 @@ import { encode as encodePage } from "../../codecs/sub/page-response.ts";
 import { encode as encodeReport } from "../../codecs/sub/report-response.ts";
 import { encode as encodeRules } from "../../codecs/sub/rules-response.ts";
 import {
-	AlreadyReviewed,
 	HostError,
 	NoPage,
 	NotAcknowledged,
@@ -67,7 +66,6 @@ it("every main command failure is answered by its name", () => {
 	const actual = [
 		failedOf(encodePrepare(Effect.fail(NotValid))),
 		failedOf(encodePrepare(Effect.fail(UnknownFormat))),
-		failedOf(encodePrepare(Effect.fail(AlreadyReviewed))),
 		failedOf(encodePrepare(Effect.fail(TooLarge))),
 		failedOf(encodePrepare(Effect.fail(Refused))),
 		failedOf(encodePrepare(Effect.fail(HostError))),
@@ -79,7 +77,6 @@ it("every main command failure is answered by its name", () => {
 	assert.deepEqual(actual, [
 		"notValid",
 		"unknownFormat",
-		"alreadyReviewed",
 		"tooLarge",
 		"refused",
 		"hostError",

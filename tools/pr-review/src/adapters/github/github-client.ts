@@ -5,7 +5,6 @@ import {
 	type PullsCreateReviewBody,
 	pullsCreateReview,
 	pullsGet,
-	pullsListReviews,
 	reposDownloadZipballArchive,
 } from "../../generated/adapters/github/client.g.ts";
 import { stripTopDirectory } from "./github-zip.ts";
@@ -14,9 +13,6 @@ interface GitHubClient {
 	readonly getPull: (
 		coords: readonly [string, string, number],
 	) => Effect.Effect<PullRequest, Error>;
-	readonly listReviews: (
-		coords: readonly [string, string, number],
-	) => Effect.Effect<readonly PullRequestReview[], Error>;
 	readonly downloadZipball: (
 		coords: readonly [string, string],
 		ref: string,
@@ -29,7 +25,6 @@ interface GitHubClient {
 
 interface GeneratedGitHubApi {
 	readonly pullsGet: typeof pullsGet;
-	readonly pullsListReviews: typeof pullsListReviews;
 	readonly reposDownloadZipballArchive: typeof reposDownloadZipballArchive;
 	readonly pullsCreateReview: typeof pullsCreateReview;
 }
@@ -39,7 +34,6 @@ const HTTP_OK = 200;
 
 const generatedApi: GeneratedGitHubApi = {
 	pullsGet,
-	pullsListReviews,
 	reposDownloadZipballArchive,
 	pullsCreateReview,
 };
@@ -106,14 +100,6 @@ const createGitHubClient = (
 		checkOk((init) => api.pullsGet(owner, repo, num, init)).pipe(
 			Effect.map((res) => res.data),
 		),
-	listReviews: ([owner, repo, num]: readonly [
-		string,
-		string,
-		number,
-	]): Effect.Effect<readonly PullRequestReview[], Error> =>
-		checkOk((init) =>
-			api.pullsListReviews(owner, repo, num, undefined, init),
-		).pipe(Effect.map((res) => res.data)),
 	downloadZipball: (
 		coords: readonly [string, string],
 		ref: string,

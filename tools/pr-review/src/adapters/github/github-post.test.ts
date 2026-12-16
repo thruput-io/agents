@@ -21,7 +21,6 @@ type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[0]>;
 
 const VIOLATION_LINE = 23;
 const HTTP_OK = 200;
-const EXISTING_REVIEW_ID = 5;
 const CREATED_REVIEW_ID = 2;
 const CHANGED_FILES = 2;
 const ADDITIONS = 10;
@@ -68,20 +67,8 @@ const fileViolations: readonly Verdict[] = [
 	},
 ];
 
-const wireReviews: PullRequestReview[] = [
-	{
-		...createdReview,
-		id: EXISTING_REVIEW_ID,
-		state: "COMMENTED",
-		[COMMIT_ID_KEY]: "head222",
-		body: "ok",
-	},
-];
-
 const recordingClient = (sent: PullsCreateReviewBody[]): GitHubClient => ({
 	getPull: (): Effect.Effect<PullRequest, Error> => Effect.succeed(samplePr),
-	listReviews: (): Effect.Effect<readonly PullRequestReview[], Error> =>
-		Effect.succeed([]),
 	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
 	createReview: (
@@ -99,8 +86,6 @@ const ok = <T>(data: T): Promise<{ status: 200; data: T; headers: Headers }> =>
 
 const okApi: GeneratedGitHubApi = {
 	pullsGet: (): ReturnType<GeneratedGitHubApi["pullsGet"]> => ok(samplePr),
-	pullsListReviews: (): ReturnType<GeneratedGitHubApi["pullsListReviews"]> =>
-		ok(wireReviews),
 	pullsCreateReview: (): ReturnType<GeneratedGitHubApi["pullsCreateReview"]> =>
 		ok(createdReview),
 	reposDownloadZipballArchive: (): ReturnType<
@@ -155,7 +140,6 @@ it("createGitHubClient calls generated endpoints and fails on HTTP errors", asyn
 	const failClient = createGitHubClient(failingApi);
 
 	const pr = await Effect.runPromise(okClient.getPull(coords));
-	const reviews = await Effect.runPromise(okClient.listReviews(coords));
 	const review = await Effect.runPromise(
 		okClient.createReview(coords, {
 			[COMMIT_ID_KEY]: "head222",
@@ -167,7 +151,7 @@ it("createGitHubClient calls generated endpoints and fails on HTTP errors", asyn
 	const bad = await Effect.runPromise(Effect.flip(failClient.getPull(coords)));
 
 	assert.deepEqual(
-		[pr.head.sha, reviews[0]?.id, review.id, bad instanceof Error],
-		["head222", EXISTING_REVIEW_ID, CREATED_REVIEW_ID, true],
+		[pr.head.sha, review.id, bad instanceof Error],
+		["head222", CREATED_REVIEW_ID, true],
 	);
 });

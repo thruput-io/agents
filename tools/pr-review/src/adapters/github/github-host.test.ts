@@ -4,12 +4,7 @@ import { test as it } from "node:test";
 import { faker } from "@faker-js/faker";
 import { Effect } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import {
-	AlreadyReviewed,
-	HostError,
-	Refused,
-	TooLarge,
-} from "../../domain/errors.ts";
+import { HostError, Refused, TooLarge } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import {
@@ -25,13 +20,11 @@ type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[0]>;
 
 const OVERSIZED_FILES = 101;
 const HTTP_OK = 200;
-const REVIEWED_ID = 9;
 const CHANGED_FILES = 2;
 const ADDITIONS = 10;
 const DELETIONS = 4;
 const CHANGED_FILES_KEY = "changed_files";
 const MERGEABLE_STATE_KEY = "mergeable_state";
-const COMMIT_ID_KEY = "commit_id";
 const prUrl = TargetUrl.of("https://github.com/org/repo/pull/65/files?w=1");
 
 faker.seed(1);
@@ -53,8 +46,6 @@ const sampleReview: PullRequestReview = getPullsCreateReviewResponseMock({
 
 const clientWith = (overrides: Partial<GitHubClient> = {}): GitHubClient => ({
 	getPull: (): Effect.Effect<PullRequest, Error> => Effect.succeed(samplePr),
-	listReviews: (): Effect.Effect<readonly PullRequestReview[], Error> =>
-		Effect.succeed([]),
 	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
 	createReview: (): Effect.Effect<PullRequestReview, Error> =>
@@ -98,19 +89,14 @@ it("getChange fetches base and head zipballs for an open reviewable PR", async (
 	);
 });
 
-it("getChange rejects already-reviewed, closed, oversized, and failing PRs", async () => {
-	const reviewedEntry: PullRequestReview = {
-		...sampleReview,
-		id: REVIEWED_ID,
-		state: "CHANGES_REQUESTED",
-		[COMMIT_ID_KEY]: "head222",
-		body: "**Verdict: request-changes**",
-	};
-
+it("getChange rejects closed, dirty, oversized, and failing PRs", async () => {
 	const results = await Promise.all([
-		failureOf({ listReviews: () => Effect.succeed([reviewedEntry]) }),
 		failureOf({
 			getPull: () => Effect.succeed({ ...samplePr, state: "closed" }),
+		}),
+		failureOf({
+			getPull: () =>
+				Effect.succeed({ ...samplePr, [MERGEABLE_STATE_KEY]: "dirty" }),
 		}),
 		failureOf({
 			getPull: () =>
@@ -120,7 +106,7 @@ it("getChange rejects already-reviewed, closed, oversized, and failing PRs", asy
 	]);
 
 	assert.deepEqual(results, [
-		AlreadyReviewed,
+		Refused,
 		Refused,
 		TooLarge,
 		HostError.withDetails("boom"),
@@ -132,8 +118,6 @@ const zipApi = (
 	seen: (readonly [string, string, string])[],
 ): GeneratedGitHubApi => ({
 	pullsGet: (): ReturnType<GeneratedGitHubApi["pullsGet"]> =>
-		Promise.reject(new Error("unused")),
-	pullsListReviews: (): ReturnType<GeneratedGitHubApi["pullsListReviews"]> =>
 		Promise.reject(new Error("unused")),
 	pullsCreateReview: (): ReturnType<GeneratedGitHubApi["pullsCreateReview"]> =>
 		Promise.reject(new Error("unused")),

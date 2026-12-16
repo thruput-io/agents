@@ -46,20 +46,14 @@ class AzureHost implements Host {
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
 		return encodeAddress(url).pipe(
 			Effect.flatMap((coords) =>
-				decodeChange(
-					url,
+				decodeChange(url, this.client.getPull(coords), ([baseSha, headSha]) =>
 					Effect.all(
-						[this.client.getPull(coords), this.client.listThreads(coords)],
+						[
+							this.client.downloadZipball(coords, baseSha),
+							this.client.downloadZipball(coords, headSha),
+						],
 						{ concurrency: "unbounded" },
 					),
-					([baseSha, headSha]) =>
-						Effect.all(
-							[
-								this.client.downloadZipball(coords, baseSha),
-								this.client.downloadZipball(coords, headSha),
-							],
-							{ concurrency: "unbounded" },
-						),
 				),
 			),
 		);

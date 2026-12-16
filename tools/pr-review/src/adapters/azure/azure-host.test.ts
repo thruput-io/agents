@@ -3,14 +3,13 @@ import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { AlreadyReviewed, HostError, Refused } from "../../domain/errors.ts";
+import { HostError, Refused } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import type {
 	Attachment,
 	GitPullRequest,
 	GitPullRequestCommentThread,
-	PullRequestThreadsList200,
 } from "../../generated/adapters/azure/client.g.ts";
 import { type AzureClient, createAzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
@@ -32,8 +31,6 @@ const samplePr: GitPullRequest = {
 
 const clientWith = (overrides: Partial<AzureClient> = {}): AzureClient => ({
 	getPull: (): Effect.Effect<GitPullRequest, Error> => Effect.succeed(samplePr),
-	listThreads: (): Effect.Effect<PullRequestThreadsList200, Error> =>
-		Effect.succeed({ value: [] }),
 	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "src/a.cs": strToU8("class A {}") })),
 	createThread: (): Effect.Effect<GitPullRequestCommentThread, Error> =>
@@ -71,19 +68,8 @@ it("getChange fetches base and head zipballs for an active Azure PR", async () =
 	);
 });
 
-it("getChange rejects already-reviewed, conflicted, completed, and failing PRs", async () => {
-	const reviewedThreads: PullRequestThreadsList200 = {
-		value: [
-			{
-				id: 1,
-				isDeleted: false,
-				comments: [{ content: "**Verdict: approve**\n\nChecked at head222" }],
-			},
-		],
-	};
-
+it("getChange rejects conflicted, completed, and failing PRs", async () => {
 	const results = await Promise.all([
-		failureOf({ listThreads: () => Effect.succeed(reviewedThreads) }),
 		failureOf({
 			getPull: () => Effect.succeed({ ...samplePr, status: "completed" }),
 		}),
@@ -93,19 +79,13 @@ it("getChange rejects already-reviewed, conflicted, completed, and failing PRs",
 		failureOf({ getPull: () => Effect.fail(new Error("boom")) }),
 	]);
 
-	assert.deepEqual(results, [
-		AlreadyReviewed,
-		Refused,
-		Refused,
-		HostError.withDetails("boom"),
-	]);
+	assert.deepEqual(results, [Refused, Refused, HostError.withDetails("boom")]);
 });
 
 const unused = (): Promise<never> => Promise.reject(new Error("unused"));
 
 const unusedApi: GeneratedAzureApi = {
 	pullRequestsGetPullRequest: unused,
-	pullRequestThreadsList: unused,
 	itemsList: unused,
 	pullRequestThreadsCreate: unused,
 	pullRequestAttachmentsCreate: unused,

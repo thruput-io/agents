@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { Archive } from "../../domain/archive.ts";
 import {
-	AlreadyReviewed,
 	HostError,
 	Refused,
 	TooLarge,
@@ -10,14 +9,8 @@ import {
 import type { NotReviewable } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
-import type {
-	PullRequest,
-	PullRequestReview,
-} from "../../generated/adapters/github/client.g.ts";
-import {
-	PullsGetResponse,
-	PullsListReviewsResponse,
-} from "../../generated/adapters/github/github.g.ts";
+import type { PullRequest } from "../../generated/adapters/github/client.g.ts";
+import { PullsGetResponse } from "../../generated/adapters/github/github.g.ts";
 
 const GITHUB_HOST = "github.com";
 const PR_PATH =
@@ -63,17 +56,7 @@ const encode = (
 
 const checkReviewable = (
 	pr: PullRequest,
-	reviews: readonly PullRequestReview[],
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
-	const reviewed = reviews.some(
-		(review) =>
-			review.commit_id === pr.head.sha &&
-			review.state !== "DISMISSED" &&
-			review.body.startsWith("**Verdict:"),
-	);
-	if (reviewed) {
-		return Effect.fail(AlreadyReviewed);
-	}
 	if (pr.state !== "open" || pr.mergeable_state === "dirty") {
 		return Effect.fail(Refused);
 	}
@@ -90,26 +73,19 @@ const checkReviewable = (
 
 const decode = (
 	url: TargetUrl,
-	fetched: Effect.Effect<
-		readonly [PullRequest, readonly PullRequestReview[]],
-		Error
-	>,
+	fetched: Effect.Effect<PullRequest, Error>,
 	load: (
 		refs: readonly [string, string],
 	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
 ): Effect.Effect<PackagedChange, NotReviewable> =>
 	fetched.pipe(
 		Effect.mapError(hostError),
-		Effect.flatMap(([rawPull, rawReviews]) =>
-			Effect.try(
-				() =>
-					[
-						PullsGetResponse.decode(rawPull),
-						PullsListReviewsResponse.decode([...rawReviews]),
-					] as const,
-			).pipe(Effect.mapError(hostError)),
+		Effect.flatMap((rawPull) =>
+			Effect.try(() => PullsGetResponse.decode(rawPull)).pipe(
+				Effect.mapError(hostError),
+			),
 		),
-		Effect.flatMap(([pr, reviews]) => checkReviewable(pr, reviews)),
+		Effect.flatMap(checkReviewable),
 		Effect.map(
 			(refs): PackagedChange => ({
 				readArchives: (): Effect.Effect<

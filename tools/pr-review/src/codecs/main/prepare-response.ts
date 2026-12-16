@@ -14,7 +14,6 @@ const failureCode = (
 
 	return failure.match({
 		unknownFormat: () => codes.unknownFormat,
-		alreadyReviewed: () => codes.alreadyReviewed,
 		tooLarge: () => codes.tooLarge,
 		refused: () => codes.refused,
 		hostError: () => codes.hostError,

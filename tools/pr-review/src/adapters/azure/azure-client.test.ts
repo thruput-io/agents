@@ -30,10 +30,6 @@ const wirePull: GitPullRequest = {
 	lastMergeTargetCommit: { commitId: "b1" },
 };
 
-const wireThreads = {
-	value: [{ id: 7, isDeleted: false, comments: [{ content: "note" }] }],
-};
-
 const sampleInlineThread: GitPullRequestCommentThread = {
 	comments: [
 		{ parentCommentId: 0, commentType: CommentCommentType.text, content: "ok" },
@@ -53,9 +49,6 @@ const okApi: GeneratedAzureApi = {
 	pullRequestsGetPullRequest: (): ReturnType<
 		GeneratedAzureApi["pullRequestsGetPullRequest"]
 	> => ok(wirePull),
-	pullRequestThreadsList: (): ReturnType<
-		GeneratedAzureApi["pullRequestThreadsList"]
-	> => ok(wireThreads),
 	itemsList: (): ReturnType<GeneratedAzureApi["itemsList"]> => ok(new Blob([])),
 	pullRequestThreadsCreate: (): ReturnType<
 		GeneratedAzureApi["pullRequestThreadsCreate"]
@@ -88,9 +81,8 @@ it("createAzureClient decodes generated responses and fails on HTTP errors", asy
 	const target = Effect.runSync(encode(prUrl));
 	const okClient = createAzureClient(okApi);
 	const failClient = createAzureClient(failingApi);
-	const [pr, threads, created, attachment] = await Promise.all([
+	const [pr, created, attachment] = await Promise.all([
 		Effect.runPromise(okClient.getPull(target)),
-		Effect.runPromise(okClient.listThreads(target)),
 		Effect.runPromise(okClient.createThread(target, sampleInlineThread)),
 		Effect.runPromise(
 			okClient.createAttachment(target, ["review-ledger-h2.txt", "ledger"]),
@@ -104,11 +96,10 @@ it("createAzureClient decodes generated responses and fails on HTTP errors", asy
 	assert.deepEqual(
 		[
 			pr.lastMergeSourceCommit?.commitId,
-			threads.value[0]?.comments?.[0]?.content,
 			created.id,
 			attachment.displayName,
 			bad instanceof Error,
 		],
-		["h2", "note", CREATED_THREAD_ID, "review-ledger-h2.txt", true],
+		["h2", CREATED_THREAD_ID, "review-ledger-h2.txt", true],
 	);
 });

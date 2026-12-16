@@ -10,7 +10,6 @@ import type {
 	GitPullRequest,
 	GitPullRequestCommentThread,
 	IdentityRefWithVote,
-	PullRequestThreadsList200,
 } from "../../generated/adapters/azure/client.g.ts";
 import type { AzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
@@ -59,8 +58,6 @@ interface RecordedAzure {
 
 const recordingClient = (recorded: RecordedAzure): AzureClient => ({
 	getPull: (): Effect.Effect<GitPullRequest, Error> => Effect.succeed(samplePr),
-	listThreads: (): Effect.Effect<PullRequestThreadsList200, Error> =>
-		Effect.succeed({ value: [] }),
 	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
 	createThread: (

@@ -4,7 +4,6 @@ import type {
 	GitPullRequest,
 	GitPullRequestCommentThread,
 	IdentityRefWithVote,
-	PullRequestThreadsList200,
 } from "../../generated/adapters/azure/client.g.ts";
 import {
 	API_VERSION,
@@ -21,9 +20,6 @@ interface AzureClient {
 	readonly getPull: (
 		coords: AzureCoords,
 	) => Effect.Effect<GitPullRequest, Error>;
-	readonly listThreads: (
-		coords: AzureCoords,
-	) => Effect.Effect<PullRequestThreadsList200, Error>;
 	readonly downloadZipball: (
 		coords: AzureCoords,
 		sha: string,
@@ -69,23 +65,11 @@ const fetchPull = (
 		api.pullRequestsGetPullRequest(org, proj, repo, prId, API_VERSION, init),
 	).pipe(Effect.map((res) => res.data));
 
-const fetchThreads = (
-	api: GeneratedAzureApi,
-	[org, proj, repo, prId]: AzureCoords,
-): Effect.Effect<PullRequestThreadsList200, Error> =>
-	checkOk((init) =>
-		api.pullRequestThreadsList(org, proj, repo, prId, API_VERSION, init),
-	).pipe(Effect.map((res) => res.data));
-
 const createAzureClient = (
 	api: GeneratedAzureApi = generatedApi,
 ): AzureClient => ({
 	getPull: (coords: AzureCoords): Effect.Effect<GitPullRequest, Error> =>
 		fetchPull(api, coords),
-	listThreads: (
-		coords: AzureCoords,
-	): Effect.Effect<PullRequestThreadsList200, Error> =>
-		fetchThreads(api, coords),
 	downloadZipball: (
 		coords: AzureCoords,
 		sha: string,
