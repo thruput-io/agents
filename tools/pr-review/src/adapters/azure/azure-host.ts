@@ -16,7 +16,10 @@ import type {
 	UnknownFormat,
 	Verdict,
 } from "../../domain/index.ts";
-import type { CreatedThread } from "../../generated/adapters/azure/client.g.ts";
+import type {
+	GitPullRequestCommentThread,
+	IdentityRefWithVote,
+} from "../../generated/adapters/azure/client.g.ts";
 import type { AzureClient } from "./azure-client.ts";
 
 type AzureCoords = readonly [string, string, string, number];
@@ -74,26 +77,36 @@ class AzureHost implements Host {
 		);
 	}
 
+	private postThreadsAndVote(
+		coords: AzureCoords,
+		threads: readonly GitPullRequestCommentThread[],
+		[reviewerId, vote]: readonly [string, IdentityRefWithVote],
+	): Effect.Effect<readonly GitPullRequestCommentThread[], Error> {
+		return Effect.all(
+			threads.map((thread) => this.client.createThread(coords, thread)),
+			{ concurrency: "unbounded" },
+		).pipe(
+			Effect.flatMap((created) =>
+				this.client.castVote(coords, reviewerId, vote).pipe(Effect.as(created)),
+			),
+		);
+	}
+
 	private submitReview(
 		coords: AzureCoords,
 		verdicts: readonly Verdict[],
-	): Effect.Effect<readonly CreatedThread[], Error | HostError> {
-		return Effect.all(
-			[this.client.getPull(coords), this.client.getConnectionData(coords)],
-			{ concurrency: "unbounded" },
-		).pipe(
-			Effect.flatMap(([pr, connection]) =>
-				encodeReview([pr, connection], verdicts),
-			),
-			Effect.flatMap(([reviewerId, threads, vote]) =>
-				Effect.all(
-					threads.map((thread) => this.client.createThread(coords, thread)),
-					{ concurrency: "unbounded" },
-				).pipe(
-					Effect.flatMap((created) =>
-						this.client
-							.castVote(coords, reviewerId, vote)
-							.pipe(Effect.as(created)),
+	): Effect.Effect<readonly GitPullRequestCommentThread[], Error | HostError> {
+		return this.client.getPull(coords).pipe(
+			Effect.flatMap((pr) => encodeReview(pr, verdicts)),
+			Effect.flatMap(([ledgerFile, inlineThreads, finalize, vote]) =>
+				this.client.createAttachment(coords, ledgerFile).pipe(
+					Effect.flatMap(finalize),
+					Effect.flatMap(([reviewerId, summaryThread]) =>
+						this.postThreadsAndVote(
+							coords,
+							[...inlineThreads, summaryThread],
+							[reviewerId, vote],
+						),
 					),
 				),
 			),

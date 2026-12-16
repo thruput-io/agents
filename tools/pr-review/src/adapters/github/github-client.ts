@@ -1,10 +1,8 @@
-import { env } from "node:process";
-import { Effect } from "effect";
+import { Config, Effect } from "effect";
 import {
-	type CreatedReview,
-	type CreateReviewBody,
 	type PullRequest,
 	type PullRequestReview,
+	type PullsCreateReviewBody,
 	pullsCreateReview,
 	pullsGet,
 	pullsListReviews,
@@ -25,8 +23,8 @@ interface GitHubClient {
 	) => Effect.Effect<Uint8Array, Error>;
 	readonly createReview: (
 		coords: readonly [string, string, number],
-		body: CreateReviewBody,
-	) => Effect.Effect<CreatedReview, Error>;
+		body: PullsCreateReviewBody,
+	) => Effect.Effect<PullRequestReview, Error>;
 }
 
 interface GeneratedGitHubApi {
@@ -37,8 +35,7 @@ interface GeneratedGitHubApi {
 }
 
 const GH_TOKEN_KEY = "GH_TOKEN";
-const HTTP_OK_MIN = 200;
-const HTTP_OK_MAX = 300;
+const HTTP_OK = 200;
 
 const generatedApi: GeneratedGitHubApi = {
 	pullsGet,
@@ -47,29 +44,38 @@ const generatedApi: GeneratedGitHubApi = {
 	pullsCreateReview,
 };
 
-const requestInit = (): RequestInit => {
-	const base: Record<string, string> = {
-		accept: "application/vnd.github+json",
-		"x-github-api-version": "2022-11-28",
-		"user-agent": "thruput-review-tool",
-	};
-	const token = env[GH_TOKEN_KEY];
+const readConfig: typeof Config.String = Config.String;
 
-	if (token !== undefined && token.length > 0) {
-		return { headers: { ...base, authorization: `Bearer ${token}` } };
-	}
+const readToken = (): Effect.Effect<string> =>
+	Effect.gen(function* loadToken() {
+		return yield* readConfig(GH_TOKEN_KEY).pipe(Config.withDefault(""));
+	}).pipe(Effect.orElseSucceed(() => ""));
 
-	return { headers: base };
-};
+const requestInit = (): Effect.Effect<RequestInit> =>
+	readToken().pipe(
+		Effect.map((token): RequestInit => {
+			const base: Record<string, string> = {
+				accept: "application/vnd.github+json",
+				"x-github-api-version": "2022-11-28",
+				"user-agent": "thruput-review-tool",
+			};
+			if (token.length > 0) {
+				return { headers: { ...base, authorization: `Bearer ${token}` } };
+			}
+			return { headers: base };
+		}),
+	);
 
 const httpError = (status: number): Error => new Error(`GitHub HTTP ${status}`);
 
-const checkStatus = <R extends { readonly status: number }>(
-	call: () => Promise<R>,
-): Effect.Effect<R, Error> =>
-	Effect.tryPromise(call).pipe(
+const checkOk = <R extends { readonly status: number }>(
+	call: (init: RequestInit) => Promise<R>,
+): Effect.Effect<Extract<R, { readonly status: 200 }>, Error> =>
+	requestInit().pipe(
+		Effect.flatMap((init) => Effect.tryPromise(() => call(init))),
 		Effect.filterOrFail(
-			(res) => res.status >= HTTP_OK_MIN && res.status < HTTP_OK_MAX,
+			(res): res is Extract<R, { readonly status: 200 }> =>
+				res.status === HTTP_OK,
 			(res) => httpError(res.status),
 		),
 	);
@@ -79,8 +85,8 @@ const fetchZipball = (
 	[owner, repo]: readonly [string, string],
 	ref: string,
 ): Effect.Effect<Uint8Array, Error> =>
-	checkStatus(() =>
-		api.reposDownloadZipballArchive(owner, repo, ref, requestInit()),
+	checkOk((init) =>
+		api.reposDownloadZipballArchive(owner, repo, ref, init),
 	).pipe(
 		Effect.flatMap((res) =>
 			Effect.tryPromise(async () =>
@@ -97,7 +103,7 @@ const createGitHubClient = (
 		string,
 		number,
 	]): Effect.Effect<PullRequest, Error> =>
-		checkStatus(() => api.pullsGet(owner, repo, num, requestInit())).pipe(
+		checkOk((init) => api.pullsGet(owner, repo, num, init)).pipe(
 			Effect.map((res) => res.data),
 		),
 	listReviews: ([owner, repo, num]: readonly [
@@ -105,8 +111,8 @@ const createGitHubClient = (
 		string,
 		number,
 	]): Effect.Effect<readonly PullRequestReview[], Error> =>
-		checkStatus(() =>
-			api.pullsListReviews(owner, repo, num, requestInit()),
+		checkOk((init) =>
+			api.pullsListReviews(owner, repo, num, undefined, init),
 		).pipe(Effect.map((res) => res.data)),
 	downloadZipball: (
 		coords: readonly [string, string],
@@ -114,11 +120,11 @@ const createGitHubClient = (
 	): Effect.Effect<Uint8Array, Error> => fetchZipball(api, coords, ref),
 	createReview: (
 		[owner, repo, num]: readonly [string, string, number],
-		body: CreateReviewBody,
-	): Effect.Effect<CreatedReview, Error> =>
-		checkStatus(() =>
-			api.pullsCreateReview(owner, repo, num, body, requestInit()),
-		).pipe(Effect.map((res) => res.data)),
+		body: PullsCreateReviewBody,
+	): Effect.Effect<PullRequestReview, Error> =>
+		checkOk((init) => api.pullsCreateReview(owner, repo, num, body, init)).pipe(
+			Effect.map((res) => res.data),
+		),
 });
 
 export type { GitHubClient };

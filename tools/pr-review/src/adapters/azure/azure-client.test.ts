@@ -3,7 +3,12 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { encode } from "../../codecs/adapters/azure-address.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import type { CreateThreadBody } from "../../generated/adapters/azure/client.g.ts";
+import {
+	CommentCommentType,
+	CommentThreadStatus,
+	type GitPullRequest,
+	type GitPullRequestCommentThread,
+} from "../../generated/adapters/azure/client.g.ts";
 import { createAzureClient } from "./azure-client.ts";
 
 type GeneratedAzureApi = NonNullable<Parameters<typeof createAzureClient>[0]>;
@@ -12,12 +17,13 @@ const VIOLATION_LINE = 23;
 const VOTE_APPROVE = 10;
 const CREATED_THREAD_ID = 99;
 const HTTP_OK = 200;
+const HTTP_CREATED = 201;
 
 const prUrl = TargetUrl.of(
 	"https://dev.azure.com/org/proj/_git/repo/pullrequest/42",
 );
 
-const wirePull = {
+const wirePull: GitPullRequest = {
 	status: "active",
 	mergeStatus: "succeeded",
 	lastMergeSourceCommit: { commitId: "h2" },
@@ -28,9 +34,11 @@ const wireThreads = {
 	value: [{ id: 7, isDeleted: false, comments: [{ content: "note" }] }],
 };
 
-const sampleInlineThread: CreateThreadBody = {
-	comments: [{ parentCommentId: 0, commentType: 1, content: "ok" }],
-	status: 1,
+const sampleInlineThread: GitPullRequestCommentThread = {
+	comments: [
+		{ parentCommentId: 0, commentType: CommentCommentType.text, content: "ok" },
+	],
+	status: CommentThreadStatus.active,
 	threadContext: {
 		filePath: "/src/a.cs",
 		rightFileStart: { line: VIOLATION_LINE, offset: 1 },
@@ -42,56 +50,65 @@ const ok = <T>(data: T): Promise<{ status: 200; data: T; headers: Headers }> =>
 	Promise.resolve({ status: HTTP_OK, data, headers: new Headers() });
 
 const okApi: GeneratedAzureApi = {
-	pullRequestsGet: (): ReturnType<GeneratedAzureApi["pullRequestsGet"]> =>
-		ok(wirePull),
+	pullRequestsGetPullRequest: (): ReturnType<
+		GeneratedAzureApi["pullRequestsGetPullRequest"]
+	> => ok(wirePull),
 	pullRequestThreadsList: (): ReturnType<
 		GeneratedAzureApi["pullRequestThreadsList"]
 	> => ok(wireThreads),
-	itemsGet: (): ReturnType<GeneratedAzureApi["itemsGet"]> => ok(new Blob([])),
+	itemsList: (): ReturnType<GeneratedAzureApi["itemsList"]> => ok(new Blob([])),
 	pullRequestThreadsCreate: (): ReturnType<
 		GeneratedAzureApi["pullRequestThreadsCreate"]
 	> => ok({ id: CREATED_THREAD_ID }),
-	connectionDataGet: (): ReturnType<GeneratedAzureApi["connectionDataGet"]> =>
-		ok({ authenticatedUser: { id: "user-42" } }),
-	pullRequestReviewersVote: (): ReturnType<
-		GeneratedAzureApi["pullRequestReviewersVote"]
+	pullRequestAttachmentsCreate: (): ReturnType<
+		GeneratedAzureApi["pullRequestAttachmentsCreate"]
+	> =>
+		Promise.resolve({
+			status: HTTP_CREATED,
+			data: {
+				author: { id: "user-42" },
+				displayName: "review-ledger-h2.txt",
+				url: "https://dev.azure.com/org/proj/_apis/git/attachments/review-ledger-h2.txt",
+			},
+			headers: new Headers(),
+		}),
+	pullRequestReviewersCreatePullRequestReviewer: (): ReturnType<
+		GeneratedAzureApi["pullRequestReviewersCreatePullRequestReviewer"]
 	> => ok({ vote: VOTE_APPROVE }),
 };
 
 const failingApi: GeneratedAzureApi = {
 	...okApi,
-	pullRequestsGet: (): ReturnType<GeneratedAzureApi["pullRequestsGet"]> =>
-		Promise.reject(new Error("400")),
+	pullRequestsGetPullRequest: (): ReturnType<
+		GeneratedAzureApi["pullRequestsGetPullRequest"]
+	> => Promise.reject(new Error("400")),
 };
 
-it("createAzureClient decodes generated responses and fails with HostError on HTTP errors", async () => {
+it("createAzureClient decodes generated responses and fails on HTTP errors", async () => {
 	const target = Effect.runSync(encode(prUrl));
 	const okClient = createAzureClient(okApi);
 	const failClient = createAzureClient(failingApi);
-
-	const pr = await Effect.runPromise(okClient.getPull(target));
-	const threads = await Effect.runPromise(okClient.listThreads(target));
-	const created = await Effect.runPromise(
-		okClient.createThread(target, sampleInlineThread),
-	);
-	const connection = await Effect.runPromise(
-		okClient.getConnectionData(target),
-	);
+	const [pr, threads, created, attachment] = await Promise.all([
+		Effect.runPromise(okClient.getPull(target)),
+		Effect.runPromise(okClient.listThreads(target)),
+		Effect.runPromise(okClient.createThread(target, sampleInlineThread)),
+		Effect.runPromise(
+			okClient.createAttachment(target, ["review-ledger-h2.txt", "ledger"]),
+		),
+	]);
 	await Effect.runPromise(
-		okClient.castVote(target, connection.authenticatedUser.id, {
-			vote: VOTE_APPROVE,
-		}),
+		okClient.castVote(target, "user-42", { vote: VOTE_APPROVE }),
 	);
 	const bad = await Effect.runPromise(Effect.flip(failClient.getPull(target)));
 
 	assert.deepEqual(
 		[
-			pr.lastMergeSourceCommit.commitId,
-			threads.value[0]?.comments[0]?.content,
+			pr.lastMergeSourceCommit?.commitId,
+			threads.value[0]?.comments?.[0]?.content,
 			created.id,
-			connection.authenticatedUser.id,
+			attachment.displayName,
 			bad instanceof Error,
 		],
-		["h2", "note", CREATED_THREAD_ID, "user-42", true],
+		["h2", "note", CREATED_THREAD_ID, "review-ledger-h2.txt", true],
 	);
 });

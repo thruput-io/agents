@@ -1,16 +1,14 @@
 import { Effect } from "effect";
 import type {
-	ConnectionData,
-	CreatedThread,
-	CreateThreadBody,
-	VoteBody,
+	Attachment,
+	GitPullRequestCommentThread,
+	IdentityRefWithVote,
 } from "../../generated/adapters/azure/client.g.ts";
 import {
 	API_VERSION,
-	CONNECTION_VERSION,
-	checkStatus,
+	checkCreated,
+	checkOk,
 	type GeneratedAzureApi,
-	requestInit,
 } from "./azure-http.ts";
 
 type AzureCoords = readonly [string, string, string, number];
@@ -18,9 +16,9 @@ type AzureCoords = readonly [string, string, string, number];
 const postThread = (
 	api: GeneratedAzureApi,
 	[org, proj, repo, prId]: AzureCoords,
-	body: CreateThreadBody,
-): Effect.Effect<CreatedThread, Error> =>
-	checkStatus(() =>
+	body: GitPullRequestCommentThread,
+): Effect.Effect<GitPullRequestCommentThread, Error> =>
+	checkOk((init) =>
 		api.pullRequestThreadsCreate(
 			org,
 			proj,
@@ -28,25 +26,35 @@ const postThread = (
 			prId,
 			body,
 			API_VERSION,
-			requestInit(),
+			init,
 		),
 	).pipe(Effect.map((res) => res.data));
 
-const fetchConnectionData = (
+const postAttachment = (
 	api: GeneratedAzureApi,
-	[org]: AzureCoords,
-): Effect.Effect<ConnectionData, Error> =>
-	checkStatus(() =>
-		api.connectionDataGet(org, CONNECTION_VERSION, requestInit()),
+	[org, proj, repo, prId]: AzureCoords,
+	[fileName, content]: readonly [string, string],
+): Effect.Effect<Attachment, Error> =>
+	checkCreated((init) =>
+		api.pullRequestAttachmentsCreate(
+			org,
+			proj,
+			repo,
+			prId,
+			fileName,
+			new Blob([content], { type: "application/octet-stream" }),
+			API_VERSION,
+			init,
+		),
 	).pipe(Effect.map((res) => res.data));
 
 const putVote = (
 	api: GeneratedAzureApi,
 	[org, proj, repo, prId]: AzureCoords,
-	[reviewerId, vote]: readonly [string, VoteBody],
+	[reviewerId, vote]: readonly [string, IdentityRefWithVote],
 ): Effect.Effect<void, Error> =>
-	checkStatus(() =>
-		api.pullRequestReviewersVote(
+	checkOk((init) =>
+		api.pullRequestReviewersCreatePullRequestReviewer(
 			org,
 			proj,
 			repo,
@@ -54,8 +62,8 @@ const putVote = (
 			reviewerId,
 			vote,
 			API_VERSION,
-			requestInit(),
+			init,
 		),
 	).pipe(Effect.asVoid);
 
-export { fetchConnectionData, postThread, putVote };
+export { postAttachment, postThread, putVote };

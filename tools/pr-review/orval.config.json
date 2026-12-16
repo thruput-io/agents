@@ -124,11 +124,10 @@
 	},
 	"github": {
 		"input": {
-			"target": "schemas/github.openapi.json",
-			"parserOptions": {
-				"externalRefs": {
-					"allow": []
-				}
+			"target": "../../skills/pr-review/references/hosts/github.openapi.json",
+			"filters": {
+				"mode": "include",
+				"tags": ["pulls", "repos"]
 			}
 		},
 		"output": {
@@ -136,12 +135,18 @@
 			"mode": "single",
 			"target": "src/generated/adapters/github/github.g.ts",
 			"override": {
+				"contentType": {
+					"exclude": [
+						"",
+						"application/vnd.github.diff",
+						"application/vnd.github.patch"
+					]
+				},
 				"zod": {
 					"version": 4,
 					"generateReusableSchemas": true,
 					"generateCompanionTypes": true,
-					"unsupported": "error",
-					"generateXor": true,
+					"unsupported": "warn",
 					"exactOptional": true
 				}
 			}
@@ -149,27 +154,52 @@
 	},
 	"githubClient": {
 		"input": {
-			"target": "schemas/github.openapi.json",
-			"parserOptions": {
-				"externalRefs": {
-					"allow": []
-				}
+			"target": "../../skills/pr-review/references/hosts/github.openapi.json",
+			"filters": {
+				"mode": "include",
+				"tags": ["pulls", "repos"]
 			}
 		},
 		"output": {
 			"client": "fetch",
 			"mode": "single",
 			"baseUrl": "https://api.github.com",
-			"target": "src/generated/adapters/github/client.g.ts"
+			"target": "src/generated/adapters/github/client.g.ts",
+			"mock": {
+				"inline": true,
+				"generators": [
+					{
+						"type": "faker"
+					}
+				]
+			},
+			"override": {
+				"contentType": {
+					"exclude": [
+						"",
+						"application/vnd.github.diff",
+						"application/vnd.github.patch"
+					]
+				},
+				"mock": {
+					"exactOptional": true,
+					"required": true
+				}
+			}
 		}
 	},
 	"azure": {
 		"input": {
-			"target": "schemas/azure.openapi.json",
-			"parserOptions": {
-				"externalRefs": {
-					"allow": []
-				}
+			"target": "../../skills/pr-review/references/hosts/azure-devops-git.json",
+			"filters": {
+				"mode": "include",
+				"tags": [
+					"Pull Requests",
+					"Pull Request Threads",
+					"Pull Request Reviewers",
+					"Pull Request Attachments",
+					"Items"
+				]
 			}
 		},
 		"output": {
@@ -181,8 +211,7 @@
 					"version": 4,
 					"generateReusableSchemas": true,
 					"generateCompanionTypes": true,
-					"unsupported": "error",
-					"generateXor": true,
+					"unsupported": "warn",
 					"exactOptional": true
 				}
 			}
@@ -190,11 +219,16 @@
 	},
 	"azureClient": {
 		"input": {
-			"target": "schemas/azure.openapi.json",
-			"parserOptions": {
-				"externalRefs": {
-					"allow": []
-				}
+			"target": "../../skills/pr-review/references/hosts/azure-devops-git.json",
+			"filters": {
+				"mode": "include",
+				"tags": [
+					"Pull Requests",
+					"Pull Request Threads",
+					"Pull Request Reviewers",
+					"Pull Request Attachments",
+					"Items"
+				]
 			}
 		},
 		"output": {

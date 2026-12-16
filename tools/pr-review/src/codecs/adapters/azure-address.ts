@@ -10,69 +10,84 @@ import type { NotReviewable } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 import {
-	PullRequestsGetResponse,
+	PullRequestsGetPullRequestResponse,
 	PullRequestThreadsListResponse,
 } from "../../generated/adapters/azure/azure.g.ts";
 import type {
-	AzurePullRequest,
-	AzureThreadsList,
-	pullRequestsGet,
+	GitPullRequest,
+	PullRequestThreadsList200,
 } from "../../generated/adapters/azure/client.g.ts";
 
-const DEV_AZURE_PATH =
-	/^\/(?<org>[^/]+)\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<id>[1-9]\d*)(?:\/.*)?$/iu;
+const DEV_AZURE_HOST = "dev.azure.com";
+const PR_PATH =
+	/^\/(?<org>[^/]+)\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<pr>[1-9]\d*)(?:\/.*)?$/u;
+const DECIMAL_RADIX = 10;
 
-const hostError = (err: Error): HostError => HostError.fromCause(err);
 const unknownFormat = (): UnknownFormat => UnknownFormat;
+const hostError = (err: Error): HostError => HostError.fromCause(err);
 
-const isAzureUrl = (parsed: URL): boolean =>
-	parsed.protocol === "https:" && parsed.hostname === "dev.azure.com";
+const decodeSegment = (raw: string): Effect.Effect<string, UnknownFormat> =>
+	Effect.try({
+		try: () => decodeURIComponent(raw),
+		catch: unknownFormat,
+	}).pipe(Effect.filterOrFail((value) => value.length > 0, unknownFormat));
+
+const decodeGroups = (
+	groups: Record<string, string | undefined>,
+): Effect.Effect<readonly [string, string, string, number], UnknownFormat> => {
+	const { org, project, repo, pr } = groups;
+	if (!(org && project && repo && pr)) {
+		return Effect.fail(unknownFormat());
+	}
+	const pullRequestId = Number.parseInt(pr, DECIMAL_RADIX);
+	return Effect.all([
+		decodeSegment(org),
+		decodeSegment(project),
+		decodeSegment(repo),
+	]).pipe(
+		Effect.map(([o, p, r]): readonly [string, string, string, number] => [
+			o,
+			p,
+			r,
+			pullRequestId,
+		]),
+	);
+};
 
 const encode = (
 	url: TargetUrl,
-): Effect.Effect<
-	readonly [
-		Parameters<typeof pullRequestsGet>[0],
-		Parameters<typeof pullRequestsGet>[1],
-		Parameters<typeof pullRequestsGet>[2],
-		Parameters<typeof pullRequestsGet>[3],
-	],
-	UnknownFormat
-> =>
+): Effect.Effect<readonly [string, string, string, number], UnknownFormat> =>
 	Effect.try({
 		try: () => new URL(url.address()),
 		catch: unknownFormat,
 	}).pipe(
-		Effect.filterOrFail(isAzureUrl, unknownFormat),
-		Effect.flatMap((parsed) => {
-			const groups = DEV_AZURE_PATH.exec(parsed.pathname)?.groups;
-
-			if (groups === undefined) {
-				return Effect.fail(UnknownFormat);
-			}
-
-			const { org, project, repo, id } = groups;
-
-			if (
-				org === undefined ||
-				project === undefined ||
-				repo === undefined ||
-				id === undefined
-			) {
-				return Effect.fail(UnknownFormat);
-			}
-
-			return Effect.succeed([org, project, repo, Number(id)] as const);
-		}),
+		Effect.filterOrFail(
+			(parsed) =>
+				(parsed.protocol === "https:" || parsed.protocol === "http:") &&
+				parsed.hostname.toLowerCase() === DEV_AZURE_HOST,
+			unknownFormat,
+		),
+		Effect.flatMap((parsed) =>
+			Effect.fromNullishOr(PR_PATH.exec(parsed.pathname)?.groups).pipe(
+				Effect.mapError(unknownFormat),
+			),
+		),
+		Effect.flatMap(decodeGroups),
 	);
 
 const checkReviewable = (
-	pr: AzurePullRequest,
-	threads: AzureThreadsList,
+	pr: GitPullRequest,
+	threads: PullRequestThreadsList200,
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
-	const headSha = pr.lastMergeSourceCommit.commitId;
+	const headSha = pr.lastMergeSourceCommit?.commitId;
+	const baseSha = pr.lastMergeTargetCommit?.commitId;
+	if (!(headSha && baseSha)) {
+		return Effect.fail(
+			HostError.withDetails("pull request missing commit SHAs"),
+		);
+	}
 	const reviewed = threads.value.some((thread) => {
-		const content = thread.comments[0]?.content;
+		const content = thread.comments?.[0]?.content;
 		return (
 			thread.isDeleted !== true &&
 			typeof content === "string" &&
@@ -80,21 +95,21 @@ const checkReviewable = (
 			content.includes(headSha)
 		);
 	});
-
 	if (reviewed) {
 		return Effect.fail(AlreadyReviewed);
 	}
-
 	if (pr.status !== "active" || pr.mergeStatus === "conflicts") {
 		return Effect.fail(Refused);
 	}
-
-	return Effect.succeed([pr.lastMergeTargetCommit.commitId, headSha] as const);
+	return Effect.succeed([baseSha, headSha] as const);
 };
 
 const decode = (
 	url: TargetUrl,
-	fetched: Effect.Effect<readonly [AzurePullRequest, AzureThreadsList], Error>,
+	fetched: Effect.Effect<
+		readonly [GitPullRequest, PullRequestThreadsList200],
+		Error
+	>,
 	load: (
 		refs: readonly [string, string],
 	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
@@ -105,7 +120,7 @@ const decode = (
 			Effect.try(
 				() =>
 					[
-						PullRequestsGetResponse.decode(rawPull),
+						PullRequestsGetPullRequestResponse.decode(rawPull),
 						PullRequestThreadsListResponse.decode(rawThreads),
 					] as const,
 			).pipe(Effect.mapError(hostError)),

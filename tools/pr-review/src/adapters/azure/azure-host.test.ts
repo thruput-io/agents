@@ -7,24 +7,23 @@ import { AlreadyReviewed, HostError, Refused } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import type {
-	AzurePullRequest,
-	AzureThreadsList,
-	ConnectionData,
-	CreatedThread,
+	Attachment,
+	GitPullRequest,
+	GitPullRequestCommentThread,
+	PullRequestThreadsList200,
 } from "../../generated/adapters/azure/client.g.ts";
 import { type AzureClient, createAzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
-import { checkStatus } from "./azure-http.ts";
-
-type GeneratedAzureApi = NonNullable<Parameters<typeof createAzureClient>[0]>;
+import { checkOk, type GeneratedAzureApi } from "./azure-http.ts";
 
 const HTTP_OK = 200;
 const HTTP_NON_AUTHORITATIVE = 203;
+
 const prUrl = TargetUrl.of(
 	"https://dev.azure.com/org/proj/_git/repo/pullrequest/42",
 );
 
-const samplePr: AzurePullRequest = {
+const samplePr: GitPullRequest = {
 	status: "active",
 	mergeStatus: "succeeded",
 	lastMergeTargetCommit: { commitId: "base111" },
@@ -32,16 +31,19 @@ const samplePr: AzurePullRequest = {
 };
 
 const clientWith = (overrides: Partial<AzureClient> = {}): AzureClient => ({
-	getPull: (): Effect.Effect<AzurePullRequest, Error> =>
-		Effect.succeed(samplePr),
-	listThreads: (): Effect.Effect<AzureThreadsList, Error> =>
+	getPull: (): Effect.Effect<GitPullRequest, Error> => Effect.succeed(samplePr),
+	listThreads: (): Effect.Effect<PullRequestThreadsList200, Error> =>
 		Effect.succeed({ value: [] }),
 	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "src/a.cs": strToU8("class A {}") })),
-	createThread: (): Effect.Effect<CreatedThread, Error> =>
+	createThread: (): Effect.Effect<GitPullRequestCommentThread, Error> =>
 		Effect.succeed({ id: 1 }),
-	getConnectionData: (): Effect.Effect<ConnectionData, Error> =>
-		Effect.succeed({ authenticatedUser: { id: "rev-1" } }),
+	createAttachment: (): Effect.Effect<Attachment, Error> =>
+		Effect.succeed({
+			author: { id: "rev-1" },
+			displayName: "ledger.txt",
+			url: "https://ado/ledger.txt",
+		}),
 	castVote: (): Effect.Effect<void, Error> => Effect.void,
 	...overrides,
 });
@@ -70,7 +72,7 @@ it("getChange fetches base and head zipballs for an active Azure PR", async () =
 });
 
 it("getChange rejects already-reviewed, conflicted, completed, and failing PRs", async () => {
-	const reviewedThreads: AzureThreadsList = {
+	const reviewedThreads: PullRequestThreadsList200 = {
 		value: [
 			{
 				id: 1,
@@ -102,22 +104,22 @@ it("getChange rejects already-reviewed, conflicted, completed, and failing PRs",
 const unused = (): Promise<never> => Promise.reject(new Error("unused"));
 
 const unusedApi: GeneratedAzureApi = {
-	pullRequestsGet: unused,
+	pullRequestsGetPullRequest: unused,
 	pullRequestThreadsList: unused,
-	itemsGet: unused,
+	itemsList: unused,
 	pullRequestThreadsCreate: unused,
-	connectionDataGet: unused,
-	pullRequestReviewersVote: unused,
+	pullRequestAttachmentsCreate: unused,
+	pullRequestReviewersCreatePullRequestReviewer: unused,
 };
 
-it("createAzureClient downloads zipball via generated itemsGet endpoint", async () => {
+it("createAzureClient downloads zipball via generated itemsList endpoint", async () => {
 	const rawZip = zipSync({ "src/a.cs": strToU8("class A {}") });
-	const seen: string[] = [];
+	const seen: (string | undefined)[] = [];
 	const okClient = createAzureClient({
 		...unusedApi,
-		itemsGet: (
-			...args: Parameters<GeneratedAzureApi["itemsGet"]>
-		): ReturnType<GeneratedAzureApi["itemsGet"]> => {
+		itemsList: (
+			...args: Parameters<GeneratedAzureApi["itemsList"]>
+		): ReturnType<GeneratedAzureApi["itemsList"]> => {
 			seen.push(args[3].$format);
 			return Promise.resolve({
 				status: HTTP_OK,
@@ -141,10 +143,10 @@ it("createAzureClient downloads zipball via generated itemsGet endpoint", async 
 	);
 });
 
-it("checkStatus rejects HTTP 203 sign-in pages", async () => {
+it("checkOk rejects HTTP 203 sign-in pages", async () => {
 	const signInFail = await Effect.runPromise(
 		Effect.flip(
-			checkStatus(() => Promise.resolve({ status: HTTP_NON_AUTHORITATIVE })),
+			checkOk(() => Promise.resolve({ status: HTTP_NON_AUTHORITATIVE })),
 		),
 	);
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
+import { faker } from "@faker-js/faker";
 import { Effect } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import {
@@ -11,38 +12,44 @@ import {
 } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import type {
-	CreatedReview,
-	PullRequest,
-	PullRequestReview,
+import {
+	getPullsCreateReviewResponseMock,
+	getPullsGetResponseMock,
+	type PullRequest,
+	type PullRequestReview,
 } from "../../generated/adapters/github/client.g.ts";
 import { createGitHubClient, type GitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
 type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[0]>;
 
-const OVERSIZED_FILES = 51;
-const HTML_URL_KEY = "html_url";
+const OVERSIZED_FILES = 101;
+const HTTP_OK = 200;
+const REVIEWED_ID = 9;
+const CHANGED_FILES = 2;
+const ADDITIONS = 10;
+const DELETIONS = 4;
 const CHANGED_FILES_KEY = "changed_files";
 const MERGEABLE_STATE_KEY = "mergeable_state";
 const COMMIT_ID_KEY = "commit_id";
 const prUrl = TargetUrl.of("https://github.com/org/repo/pull/65/files?w=1");
 
+faker.seed(1);
+const basePr = getPullsGetResponseMock();
 const samplePr: PullRequest = {
+	...basePr,
 	state: "open",
 	[MERGEABLE_STATE_KEY]: "clean",
-	[CHANGED_FILES_KEY]: 2,
-	additions: 10,
-	deletions: 4,
-	base: { sha: "base111" },
-	head: { sha: "head222" },
+	[CHANGED_FILES_KEY]: CHANGED_FILES,
+	additions: ADDITIONS,
+	deletions: DELETIONS,
+	base: { ...basePr.base, sha: "base111" },
+	head: { ...basePr.head, sha: "head222" },
 };
-
-const createdReview: CreatedReview = {
+const sampleReview: PullRequestReview = getPullsCreateReviewResponseMock({
 	id: 1,
 	state: "COMMENTED",
-	[HTML_URL_KEY]: "https://gh/r/1",
-};
+});
 
 const clientWith = (overrides: Partial<GitHubClient> = {}): GitHubClient => ({
 	getPull: (): Effect.Effect<PullRequest, Error> => Effect.succeed(samplePr),
@@ -50,8 +57,8 @@ const clientWith = (overrides: Partial<GitHubClient> = {}): GitHubClient => ({
 		Effect.succeed([]),
 	downloadZipball: (): Effect.Effect<Uint8Array, Error> =>
 		Effect.succeed(zipSync({ "a.ts": strToU8("x") })),
-	createReview: (): Effect.Effect<CreatedReview, Error> =>
-		Effect.succeed(createdReview),
+	createReview: (): Effect.Effect<PullRequestReview, Error> =>
+		Effect.succeed(sampleReview),
 	...overrides,
 });
 
@@ -61,7 +68,19 @@ const failureOf = (overrides: Partial<GitHubClient>): Promise<NotReviewable> =>
 	);
 
 it("getChange fetches base and head zipballs for an open reviewable PR", async () => {
-	const host = GitHubHost.create(clientWith());
+	const downloaded: string[] = [];
+	const host = GitHubHost.create(
+		clientWith({
+			downloadZipball: (
+				_coords: readonly [string, string],
+				ref: string,
+			): Effect.Effect<Uint8Array, Error> =>
+				Effect.sync(() => {
+					downloaded.push(ref);
+					return zipSync({ "src/a.cs": strToU8(ref) });
+				}),
+		}),
+	);
 
 	const packaged = await Effect.runPromise(host.getChange(prUrl));
 	const [returnedUrl, base, head] = await Effect.runPromise(
@@ -71,20 +90,21 @@ it("getChange fetches base and head zipballs for an open reviewable PR", async (
 	assert.deepEqual(
 		[
 			returnedUrl,
-			base.readBytes((b) => b.byteLength > 0),
-			head.readBytes((b) => b.byteLength > 0),
+			downloaded,
+			base.readBytes((b) => Object.keys(unzipSync(b))),
+			head.readBytes((b) => Object.keys(unzipSync(b))),
 		],
-		[prUrl, true, true],
+		[prUrl, ["base111", "head222"], ["src/a.cs"], ["src/a.cs"]],
 	);
 });
 
 it("getChange rejects already-reviewed, closed, oversized, and failing PRs", async () => {
 	const reviewedEntry: PullRequestReview = {
-		id: 9,
+		...sampleReview,
+		id: REVIEWED_ID,
 		state: "CHANGES_REQUESTED",
 		[COMMIT_ID_KEY]: "head222",
 		body: "**Verdict: request-changes**",
-		[HTML_URL_KEY]: "https://gh/r/9",
 	};
 
 	const results = await Promise.all([
@@ -124,7 +144,7 @@ const zipApi = (
 	): ReturnType<GeneratedGitHubApi["reposDownloadZipballArchive"]> => {
 		seen.push([owner, repo, ref]);
 		return Promise.resolve({
-			status: 200,
+			status: HTTP_OK,
 			data: new Blob([Buffer.from(zip)]),
 			headers: new Headers(),
 		});
@@ -132,21 +152,26 @@ const zipApi = (
 });
 
 it("createGitHubClient strips zipball prefix via generated zipball endpoint", async () => {
+	const rawZip = zipSync({ "org-repo-abc123/src/a.cs": strToU8("class A {}") });
 	const seen: (readonly [string, string, string])[] = [];
-	const prefixedZip = zipSync({
-		"org-repo-abc/src/a.cs": strToU8("class A {}"),
-	});
-	const client = createGitHubClient(zipApi(prefixedZip, seen));
-	const host = GitHubHost.create({
-		...clientWith(),
-		downloadZipball: client.downloadZipball,
-	});
+	const okClient = createGitHubClient(zipApi(rawZip, seen));
 
-	const packaged = await Effect.runPromise(host.getChange(prUrl));
+	const packaged = await Effect.runPromise(
+		GitHubHost.create({
+			...clientWith(),
+			downloadZipball: okClient.downloadZipball,
+		}).getChange(prUrl),
+	);
 	const [, base] = await Effect.runPromise(packaged.readArchives());
 
 	assert.deepEqual(
-		[seen[0], base.readBytes((b) => Object.keys(unzipSync(b)))],
-		[["org", "repo", "base111"], ["src/a.cs"]],
+		[seen, base.readBytes((b) => Object.keys(unzipSync(b)))],
+		[
+			[
+				["org", "repo", "base111"],
+				["org", "repo", "head222"],
+			],
+			["src/a.cs"],
+		],
 	);
 });

@@ -1,89 +1,98 @@
 import { Buffer } from "node:buffer";
-import { env } from "node:process";
-import { Effect } from "effect";
+import { Config, Effect } from "effect";
 import {
-	connectionDataGet,
-	itemsGet,
-	pullRequestReviewersVote,
-	pullRequestsGet,
+	ItemsListRecursionLevel,
+	ItemsListVersionDescriptorVersionType,
+	itemsList,
+	pullRequestAttachmentsCreate,
+	pullRequestReviewersCreatePullRequestReviewer,
+	pullRequestsGetPullRequest,
 	pullRequestThreadsCreate,
 	pullRequestThreadsList,
 } from "../../generated/adapters/azure/client.g.ts";
 
 interface GeneratedAzureApi {
-	readonly pullRequestsGet: typeof pullRequestsGet;
+	readonly pullRequestsGetPullRequest: typeof pullRequestsGetPullRequest;
 	readonly pullRequestThreadsList: typeof pullRequestThreadsList;
-	readonly itemsGet: typeof itemsGet;
+	readonly itemsList: typeof itemsList;
 	readonly pullRequestThreadsCreate: typeof pullRequestThreadsCreate;
-	readonly connectionDataGet: typeof connectionDataGet;
-	readonly pullRequestReviewersVote: typeof pullRequestReviewersVote;
+	readonly pullRequestAttachmentsCreate: typeof pullRequestAttachmentsCreate;
+	readonly pullRequestReviewersCreatePullRequestReviewer: typeof pullRequestReviewersCreatePullRequestReviewer;
 }
 
 const ADO_PAT_KEY = "AZURE_DEVOPS_EXT_PAT";
-const HTTP_OK_MIN = 200;
-const HTTP_OK_MAX = 300;
-const HTTP_NON_AUTHORITATIVE = 203;
+const HTTP_OK = 200;
+const HTTP_CREATED = 201;
+const HTTP_ACCEPTED = 202;
 const API_VERSION = { "api-version": "7.1" } as const;
-const CONNECTION_VERSION = { "api-version": "7.1-preview.1" } as const;
 
 const generatedApi: GeneratedAzureApi = {
-	pullRequestsGet,
+	pullRequestsGetPullRequest,
 	pullRequestThreadsList,
-	itemsGet,
+	itemsList,
 	pullRequestThreadsCreate,
-	connectionDataGet,
-	pullRequestReviewersVote,
+	pullRequestAttachmentsCreate,
+	pullRequestReviewersCreatePullRequestReviewer,
 };
 
-const itemsParams = (sha: string): Parameters<typeof itemsGet>[3] => ({
+const itemsParams = (sha: string): Parameters<typeof itemsList>[3] => ({
 	...API_VERSION,
 	scopePath: "/",
-	recursionLevel: "full",
+	recursionLevel: ItemsListRecursionLevel.full,
 	$format: "zip",
 	"versionDescriptor.version": sha,
-	"versionDescriptor.versionType": "commit",
+	"versionDescriptor.versionType": ItemsListVersionDescriptorVersionType.commit,
 	zipForUnix: true,
 });
 
-const requestInit = (): RequestInit => {
-	const base: Record<string, string> = {
-		accept: "application/json",
-		"user-agent": "thruput-review-tool",
-	};
-	const pat = env[ADO_PAT_KEY];
+const readConfig: typeof Config.String = Config.String;
 
-	if (pat !== undefined && pat.length > 0) {
-		const encoded = Buffer.from(`:${pat}`).toString("base64");
-		return { headers: { ...base, authorization: `Basic ${encoded}` } };
-	}
+const readPat = (): Effect.Effect<string> =>
+	Effect.gen(function* loadPat() {
+		return yield* readConfig(ADO_PAT_KEY).pipe(Config.withDefault(""));
+	}).pipe(Effect.orElseSucceed(() => ""));
 
-	return { headers: base };
-};
-
-const isAuthorizedOk = (status: number): boolean =>
-	status >= HTTP_OK_MIN &&
-	status < HTTP_OK_MAX &&
-	status !== HTTP_NON_AUTHORITATIVE;
+const requestInit = (): Effect.Effect<RequestInit> =>
+	readPat().pipe(
+		Effect.map((pat): RequestInit => {
+			const base: Record<string, string> = {
+				accept: "application/json",
+				"user-agent": "thruput-review-tool",
+			};
+			if (pat.length > 0) {
+				const encoded = Buffer.from(`:${pat}`).toString("base64");
+				return { headers: { ...base, authorization: `Basic ${encoded}` } };
+			}
+			return { headers: base };
+		}),
+	);
 
 const httpError = (status: number): Error =>
 	new Error(`Azure DevOps HTTP ${status}`);
 
-const checkStatus = <R extends { readonly status: number }>(
-	call: () => Promise<R>,
-): Effect.Effect<R, Error> =>
-	Effect.tryPromise(call).pipe(
+const checkOk = <R extends { readonly status: number }>(
+	call: (init: RequestInit) => Promise<R>,
+): Effect.Effect<Extract<R, { readonly status: 200 }>, Error> =>
+	requestInit().pipe(
+		Effect.flatMap((init) => Effect.tryPromise(() => call(init))),
 		Effect.filterOrFail(
-			(res) => isAuthorizedOk(res.status),
+			(res): res is Extract<R, { readonly status: 200 }> =>
+				res.status === HTTP_OK,
+			(res) => httpError(res.status),
+		),
+	);
+
+const checkCreated = <R extends { readonly status: number }>(
+	call: (init: RequestInit) => Promise<R>,
+): Effect.Effect<Extract<R, { readonly status: 201 | 202 }>, Error> =>
+	requestInit().pipe(
+		Effect.flatMap((init) => Effect.tryPromise(() => call(init))),
+		Effect.filterOrFail(
+			(res): res is Extract<R, { readonly status: 201 | 202 }> =>
+				res.status === HTTP_CREATED || res.status === HTTP_ACCEPTED,
 			(res) => httpError(res.status),
 		),
 	);
 
 export type { GeneratedAzureApi };
-export {
-	API_VERSION,
-	CONNECTION_VERSION,
-	checkStatus,
-	generatedApi,
-	itemsParams,
-	requestInit,
-};
+export { API_VERSION, checkCreated, checkOk, generatedApi, itemsParams };

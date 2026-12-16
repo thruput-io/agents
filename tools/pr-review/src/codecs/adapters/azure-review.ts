@@ -1,29 +1,34 @@
 import { Effect } from "effect";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
-import type { Verdict } from "../../domain/index.ts";
 import {
-	ConnectionDataGetResponse,
-	PullRequestReviewersVoteBody,
-	PullRequestsGetResponse,
+	type InlineFinding,
+	ReviewReport,
+} from "../../domain/review-report.ts";
+import {
+	PullRequestAttachmentsCreateResponse,
+	PullRequestReviewersCreatePullRequestReviewerBody,
+	PullRequestsGetPullRequestResponse,
 	PullRequestThreadsCreateBody,
 	PullRequestThreadsCreateResponse,
 } from "../../generated/adapters/azure/azure.g.ts";
-import type {
-	AzurePullRequest,
-	ConnectionData,
-	CreatedThread,
-	CreateThreadBody,
-	InlineThreadBody,
-	SummaryThreadBody,
-	VoteBody,
+import {
+	type Attachment,
+	type Comment,
+	CommentCommentType,
+	CommentThreadStatus,
+	type GitPullRequest,
+	type GitPullRequestCommentThread,
+	type IdentityRefWithVote,
 } from "../../generated/adapters/azure/client.g.ts";
+import type { Verdict } from "../../generated/domain/domain.g.ts";
 
-const RULES_URL = "https://thruput.se/agents/";
-const COMMENT_TYPE_TEXT = 1;
-const THREAD_STATUS_ACTIVE = 1;
-const LINE_OFFSET = 1;
 const VOTE_APPROVE = 10;
 const VOTE_REJECT = -10;
+const LINE_OFFSET = 1;
+
+type Finalize = (
+	attachment: Attachment,
+) => Effect.Effect<readonly [string, GitPullRequestCommentThread], HostError>;
 
 const hostError = (err: Error | HostError | UnknownFormat): HostError => {
 	if (err instanceof Error) {
@@ -32,114 +37,111 @@ const hostError = (err: Error | HostError | UnknownFormat): HostError => {
 	return HostError.withDetails(err.details());
 };
 
-const findingText = (ruleId: string, description: string): string =>
-	`${description} breaks **${ruleId}** ([rules](${RULES_URL})).`;
-
-const inlineThreadFor = (
-	file: string,
-	line: number,
-	content: string,
-): InlineThreadBody => ({
-	comments: [{ parentCommentId: 0, commentType: COMMENT_TYPE_TEXT, content }],
-	status: THREAD_STATUS_ACTIVE,
-	threadContext: {
-		filePath: `/${file}`,
-		rightFileStart: { line, offset: LINE_OFFSET },
-		rightFileEnd: { line, offset: LINE_OFFSET },
-	},
-});
-
-const summaryThreadFor = (content: string): SummaryThreadBody => ({
-	comments: [{ parentCommentId: 0, commentType: COMMENT_TYPE_TEXT, content }],
-	status: THREAD_STATUS_ACTIVE,
-});
-
-const summaryText = (
-	headSha: string,
-	totalRules: number,
-	[inlineCount, fileLevel]: readonly [number, readonly string[]],
-): string => {
-	const totalViolations = inlineCount + fileLevel.length;
-
-	if (totalViolations === 0) {
-		return `**Verdict: approve**\n\n${totalRules} rules checked at ${headSha} against [the rules](${RULES_URL}): 0 violations.`;
+const toAdoPath = (path: string): string => {
+	if (path.startsWith("/")) {
+		return path;
 	}
-
-	const header = `**Verdict: request-changes**\n\n${totalRules} rules checked at ${headSha} against [the rules](${RULES_URL}): ${totalViolations} violations.`;
-
-	if (fileLevel.length === 0) {
-		return header;
-	}
-
-	return `${header}\n\n${fileLevel.join("\n")}`;
+	return `/${path}`;
 };
 
-const voteFor = (violationCount: number): VoteBody => {
-	if (violationCount > 0) {
-		return { vote: VOTE_REJECT };
-	}
-
-	return { vote: VOTE_APPROVE };
+const encodeThread = (
+	thread: GitPullRequestCommentThread,
+): GitPullRequestCommentThread => {
+	PullRequestThreadsCreateBody.encode(thread);
+	return thread;
 };
 
-const classifyVerdicts = (
-	verdicts: readonly Verdict[],
-): readonly [InlineThreadBody[], string[]] => {
-	const inlineThreads: InlineThreadBody[] = [];
-	const fileLevel: string[] = [];
+const commentFor = (content: string): Comment[] => [
+	{ parentCommentId: 0, commentType: CommentCommentType.text, content },
+];
 
-	for (const verdict of verdicts) {
-		if (verdict.type === "violation") {
-			const message = findingText(verdict.ruleId, verdict.description);
+const encodeSummaryThread = (content: string): GitPullRequestCommentThread =>
+	encodeThread({
+		comments: commentFor(content),
+		status: CommentThreadStatus.active,
+	});
 
-			if ("line" in verdict.anchor && typeof verdict.anchor.line === "number") {
-				inlineThreads.push(
-					inlineThreadFor(verdict.anchor.file, verdict.anchor.line, message),
-				);
-			} else {
-				fileLevel.push(`- \`${verdict.anchor.file}\`: ${message}`);
-			}
+const toInlineThread = (
+	finding: InlineFinding,
+): GitPullRequestCommentThread => {
+	const pos = { line: finding.line, offset: LINE_OFFSET };
+	return encodeThread({
+		comments: commentFor(finding.body),
+		status: CommentThreadStatus.active,
+		threadContext: {
+			filePath: toAdoPath(finding.file),
+			rightFileStart: pos,
+			rightFileEnd: pos,
+		},
+	});
+};
+
+const voteFor = (approved: boolean): IdentityRefWithVote => {
+	let vote = VOTE_REJECT;
+	if (approved) {
+		vote = VOTE_APPROVE;
+	}
+	PullRequestReviewersCreatePullRequestReviewerBody.encode({ vote });
+	return { vote };
+};
+
+const encodeSummary = (
+	report: ReviewReport,
+	raw: Attachment,
+): Effect.Effect<readonly [string, GitPullRequestCommentThread], HostError> =>
+	Effect.try(() => {
+		const att = PullRequestAttachmentsCreateResponse.decode(raw);
+		const reviewerId = att.author?.id;
+		const { displayName, url } = att;
+		if (!(reviewerId && displayName && url)) {
+			return Effect.fail(
+				HostError.withDetails("attachment response missing author or url"),
+			);
 		}
-	}
-
-	return [inlineThreads, fileLevel];
-};
+		const content = `${report.summary()}\n\nLedger: [${displayName}](${url})`;
+		return Effect.succeed([reviewerId, encodeSummaryThread(content)] as const);
+	}).pipe(Effect.mapError(hostError), Effect.flatten);
 
 const encode = (
-	context: readonly [AzurePullRequest, ConnectionData],
+	rawPull: GitPullRequest,
 	verdicts: readonly Verdict[],
 ): Effect.Effect<
-	readonly [string, readonly CreateThreadBody[], VoteBody],
+	readonly [
+		readonly [string, string],
+		readonly GitPullRequestCommentThread[],
+		Finalize,
+		IdentityRefWithVote,
+	],
 	HostError
 > =>
 	Effect.try(() => {
-		const [rawPull, rawConnection] = context;
 		const headSha =
-			PullRequestsGetResponse.decode(rawPull).lastMergeSourceCommit.commitId;
-		const reviewerId =
-			ConnectionDataGetResponse.decode(rawConnection).authenticatedUser.id;
-		const [inlineThreads, fileLevel] = classifyVerdicts(verdicts);
-		const summary = summaryThreadFor(
-			summaryText(headSha, verdicts.length, [inlineThreads.length, fileLevel]),
-		);
-		const threads = [...inlineThreads, summary].map((thread) =>
-			PullRequestThreadsCreateBody.encode(thread),
-		);
-		const vote = PullRequestReviewersVoteBody.encode(
-			voteFor(inlineThreads.length + fileLevel.length),
-		);
+			PullRequestsGetPullRequestResponse.decode(rawPull).lastMergeSourceCommit
+				?.commitId;
+		if (!headSha) {
+			return Effect.fail(
+				HostError.withDetails("pull request missing head SHA"),
+			);
+		}
+		const report = ReviewReport.of(headSha, verdicts);
+		const inlineThreads = report.inlineFindings().map(toInlineThread);
+		const finalize: Finalize = (att: Attachment) => encodeSummary(report, att);
+		return Effect.succeed([
+			report.ledger(),
+			inlineThreads,
+			finalize,
+			voteFor(report.approved()),
+		] as const);
+	}).pipe(Effect.mapError(hostError), Effect.flatten);
 
-		return [reviewerId, threads, vote] as const;
-	}).pipe(Effect.mapError(hostError));
-
-const decodeThreads = (
-	threads: readonly CreatedThread[],
-): readonly CreatedThread[] =>
-	threads.map((thread) => PullRequestThreadsCreateResponse.decode(thread));
+const decodeThread = (
+	thread: GitPullRequestCommentThread,
+): GitPullRequestCommentThread =>
+	PullRequestThreadsCreateResponse.decode(thread);
 
 const decode = (
 	posted: Effect.Effect<
-		readonly CreatedThread[],
+		readonly GitPullRequestCommentThread[],
 		Error | HostError | UnknownFormat
 	>,
 	verdicts: readonly Verdict[],
@@ -147,7 +149,9 @@ const decode = (
 	posted.pipe(
 		Effect.mapError(hostError),
 		Effect.flatMap((threads) =>
-			Effect.try(() => decodeThreads(threads)).pipe(Effect.mapError(hostError)),
+			Effect.try(() => threads.map(decodeThread)).pipe(
+				Effect.mapError(hostError),
+			),
 		),
 		Effect.map((): readonly Verdict[] => verdicts),
 	);

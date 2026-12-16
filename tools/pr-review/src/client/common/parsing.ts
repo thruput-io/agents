@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { z } from "zod";
+import { z } from "zod";
 import type {
 	CommandArgument,
 	CommandName,
@@ -9,6 +9,13 @@ type Arguments = readonly CommandArgument[];
 
 const invalid = (): Error => new Error("invalid");
 
+const formatParseError = (err: Error): Error => {
+	if (err.cause instanceof z.ZodError) {
+		return new Error(z.prettifyError(err.cause));
+	}
+	return err;
+};
+
 const parsedBy = <Shape>(
 	shape: z.ZodType<Shape>,
 	given:
@@ -16,7 +23,10 @@ const parsedBy = <Shape>(
 		| Arguments
 		| CommandName
 		| undefined,
-): Effect.Effect<Shape, Error> => Effect.try((): Shape => shape.parse(given));
+): Effect.Effect<Shape, Error> =>
+	Effect.try((): Shape => shape.parse(given)).pipe(
+		Effect.mapError(formatParseError),
+	);
 
 const namedBy = <Shape>(
 	shape: z.ZodType<Shape> & {
