@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { DirectoryPath } from "../../domain/directory-path.ts";
-import { NotAcknowledged, NotDefined, NotValid } from "../../domain/errors.ts";
+import { NotDefined, NotValid } from "../../domain/errors.ts";
 import { Governance } from "../../domain/governance.ts";
 import type { LedgerPersistence, Rule } from "../../domain/index.ts";
 import { Ledger } from "../../domain/ledger.ts";
@@ -73,27 +73,16 @@ it("instructions binds probe instructions", async () => {
 	);
 });
 
-it("rules requires acknowledgement and filters rules to the probe group", async () => {
+it("rules filters rules to the probe group", async () => {
 	const prepared = Ledger.prepared(TargetUrl.of("/r@a..b"));
 	const session = Session.of(workDir, TargetUrl.of("/r@a..b"));
-	const acked = prepared.acknowledge("Failure Handling", 1);
-	const [unackedErr, assigned] = await Promise.all([
-		Effect.runPromise(
-			Effect.flip(
-				controllerFor(() => Effect.succeed(prepared)).rules([
-					"Failure Handling",
-					session,
-				]),
-			),
-		),
-		Effect.runPromise(
-			controllerFor(() => Effect.succeed(acked)).rules([
-				"Failure Handling",
-				session,
-			]),
-		),
-	]);
-	assert.deepEqual([unackedErr, assigned], [NotAcknowledged, [ruleA]]);
+	const assigned = await Effect.runPromise(
+		controllerFor(() => Effect.succeed(prepared)).rules([
+			"Failure Handling",
+			session,
+		]),
+	);
+	assert.deepEqual(assigned, [ruleA]);
 });
 
 it("define resolves corpus entries and fails with NotDefined when unknown", () => {

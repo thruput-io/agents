@@ -6,13 +6,8 @@ import type {
 	Rules,
 	Verdict,
 } from "../generated/domain/domain.g.ts";
-import { NotAcknowledged, NotAssigned } from "./errors.ts";
-import {
-	elapsedSince,
-	isAssigned,
-	unjudgedIn,
-	verdictsOf,
-} from "./ledger-rules.ts";
+import { NotAssigned } from "./errors.ts";
+import { isAssigned, unjudgedIn, verdictsOf } from "./ledger-rules.ts";
 import { Posting } from "./posting.ts";
 import { ProbeStanding } from "./probe-standing.ts";
 import type { TargetUrl } from "./target-url.ts";
@@ -20,31 +15,27 @@ import type { TargetUrl } from "./target-url.ts";
 class Ledger {
 	private readonly targetUrl: TargetUrl;
 	private readonly postingState: Posting;
-	private readonly acks: Readonly<Record<string, number>>;
 	private readonly byProbe: Readonly<Record<string, readonly Verdict[]>>;
 
 	private constructor(
 		[targetUrl, postingState]: readonly [TargetUrl, Posting],
-		acks: Readonly<Record<string, number>>,
 		byProbe: Readonly<Record<string, readonly Verdict[]>>,
 	) {
 		this.targetUrl = targetUrl;
 		this.postingState = postingState;
-		this.acks = Object.freeze({ ...acks });
 		this.byProbe = Object.freeze({ ...byProbe });
 		Object.freeze(this);
 	}
 
 	static prepared(targetUrl: TargetUrl): Ledger {
-		return new Ledger([targetUrl, Posting.from("pending")], {}, {});
+		return new Ledger([targetUrl, Posting.from("pending")], {});
 	}
 
 	static assemble(
 		state: readonly [TargetUrl, Posting],
-		acks: Readonly<Record<string, number>>,
 		byProbe: Readonly<Record<string, readonly Verdict[]>>,
 	): Ledger {
-		return new Ledger(state, acks, byProbe);
+		return new Ledger(state, byProbe);
 	}
 
 	probeLedgers(): readonly (readonly [string, LedgerData])[] {
@@ -70,51 +61,27 @@ class Ledger {
 		return unjudgedIn(rules.rules, this.verdicts());
 	}
 
-	private withProbe(
-		probe: ProbeId,
-		acks: Readonly<Record<string, number>>,
-		verdicts: readonly Verdict[],
-	): Ledger {
-		return new Ledger([this.targetUrl, this.postingState], acks, {
+	private withProbe(probe: ProbeId, verdicts: readonly Verdict[]): Ledger {
+		return new Ledger([this.targetUrl, this.postingState], {
 			...this.byProbe,
 			[probe]: verdicts,
 		});
 	}
 
 	private withPosting(posting: Posting): Ledger {
-		return new Ledger([this.targetUrl, posting], this.acks, this.byProbe);
-	}
-
-	acknowledge(probe: ProbeId, now: number): Ledger {
-		if (probe in this.acks) {
-			return this;
-		}
-		return this.withProbe(probe, { ...this.acks, [probe]: now }, []);
-	}
-
-	acknowledged(probe: ProbeId): Effect.Effect<Ledger, NotAcknowledged> {
-		if (probe in this.acks) {
-			return Effect.succeed(this);
-		}
-		return Effect.fail(NotAcknowledged);
+		return new Ledger([this.targetUrl, posting], this.byProbe);
 	}
 
 	report(
 		probe: ProbeId,
 		verdict: Verdict,
 		rules: Rules,
-	): Effect.Effect<Ledger, NotAcknowledged | NotAssigned> {
-		if (!(probe in this.acks)) {
-			return Effect.fail(NotAcknowledged);
-		}
+	): Effect.Effect<Ledger, NotAssigned> {
 		if (!isAssigned(probe, verdict, rules)) {
 			return Effect.fail(NotAssigned);
 		}
 		return Effect.succeed(
-			this.withProbe(probe, this.acks, [
-				...verdictsOf(this.byProbe, probe),
-				verdict,
-			]),
+			this.withProbe(probe, [...verdictsOf(this.byProbe, probe), verdict]),
 		);
 	}
 
@@ -138,7 +105,7 @@ class Ledger {
 		return ProbeStanding.of(
 			left,
 			[Math.max(0, owned.length - left.length), owned.length],
-			Math.max(0, maxTimeSeconds - elapsedSince(this.acks[probe])),
+			maxTimeSeconds,
 		);
 	}
 }

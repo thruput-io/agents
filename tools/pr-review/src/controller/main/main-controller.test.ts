@@ -13,13 +13,13 @@ import {
 import { Governance } from "../../domain/governance.ts";
 import type {
 	AgentsProvider,
+	ChangePersistence,
 	Host,
 	Ledger,
 	LedgerPersistence,
 	Probe,
 	Rule,
 	SubAgent,
-	SurfacePersistence,
 } from "../../domain/index.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
@@ -77,7 +77,7 @@ const okHost: Host = {
 	getChange: () => Effect.succeed(change),
 	postReport: () => Effect.fail(HostError),
 };
-const okSurfaces: SurfacePersistence = {
+const okSurfaces: ChangePersistence = {
 	read: () => Effect.fail(NotValid),
 	write: () => Effect.succeed(Session.of(sessionDir, url)),
 };
@@ -107,42 +107,42 @@ it("prepare fetches change, writes session, and spawns every configured probe", 
 	const spawned: Probe[] = [];
 	const ctrl = MainController.over({
 		host: okHost,
-		surfaces: okSurfaces,
+		changes: okSurfaces,
 		ledgers: okLedgers,
 		governance,
 		reconciler: { reconcile: () => Effect.void },
 	});
 	const session = Session.of(workDir, url);
-	const [dir, rules] = await Effect.runPromise(
+	const saved = await Effect.runPromise(
 		ctrl.prepare(session, recordingAgents(spawned)),
 	);
 	assert.deepEqual(
-		[dir, rules, spawned],
-		[sessionDir, [sampleRule], ["Failure Handling", "Reuse"]],
+		[saved.directory(), spawned],
+		[sessionDir, ["Failure Handling", "Reuse"]],
 	);
 });
 
-it("prepare propagates failures from host.getChange, surfaces.write, and agents.spawn", async () => {
+it("prepare propagates failures from host.getChange, changes.write, and agents.spawn", async () => {
 	const noSpawn = recordingAgents([]);
 	const session = Session.of(workDir, url);
 	const cases = [
 		MainController.over({
 			host: { ...okHost, getChange: () => Effect.fail(UnknownFormat) },
-			surfaces: okSurfaces,
+			changes: okSurfaces,
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
 		}).prepare(session, noSpawn),
 		MainController.over({
 			host: okHost,
-			surfaces: { ...okSurfaces, write: () => Effect.fail(HostError) },
+			changes: { ...okSurfaces, write: () => Effect.fail(HostError) },
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
 		}).prepare(session, noSpawn),
 		MainController.over({
 			host: okHost,
-			surfaces: okSurfaces,
+			changes: okSurfaces,
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },

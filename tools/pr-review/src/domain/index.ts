@@ -9,7 +9,6 @@ export type { DirectoryPath } from "./directory-path.ts";
 export type {
 	HostError,
 	NoPage,
-	NotAcknowledged,
 	NotAssigned,
 	NotDefined,
 	NotStarted,
@@ -23,7 +22,7 @@ export type { Host, NotReviewable } from "./host.ts";
 export type { Instructions } from "./instructions.ts";
 export type { Ledger } from "./ledger.ts";
 export type { PackagedChange } from "./packaged-change.ts";
-export type { LedgerPersistence, SurfacePersistence } from "./persistance.ts";
+export type { ChangePersistence, LedgerPersistence } from "./persistance.ts";
 export type { Posting } from "./posting.ts";
 export type { ProbeStanding } from "./probe-standing.ts";
 export type { Session } from "./session.ts";

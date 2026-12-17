@@ -22,11 +22,11 @@
 				},
 				"responses": {
 					"200": {
-						"description": "How the review that was started stands",
+						"description": "The prepared review session",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/Status"
+									"$ref": "#/components/schemas/Prepared"
 								}
 							}
 						}
@@ -202,6 +202,16 @@
 			},
 			"StatusArguments": {
 				"description": "What status is given",
+				"type": "object",
+				"properties": {
+					"session": {
+						"$ref": "#/components/schemas/Session"
+					}
+				},
+				"required": ["session"]
+			},
+			"Prepared": {
+				"description": "The prepared review session",
 				"type": "object",
 				"properties": {
 					"session": {

@@ -20,8 +20,6 @@ const encode = (
 			onFailure: (failure: GatedErrorResponse) => {
 				const code = failure.match({
 					notValid: () => RulesDefaultResponse.shape.failure.enum.notValid,
-					notAcknowledged: () =>
-						RulesDefaultResponse.shape.failure.enum.notAcknowledged,
 				});
 				return failure.onCause({
 					present: (err: Error) =>

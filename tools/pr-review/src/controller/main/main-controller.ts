@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type {
 	AgentReconciler,
 	AgentsProvider,
+	ChangePersistence,
 	DirectoryPath,
 	Governance,
 	Host,
@@ -13,32 +14,29 @@ import type {
 	Posting,
 	Rule,
 	Session,
-	SurfacePersistence,
 } from "../../domain/index.ts";
 
 interface MainPorts {
 	readonly host: Host;
-	readonly surfaces: SurfacePersistence;
+	readonly changes: ChangePersistence;
 	readonly ledgers: LedgerPersistence;
 	readonly governance: Governance;
 	readonly reconciler: AgentReconciler;
 }
 
 const spawnProbes = (
-	sessionDir: DirectoryPath,
+	session: Session,
 	agentsProvider: AgentsProvider,
 	governance: Governance,
-): Effect.Effect<readonly [DirectoryPath, readonly Rule[]], NotStarted> => {
+): Effect.Effect<Session, NotStarted> => {
 	const probes = governance.probes();
-	const agents = agentsProvider.forSession(sessionDir, probes.maxTimeSeconds());
+	const agents = agentsProvider.forSession(
+		session.directory(),
+		probes.maxTimeSeconds(),
+	);
 	return Effect.forEach(probes.launchTargets(), ([id, permissions, model]) =>
 		agents.spawn(id, permissions, model),
-	).pipe(
-		Effect.map((): readonly [DirectoryPath, readonly Rule[]] => [
-			sessionDir,
-			governance.rules().rules,
-		]),
-	);
+	).pipe(Effect.as(session));
 };
 
 class MainController {
@@ -55,16 +53,13 @@ class MainController {
 	prepare(
 		session: Session,
 		agentsProvider: AgentsProvider,
-	): Effect.Effect<
-		readonly [DirectoryPath, readonly Rule[]],
-		NotReviewable | NotStarted
-	> {
+	): Effect.Effect<Session, NotReviewable | NotStarted> {
 		return this.ports.host.getChange(session.targetUrl()).pipe(
 			Effect.flatMap((packaged: PackagedChange) =>
-				this.ports.surfaces.write(session, packaged),
+				this.ports.changes.write(session, packaged),
 			),
 			Effect.flatMap((saved: Session) =>
-				spawnProbes(saved.directory(), agentsProvider, this.ports.governance),
+				spawnProbes(saved, agentsProvider, this.ports.governance),
 			),
 		);
 	}

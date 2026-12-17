@@ -12,7 +12,6 @@ import { encode as rulesAnswer } from "../../codecs/sub/rules-response.ts";
 import {
 	HostError,
 	NoPage,
-	NotAcknowledged,
 	NotAssigned,
 	NotDefined,
 	NotStarted,
@@ -90,41 +89,28 @@ it("every briefing failure is answered by its name", () => {
 	const actual = [
 		failedOf(instructionsAnswer(Effect.fail(NotValid))),
 		failedOf(rulesAnswer(Effect.fail(NotValid))),
-		failedOf(rulesAnswer(Effect.fail(NotAcknowledged))),
 		failedOf(defineAnswer(Effect.fail(NotValid))),
 		failedOf(defineAnswer(Effect.fail(NotDefined))),
 	].map(({ failure }) => failure);
 
-	assert.deepEqual(actual, [
-		"notValid",
-		"notValid",
-		"notAcknowledged",
-		"notValid",
-		"notDefined",
-	]);
+	assert.deepEqual(actual, ["notValid", "notValid", "notValid", "notDefined"]);
 });
 
 it("every paging failure is answered by its name", () => {
 	const actual = [
 		failedOf(pageAnswer(Effect.fail(NotValid))),
-		failedOf(pageAnswer(Effect.fail(NotAcknowledged))),
 		failedOf(pageAnswer(Effect.fail(NoPage))),
 	].map(({ failure }) => failure);
 
-	assert.deepEqual(actual, ["notValid", "notAcknowledged", "noPage"]);
+	assert.deepEqual(actual, ["notValid", "noPage"]);
 });
 
 it("every report failure is answered by its name", () => {
 	assert.deepEqual(
 		[
 			failedOf(reportAnswer(Effect.fail(NotValid))),
-			failedOf(reportAnswer(Effect.fail(NotAcknowledged))),
 			failedOf(reportAnswer(Effect.fail(NotAssigned))),
 		],
-		[
-			{ failure: "notValid" },
-			{ failure: "notAcknowledged" },
-			{ failure: "notAssigned" },
-		],
+		[{ failure: "notValid" }, { failure: "notAssigned" }],
 	);
 });

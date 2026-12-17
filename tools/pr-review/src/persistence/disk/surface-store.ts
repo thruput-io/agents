@@ -1,14 +1,14 @@
 import { Effect } from "effect";
 import { HostError, type NotValid } from "../../domain/errors.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
-import type { SurfacePersistence } from "../../domain/persistance.ts";
+import type { ChangePersistence } from "../../domain/persistance.ts";
 import type { Session } from "../../domain/session.ts";
 import type { Surface } from "../../domain/surface.ts";
 import { WritableDir } from "../../domain/writable-dir.ts";
 import { unpackChange } from "./change-unpacker.ts";
 import { readDiffSurface } from "./diff-pages.ts";
 
-const surfaceStore: SurfacePersistence = {
+const surfaceStore: ChangePersistence = {
 	read: (session: Session): Effect.Effect<Surface, NotValid> =>
 		readDiffSurface(session.directory()),
 	write: (

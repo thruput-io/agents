@@ -32,7 +32,7 @@ const printed: Printed = await Effect.runPromise(
 		mainTool(
 			MainController.over({
 				host: Hosts.create(gh, ado),
-				surfaces: surfaceStore,
+				changes: surfaceStore,
 				ledgers: ledgerPersistence,
 				governance,
 				reconciler: AgentFactory.reconciler({ ackSeconds, maxSeconds }),

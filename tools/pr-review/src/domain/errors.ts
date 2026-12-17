@@ -6,7 +6,6 @@ const ErrorKind = {
 	notValid: "notValid",
 	workdirFailed: "workdirFailed",
 	notStarted: "notStarted",
-	notAcknowledged: "notAcknowledged",
 	notAssigned: "notAssigned",
 	notDefined: "notDefined",
 	noPage: "noPage",
@@ -103,10 +102,6 @@ const NotStarted: DomainError<typeof ErrorKind.notStarted> = DomainError.of(
 );
 type NotStarted = typeof NotStarted;
 
-const NotAcknowledged: DomainError<typeof ErrorKind.notAcknowledged> =
-	DomainError.of(ErrorKind.notAcknowledged);
-type NotAcknowledged = typeof NotAcknowledged;
-
 const NotAssigned: DomainError<typeof ErrorKind.notAssigned> = DomainError.of(
 	ErrorKind.notAssigned,
 );
@@ -130,10 +125,10 @@ type PrepareErrorResponse =
 	| NotStarted;
 type StatusErrorResponse = NotValid;
 type LookupErrorResponse = NotValid;
-type GatedErrorResponse = NotValid | NotAcknowledged;
+type GatedErrorResponse = NotValid;
 type DefineErrorResponse = NotValid | NotDefined;
-type PageErrorResponse = NotValid | NotAcknowledged | NoPage;
-type ReportErrorResponse = NotValid | NotAcknowledged | NotAssigned;
+type PageErrorResponse = NotValid | NoPage;
+type ReportErrorResponse = NotValid | NotAssigned;
 
 export type {
 	DefineErrorResponse,
@@ -147,7 +142,6 @@ export type {
 export {
 	HostError,
 	NoPage,
-	NotAcknowledged,
 	NotAssigned,
 	NotDefined,
 	NotStarted,

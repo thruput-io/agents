@@ -1,13 +1,5 @@
 import { existsSync } from "node:fs";
-import {
-	access,
-	constants,
-	mkdir,
-	readdir,
-	stat,
-	writeFile,
-} from "node:fs/promises";
-import { basename } from "node:path";
+import { access, constants, mkdir, readdir, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { Effect } from "effect";
 import type { DirectoryPath } from "../domain/directory-path.ts";
@@ -16,7 +8,6 @@ import { Ledger } from "../domain/ledger.ts";
 import type { LedgerPersistence } from "../domain/persistance.ts";
 import { Posting, type PostingValue } from "../domain/posting.ts";
 import type { Session } from "../domain/session.ts";
-import { TargetUrl } from "../domain/target-url.ts";
 import { WritableDir } from "../domain/writable-dir.ts";
 import {
 	Ledger as LedgerSchema,
@@ -27,17 +18,7 @@ import { readType, writeType } from "./persistance.ts";
 const LEDGER_FILE = "ledger.json";
 const POSTED_MARKER = "posted";
 const FAILED_MARKER = "failed";
-const SESSION_SEP = "__";
 const toNotValid = (err: Error): NotValid => NotValid.fromCause(err);
-
-const decodeTarget = (dir: DirectoryPath): string => {
-	const name = dir.format((raw) => basename(raw));
-	const idx = name.indexOf(SESSION_SEP);
-	if (idx < 0) {
-		throw new Error("session directory missing encoded target");
-	}
-	return decodeURIComponent(name.slice(idx + SESSION_SEP.length));
-};
 
 const readPosting = (dir: DirectoryPath): PostingValue => {
 	if (dir.child(POSTED_MARKER).format(existsSync)) {
@@ -55,17 +36,14 @@ const hasLedger = (dir: DirectoryPath, name: string): boolean =>
 const readProbeLedger = async (
 	dir: DirectoryPath,
 	name: string,
-): Promise<readonly [string, number, readonly Verdict[]]> => {
+): Promise<readonly [string, readonly Verdict[]]> => {
 	const file = dir.child(name, LEDGER_FILE);
-	const [info, data] = await Promise.all([
-		file.format((raw) => stat(raw)),
-		readType(file.format(pathToFileURL), LedgerSchema),
-	]);
-	return [name, Math.floor(info.birthtimeMs), data.verdicts];
+	const data = await readType(file.format(pathToFileURL), LedgerSchema);
+	return [name, data.verdicts];
 };
 
-const readSession = async (dir: DirectoryPath): Promise<Ledger> => {
-	const target = decodeTarget(dir);
+const readSession = async (session: Session): Promise<Ledger> => {
+	const dir = session.directory();
 	const entries = await dir.format((raw) =>
 		readdir(raw, { withFileTypes: true }),
 	);
@@ -75,15 +53,12 @@ const readSession = async (dir: DirectoryPath): Promise<Ledger> => {
 	const loaded = await Promise.all(
 		probeNames.map((name) => readProbeLedger(dir, name)),
 	);
-	const acks: Record<string, number> = {};
 	const byProbe: Record<string, readonly Verdict[]> = {};
-	for (const [name, ackedAt, verdicts] of loaded) {
-		acks[name] = ackedAt;
+	for (const [name, verdicts] of loaded) {
 		byProbe[name] = verdicts;
 	}
 	return Ledger.assemble(
-		[TargetUrl.of(target), Posting.from(readPosting(dir))],
-		acks,
+		[session.targetUrl(), Posting.from(readPosting(dir))],
 		byProbe,
 	);
 };
@@ -115,7 +90,7 @@ const writeSession = async (
 
 const ledgerPersistence: LedgerPersistence = {
 	read: (session: Session): Effect.Effect<Ledger, NotValid> =>
-		Effect.tryPromise(() => readSession(session.directory())).pipe(
+		Effect.tryPromise(() => readSession(session)).pipe(
 			Effect.mapError(toNotValid),
 		),
 	write: (session: Session, ledger: Ledger): Effect.Effect<Ledger, NotValid> =>

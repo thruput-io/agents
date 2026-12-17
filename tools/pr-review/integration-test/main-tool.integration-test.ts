@@ -111,8 +111,5 @@ it("prepare spawns probes and answers pending status with valid spawners", () =>
 		preparePayload(served, emptyWorkdir(), stubAgentBin()),
 	]);
 
-	assert.deepEqual(
-		[exitCode, printed.includes('"posting":"pending"')],
-		[0, true],
-	);
+	assert.deepEqual([exitCode, printed.includes('"session":')], [0, true]);
 });

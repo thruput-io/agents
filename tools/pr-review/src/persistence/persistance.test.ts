@@ -92,12 +92,7 @@ const prepareSession = async (
 
 it("surfaceStore and ledgerStore persist and read unpacked sessions and ledger events", async () => {
 	const { url, change, session } = await prepareSession("unit-persist-");
-	await Effect.runPromise(
-		ledgerPersistence.write(
-			session,
-			change.ledger().acknowledge("Failure Handling", 1),
-		),
-	);
+	await Effect.runPromise(ledgerPersistence.write(session, change.ledger()));
 	const [ledger, surface] = await Promise.all([
 		Effect.runPromise(ledgerPersistence.read(session)),
 		Effect.runPromise(surfaceStore.read(session)),
@@ -112,27 +107,54 @@ it("surfaceStore and ledgerStore persist and read unpacked sessions and ledger e
 	);
 });
 
+const ruleOf = (
+	id: string,
+	group: "Failure Handling" | "Contracts",
+): {
+	readonly id: string;
+	readonly marker: "MUST";
+	readonly group: "Failure Handling" | "Contracts";
+	readonly parent: string;
+	readonly body: string;
+} => ({
+	id,
+	marker: "MUST" as const,
+	group,
+	parent: "P",
+	body: "b",
+});
+
 it("concurrent probe writes preserve verdicts from both probes without clobbering", async () => {
-	const { url, change, session } = await prepareSession("unit-concurrent-");
+	const { change, session } = await prepareSession("unit-concurrent-");
 	await Effect.runPromise(ledgerPersistence.write(session, change.ledger()));
 	const [snapA, snapB] = await Promise.all([
 		Effect.runPromise(ledgerPersistence.read(session)),
 		Effect.runPromise(ledgerPersistence.read(session)),
 	]);
 	await Effect.runPromise(
-		ledgerPersistence.write(session, snapA.acknowledge("Failure Handling", 1)),
+		ledgerPersistence.write(
+			session,
+			Effect.runSync(
+				snapA.report("Failure Handling", lineVerdict, {
+					rules: [ruleOf("R1", "Failure Handling")],
+				}),
+			),
+		),
 	);
 	await Effect.runPromise(
-		ledgerPersistence.write(session, snapB.acknowledge("Contracts", 2)),
+		ledgerPersistence.write(
+			session,
+			Effect.runSync(
+				snapB.report(
+					"Contracts",
+					{ ruleId: "R2", type: "clean" },
+					{ rules: [ruleOf("R2", "Contracts")] },
+				),
+			),
+		),
 	);
 	const final = await Effect.runPromise(ledgerPersistence.read(session));
-	assert.deepEqual(
-		[
-			Effect.runSync(final.acknowledged("Failure Handling")).target(),
-			Effect.runSync(final.acknowledged("Contracts")).target(),
-		],
-		[url, url],
-	);
+	assert.equal(final.verdicts().length, 2);
 });
 
 it("loadGovernance reads bundled rules, probes, and full governance corpus", async () => {

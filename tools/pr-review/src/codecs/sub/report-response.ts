@@ -21,7 +21,6 @@ const encodeReportFailure = (
 	const codes = ReportDefaultResponse.options[1].shape.failure.enum;
 	const code = failure.match({
 		notValid: () => codes.notValid,
-		notAcknowledged: () => codes.notAcknowledged,
 		notAssigned: () => codes.notAssigned,
 	});
 	return failure.onCause({

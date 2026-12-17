@@ -4,7 +4,6 @@ import { Effect } from "effect";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import {
 	HostError,
-	NotAcknowledged,
 	NotAssigned,
 	NotValid,
 	UnknownFormat,
@@ -111,11 +110,9 @@ it("ack acknowledges idempotently and returns standing", async () => {
 	);
 });
 
-it("report rejects unacknowledged, unassigned, and off-surface verdicts", async () => {
+it("report rejects unassigned and off-surface verdicts", async () => {
 	const session = Session.of(workDir, TargetUrlValue.of("/r@a..b"));
 	const prepared = Ledger.prepared(TargetUrlValue.of("/r@a..b"));
-	const acked = prepared.acknowledge("Failure Handling", 1);
-	const cleanA: Verdict = { ruleId: ruleA.id, type: "clean" };
 	const other: Verdict = { ruleId: "Stated purpose", type: "clean" };
 	const offSurface: Verdict = {
 		ruleId: ruleA.id,
@@ -126,19 +123,17 @@ it("report rejects unacknowledged, unassigned, and off-surface verdicts", async 
 	const failed = await Promise.all([
 		Effect.runPromise(
 			Effect.flip(
-				controllerFor(prepared).report(["Failure Handling", session], cleanA),
+				controllerFor(prepared).report(["Failure Handling", session], other),
 			),
 		),
 		Effect.runPromise(
 			Effect.flip(
-				controllerFor(acked).report(["Failure Handling", session], other),
-			),
-		),
-		Effect.runPromise(
-			Effect.flip(
-				controllerFor(acked).report(["Failure Handling", session], offSurface),
+				controllerFor(prepared).report(
+					["Failure Handling", session],
+					offSurface,
+				),
 			),
 		),
 	]);
-	assert.deepEqual(failed, [NotAcknowledged, NotAssigned, NotValid]);
+	assert.deepEqual(failed, [NotAssigned, NotValid]);
 });

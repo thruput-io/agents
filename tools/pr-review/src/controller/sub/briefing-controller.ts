@@ -4,7 +4,6 @@ import type {
 	GovernanceEntry,
 	Instructions,
 	LedgerPersistence,
-	NotAcknowledged,
 	NotDefined,
 	NotValid,
 	Probe,
@@ -12,7 +11,6 @@ import type {
 	Session,
 	Term,
 } from "../../domain/index.ts";
-import { requireAcknowledged } from "./acknowledged.ts";
 
 interface BriefingPorts {
 	readonly ledgers: LedgerPersistence;
@@ -42,13 +40,11 @@ class BriefingController {
 		);
 	}
 
-	rules(
-		target: readonly [Probe, Session],
-	): Effect.Effect<readonly Rule[], NotValid | NotAcknowledged> {
-		const [probe] = target;
-		return requireAcknowledged(this.ports.ledgers, target).pipe(
-			Effect.map(() => this.ports.governance.rulesFor(probe)),
-		);
+	rules([probe]: readonly [Probe, Session]): Effect.Effect<
+		readonly Rule[],
+		NotValid
+	> {
+		return Effect.succeed(this.ports.governance.rulesFor(probe));
 	}
 
 	define(term: Term): Effect.Effect<GovernanceEntry, NotDefined> {

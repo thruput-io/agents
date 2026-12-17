@@ -53,10 +53,7 @@ const probesFile: ProbesFile = {
 };
 
 const ackedLedger = (): Ledger =>
-	Ledger.prepared(TargetUrlValue.of("/repo@a..b")).acknowledge(
-		"Failure Handling",
-		1,
-	);
+	Ledger.prepared(TargetUrlValue.of("/repo@a..b"));
 
 const makeController = (
 	rules: readonly Rule[],

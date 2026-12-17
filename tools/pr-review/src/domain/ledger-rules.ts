@@ -6,8 +6,6 @@ import type {
 } from "../generated/domain/domain.g.ts";
 import { RuleId } from "./rule-id.ts";
 
-const MS_PER_SECOND = 1000;
-
 const unjudgedIn = (
 	rules: readonly Rule[],
 	judged: readonly Verdict[],
@@ -30,13 +28,6 @@ const isAssigned = (
 	);
 };
 
-const elapsedSince = (ackedAt: number | undefined): number => {
-	if (ackedAt === undefined) {
-		return 0;
-	}
-	return Math.floor((Date.now() - ackedAt) / MS_PER_SECOND);
-};
-
 const verdictsOf = (
 	byProbe: Readonly<Record<string, readonly Verdict[]>>,
 	probe: string,
@@ -48,4 +39,4 @@ const verdictsOf = (
 	return existing;
 };
 
-export { elapsedSince, isAssigned, unjudgedIn, verdictsOf };
+export { isAssigned, unjudgedIn, verdictsOf };

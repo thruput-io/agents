@@ -1,25 +1,23 @@
 import { Effect } from "effect";
 import type {
+	ChangePersistence,
 	DirectoryPath,
 	Governance,
 	Host,
 	Ledger,
 	LedgerPersistence,
-	NotAcknowledged,
 	NotAssigned,
 	NotValid,
 	Probe,
 	ProbeStanding,
 	Session,
 	SubAgent,
-	SurfacePersistence,
 	Verdict,
 } from "../../domain/index.ts";
-import { requireAcknowledged } from "./acknowledged.ts";
 
 interface ProgressPorts {
 	readonly ledgers: LedgerPersistence;
-	readonly surfaces: SurfacePersistence;
+	readonly surfaces: ChangePersistence;
 	readonly governance: Governance;
 	readonly host: Host;
 	readonly subAgentOf: (probe: Probe, directory: DirectoryPath) => SubAgent;
@@ -42,15 +40,13 @@ class ProgressController {
 	> {
 		const rules = this.ports.governance.rules();
 		const maxTime = this.ports.governance.probes().maxTimeSeconds();
-		return this.ports.ledgers.read(session).pipe(
-			Effect.flatMap((ledger) =>
-				this.ports.ledgers.write(
-					session,
-					ledger.acknowledge(probe, Date.now()),
-				),
-			),
-			Effect.map((saved) => saved.status(probe, rules, maxTime)),
-		);
+		return this.ports
+			.subAgentOf(probe, session.directory())
+			.acknowledge()
+			.pipe(
+				Effect.flatMap(() => this.ports.ledgers.read(session)),
+				Effect.map((ledger) => ledger.status(probe, rules, maxTime)),
+			);
 	}
 
 	private submitReport(
@@ -94,9 +90,9 @@ class ProgressController {
 	report(
 		[probe, session]: readonly [Probe, Session],
 		verdict: Verdict,
-	): Effect.Effect<ProbeStanding, NotAcknowledged | NotAssigned | NotValid> {
+	): Effect.Effect<ProbeStanding, NotAssigned | NotValid> {
 		const rules = this.ports.governance.rules();
-		return requireAcknowledged(this.ports.ledgers, [probe, session]).pipe(
+		return this.ports.ledgers.read(session).pipe(
 			Effect.flatMap((ledger) =>
 				this.ports.surfaces.read(session).pipe(
 					Effect.flatMap((surface) => surface.verify(verdict)),

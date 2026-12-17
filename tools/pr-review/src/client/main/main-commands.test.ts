@@ -14,7 +14,7 @@ import type {
 	SubAgent,
 } from "../../domain/index.ts";
 import { Posting } from "../../domain/posting.ts";
-import type { Session } from "../../domain/session.ts";
+import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { type Commands, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
@@ -46,11 +46,9 @@ const spawnSpec = [
 const commandsFor = (seen: TargetUrl[]): Commands =>
 	mainTool(
 		{
-			prepare: (
-				session: Session,
-			): Effect.Effect<readonly [DirectoryPath, readonly Rule[]]> => {
+			prepare: (session: Session): Effect.Effect<Session> => {
 				seen.push(session.targetUrl());
-				return Effect.succeed([sessionPath, [sampleRule]] as const);
+				return Effect.succeed(Session.of(sessionPath, session.targetUrl()));
 			},
 			status: (
 				session: Session,

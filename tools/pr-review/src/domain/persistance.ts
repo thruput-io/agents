@@ -20,7 +20,7 @@ interface Persistence<
 }
 
 type LedgerPersistence = Persistence<Ledger>;
-type SurfacePersistence = Persistence<
+type ChangePersistence = Persistence<
 	Surface,
 	PackagedChange,
 	Session,
@@ -28,4 +28,4 @@ type SurfacePersistence = Persistence<
 	HostError
 >;
 
-export type { LedgerPersistence, SurfacePersistence };
+export type { ChangePersistence, LedgerPersistence };

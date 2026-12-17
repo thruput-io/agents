@@ -4,7 +4,6 @@ import { test as it } from "node:test";
 import { z } from "zod";
 import {
 	ackedProbe,
-	FailureOutput,
 	prepareSession,
 	probeHandleFor,
 	runProbe,
@@ -46,13 +45,13 @@ const PageOutput = z.object({
 	fragments: z.array(FragmentOutput),
 });
 
-it("instructions uses REVIEW_PROBE without exposing the handle, omits instructions from usage, and gates rules until ack", () => {
+it("instructions uses REVIEW_PROBE without exposing the handle, omits instructions from usage, and does not gate rules", () => {
 	const session = prepareSession();
 	const probe = probeHandleFor("Failure Handling", session);
 	const told = InstructionsOutput.parse(
 		JSON.parse(runProbe(probe, ["instructions"]).printed),
 	);
-	const gated = runProbe(probe, ["rules"]);
+	const rules = runProbe(probe, ["rules"]);
 	const badAck = runProbe(probe, ["ack", "I skimmed it"]);
 
 	assert.deepEqual(
@@ -60,10 +59,10 @@ it("instructions uses REVIEW_PROBE without exposing the handle, omits instructio
 			told.usage.some((line) => line.includes("<probe>")),
 			told.usage.some((line) => line.startsWith("instructions:")),
 			told.usage.some((line) => line.includes(probe)),
-			FailureOutput.parse(JSON.parse(gated.printed)).failure,
+			rules.exitCode,
 			badAck.exitCode,
 		],
-		[false, false, false, "notAcknowledged", 1],
+		[false, false, false, 0, 1],
 	);
 	InstructionsOutput.parse(JSON.parse(badAck.printed));
 });

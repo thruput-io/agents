@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import type { Rule, Verdict } from "../generated/domain/domain.g.ts";
-import { NotAcknowledged, NotAssigned } from "./errors.ts";
+import { NotAssigned } from "./errors.ts";
 import { Ledger } from "./ledger.ts";
 import { Posting } from "./posting.ts";
 import { TargetUrl } from "./target-url.ts";
@@ -31,7 +31,6 @@ it("Ledger round-trips review data and tracks prepared, posted, and failed state
 	const roundTripped = Ledger.assemble(
 		[initial.target(), initial.posting()],
 		{},
-		{},
 	);
 	const posted = initial.failed().posted();
 	const failed = initial.failed();
@@ -53,33 +52,14 @@ it("Ledger round-trips review data and tracks prepared, posted, and failed state
 	);
 });
 
-it("Ledger gates acknowledgement and acknowledges idempotently", () => {
-	const base = Ledger.prepared(target);
-	const denied = Effect.runSync(
-		Effect.flip(base.acknowledged("Failure Handling")),
-	);
-	const unackedReport = Effect.runSync(
-		Effect.flip(base.report("Failure Handling", verdict, { rules: [rule] })),
-	);
-	const acked = base.acknowledge("Failure Handling", Date.now());
-	const repeat = acked.acknowledge("Failure Handling", Date.now());
-	assert.deepEqual(
-		[denied, unackedReport, repeat === acked],
-		[NotAcknowledged, NotAcknowledged, true],
-	);
-});
-
 it("Ledger reports assigned verdicts, rejects unassigned ones, and computes status", () => {
-	const acked = Ledger.prepared(target).acknowledge(
-		"Failure Handling",
-		Date.now(),
-	);
+	const prepared = Ledger.prepared(target);
 	const reported = Effect.runSync(
-		acked.report("Failure Handling", verdict, { rules: [rule, otherRule] }),
+		prepared.report("Failure Handling", verdict, { rules: [rule, otherRule] }),
 	);
 	const unassigned = Effect.runSync(
 		Effect.flip(
-			acked.report("Failure Handling", wrongVerdict, {
+			prepared.report("Failure Handling", wrongVerdict, {
 				rules: [rule, otherRule],
 			}),
 		),
