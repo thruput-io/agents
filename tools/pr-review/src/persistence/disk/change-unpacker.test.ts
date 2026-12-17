@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
@@ -84,9 +84,7 @@ it("unpacks head files, strips .git, and emits whole-file surface and context fr
 	await Effect.runPromise(
 		unpackChange(packagedOf(sampleBase, sampleHead), parent),
 	);
-	const [entry] = readdirSync(parent.path().format((raw) => raw));
-	assert.ok(entry !== undefined);
-	const sessionDir = parent.path().child(entry);
+	const sessionDir = parent.path();
 	const repoDir = sessionDir.child("repo").format((raw) => raw);
 	const surface = await Effect.runPromise(readDiffSurface(sessionDir));
 	const [, , first] = Effect.runSync(surface.page([Forward.create()]));

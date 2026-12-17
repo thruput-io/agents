@@ -3,11 +3,11 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import {
+	HostError,
 	NotAcknowledged,
 	NotAssigned,
 	NotValid,
 	UnknownFormat,
-	WorkdirFailed,
 } from "../../domain/errors.ts";
 import { Governance } from "../../domain/governance.ts";
 import type {
@@ -19,6 +19,7 @@ import type {
 } from "../../domain/index.ts";
 import { Ledger } from "../../domain/ledger.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
+import { Session } from "../../domain/session.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl as TargetUrlValue } from "../../domain/target-url.ts";
 import type { ProbesFile } from "../../generated/domain/domain.g.ts";
@@ -70,7 +71,7 @@ const controllerFor = (
 	return ProgressController.over({
 		ledgers: {
 			read: (): Effect.Effect<Ledger, NotValid> => Effect.succeed(current),
-			write: (_dir: DirectoryPath, next: Ledger): Effect.Effect<Ledger> =>
+			write: (_session: Session, next: Ledger): Effect.Effect<Ledger> =>
 				Effect.sync(() => {
 					current = next;
 					return next;
@@ -78,8 +79,7 @@ const controllerFor = (
 		},
 		surfaces: {
 			read: (): Effect.Effect<Surface, NotValid> => Effect.succeed(surface),
-			write: (): Effect.Effect<DirectoryPath, WorkdirFailed> =>
-				Effect.fail(WorkdirFailed),
+			write: (): Effect.Effect<Session, HostError> => Effect.fail(HostError),
 		},
 		governance,
 		host: {
@@ -97,12 +97,13 @@ const controllerFor = (
 };
 
 it("ack acknowledges idempotently and returns standing", async () => {
+	const session = Session.of(workDir, TargetUrlValue.of("/r@a..b"));
 	const ctrl = controllerFor(Ledger.prepared(TargetUrlValue.of("/r@a..b")));
 	const first = await Effect.runPromise(
-		ctrl.ack(["Failure Handling", workDir]),
+		ctrl.ack(["Failure Handling", session]),
 	);
 	const second = await Effect.runPromise(
-		ctrl.ack(["Failure Handling", workDir]),
+		ctrl.ack(["Failure Handling", session]),
 	);
 	assert.deepEqual(
 		[first.remaining(), first.completed(), second.total()],
@@ -111,6 +112,7 @@ it("ack acknowledges idempotently and returns standing", async () => {
 });
 
 it("report rejects unacknowledged, unassigned, and off-surface verdicts", async () => {
+	const session = Session.of(workDir, TargetUrlValue.of("/r@a..b"));
 	const prepared = Ledger.prepared(TargetUrlValue.of("/r@a..b"));
 	const acked = prepared.acknowledge("Failure Handling", 1);
 	const cleanA: Verdict = { ruleId: ruleA.id, type: "clean" };
@@ -124,17 +126,17 @@ it("report rejects unacknowledged, unassigned, and off-surface verdicts", async 
 	const failed = await Promise.all([
 		Effect.runPromise(
 			Effect.flip(
-				controllerFor(prepared).report(["Failure Handling", workDir], cleanA),
+				controllerFor(prepared).report(["Failure Handling", session], cleanA),
 			),
 		),
 		Effect.runPromise(
 			Effect.flip(
-				controllerFor(acked).report(["Failure Handling", workDir], other),
+				controllerFor(acked).report(["Failure Handling", session], other),
 			),
 		),
 		Effect.runPromise(
 			Effect.flip(
-				controllerFor(acked).report(["Failure Handling", workDir], offSurface),
+				controllerFor(acked).report(["Failure Handling", session], offSurface),
 			),
 		),
 	]);

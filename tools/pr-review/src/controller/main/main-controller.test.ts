@@ -9,7 +9,6 @@ import {
 	NotStarted,
 	NotValid,
 	UnknownFormat,
-	WorkdirFailed,
 } from "../../domain/errors.ts";
 import { Governance } from "../../domain/governance.ts";
 import type {
@@ -24,6 +23,7 @@ import type {
 } from "../../domain/index.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
+import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import type { ProbesFile } from "../../generated/domain/domain.g.ts";
 import { MainController } from "./main-controller.ts";
@@ -79,11 +79,11 @@ const okHost: Host = {
 };
 const okSurfaces: SurfacePersistence = {
 	read: () => Effect.fail(NotValid),
-	write: () => Effect.succeed(sessionDir),
+	write: () => Effect.succeed(Session.of(sessionDir, url)),
 };
 const okLedgers: LedgerPersistence = {
 	read: (): Effect.Effect<Ledger, NotValid> => Effect.fail(NotValid),
-	write: (_dir: DirectoryPath, ledger: Ledger): Effect.Effect<Ledger> =>
+	write: (_session: Session, ledger: Ledger): Effect.Effect<Ledger> =>
 		Effect.succeed(ledger),
 };
 const recordingAgents = (spawned: Probe[]): AgentsProvider => ({
@@ -112,8 +112,9 @@ it("prepare fetches change, writes session, and spawns every configured probe", 
 		governance,
 		reconciler: { reconcile: () => Effect.void },
 	});
+	const session = Session.of(workDir, url);
 	const [dir, rules] = await Effect.runPromise(
-		ctrl.prepare(url, workDir, recordingAgents(spawned)),
+		ctrl.prepare(session, recordingAgents(spawned)),
 	);
 	assert.deepEqual(
 		[dir, rules, spawned],
@@ -123,6 +124,7 @@ it("prepare fetches change, writes session, and spawns every configured probe", 
 
 it("prepare propagates failures from host.getChange, surfaces.write, and agents.spawn", async () => {
 	const noSpawn = recordingAgents([]);
+	const session = Session.of(workDir, url);
 	const cases = [
 		MainController.over({
 			host: { ...okHost, getChange: () => Effect.fail(UnknownFormat) },
@@ -130,24 +132,24 @@ it("prepare propagates failures from host.getChange, surfaces.write, and agents.
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
-		}).prepare(url, workDir, noSpawn),
+		}).prepare(session, noSpawn),
 		MainController.over({
 			host: okHost,
-			surfaces: { ...okSurfaces, write: () => Effect.fail(WorkdirFailed) },
+			surfaces: { ...okSurfaces, write: () => Effect.fail(HostError) },
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
-		}).prepare(url, workDir, noSpawn),
+		}).prepare(session, noSpawn),
 		MainController.over({
 			host: okHost,
 			surfaces: okSurfaces,
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
-		}).prepare(url, workDir, failingAgents),
+		}).prepare(session, failingAgents),
 	];
 	const failed = await Promise.all(
 		cases.map((effect) => Effect.runPromise(Effect.flip(effect))),
 	);
-	assert.deepEqual(failed, [UnknownFormat, WorkdirFailed, NotStarted]);
+	assert.deepEqual(failed, [UnknownFormat, HostError, NotStarted]);
 });

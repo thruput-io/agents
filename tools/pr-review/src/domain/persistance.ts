@@ -1,8 +1,8 @@
 import type { Effect } from "effect";
-import type { DirectoryPath } from "./directory-path.ts";
-import type { HostError, NotValid, WorkdirFailed } from "./errors.ts";
+import type { HostError, NotValid } from "./errors.ts";
 import type { Ledger } from "./ledger.ts";
 import type { PackagedChange } from "./packaged-change.ts";
+import type { Session } from "./session.ts";
 import type { Surface } from "./surface.ts";
 
 interface Persistence<
@@ -12,9 +12,9 @@ interface Persistence<
 	ReadErr = NotValid,
 	WriteErr = NotValid,
 > {
-	readonly read: (dir: DirectoryPath) => Effect.Effect<ReadValue, ReadErr>;
+	readonly read: (session: Session) => Effect.Effect<ReadValue, ReadErr>;
 	readonly write: (
-		dir: DirectoryPath,
+		session: Session,
 		value: WriteValue,
 	) => Effect.Effect<Written, WriteErr>;
 }
@@ -23,9 +23,9 @@ type LedgerPersistence = Persistence<Ledger>;
 type SurfacePersistence = Persistence<
 	Surface,
 	PackagedChange,
-	DirectoryPath,
+	Session,
 	NotValid,
-	HostError | WorkdirFailed
+	HostError
 >;
 
 export type { LedgerPersistence, SurfacePersistence };

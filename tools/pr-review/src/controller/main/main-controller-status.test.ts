@@ -2,12 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { DirectoryPath } from "../../domain/directory-path.ts";
-import {
-	HostError,
-	NotValid,
-	UnknownFormat,
-	WorkdirFailed,
-} from "../../domain/errors.ts";
+import { HostError, NotValid, UnknownFormat } from "../../domain/errors.ts";
 import { Governance } from "../../domain/governance.ts";
 import type {
 	Host,
@@ -18,6 +13,7 @@ import type {
 import { Ledger } from "../../domain/ledger.ts";
 import { Posting } from "../../domain/posting.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
+import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { MainController } from "./main-controller.ts";
 
@@ -47,7 +43,7 @@ const unusedHost: Host = {
 };
 const unusedSurfaces: SurfacePersistence = {
 	read: () => Effect.fail(NotValid),
-	write: () => Effect.fail(WorkdirFailed),
+	write: () => Effect.fail(HostError),
 };
 const statusCtrl = (read: LedgerPersistence["read"]): MainController =>
 	MainController.over({
@@ -69,15 +65,16 @@ it("status reports unjudged rules, posting state, and fails with NotValid when u
 				{ rules: [sampleRule] },
 			),
 	).posted();
+	const session = Session.of(sessionDir, TargetUrl.of("/repo@a..b"));
 	const [pending, done, missing] = await Promise.all([
 		Effect.runPromise(
-			statusCtrl(() => Effect.succeed(pendingLedger)).status(sessionDir),
+			statusCtrl(() => Effect.succeed(pendingLedger)).status(session),
 		),
 		Effect.runPromise(
-			statusCtrl(() => Effect.succeed(doneLedger)).status(sessionDir),
+			statusCtrl(() => Effect.succeed(doneLedger)).status(session),
 		),
 		Effect.runPromise(
-			Effect.flip(statusCtrl(() => Effect.fail(NotValid)).status(sessionDir)),
+			Effect.flip(statusCtrl(() => Effect.fail(NotValid)).status(session)),
 		),
 	]);
 	assert.deepEqual(

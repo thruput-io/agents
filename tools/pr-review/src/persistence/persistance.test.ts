@@ -9,12 +9,14 @@ import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
 import { Archive } from "../domain/archive.ts";
 import { DirectoryPath } from "../domain/directory-path.ts";
-import { NotValid, WorkdirFailed } from "../domain/errors.ts";
+import { NotValid } from "../domain/errors.ts";
 import { PackagedChange } from "../domain/packaged-change.ts";
 import { Posting } from "../domain/posting.ts";
+import { Session } from "../domain/session.ts";
 import { TargetUrl } from "../domain/target-url.ts";
 import { Term } from "../domain/term.ts";
 import { WritableDir } from "../domain/writable-dir.ts";
+import { WritableWorkspaceDirectory } from "../domain/writable-workspace-directory.ts";
 import { surfaceStore } from "./disk/surface-store.ts";
 import { loadGovernance } from "./governance.ts";
 import { ledgerPersistence } from "./ledger.ts";
@@ -52,29 +54,29 @@ it("surfaceStore.write and ledgerStore.read refuse nonexistent directories witho
 	const root = mkdtempSync(join(tmpdir(), "unit-persist-"));
 	const missingPath = join(root, "does-not-exist");
 	const missing = Effect.runSync(DirectoryPath.from(missingPath));
-	const change = PackagedChange.of(
+	const missingSession = Session.of(
+		missing,
 		TargetUrl.of("/repos/change.git@main..feature"),
-		Archive.of(zipOf({})),
-		Archive.of(zipOf({})),
 	);
-	const [writeErr, ledgerErr] = await Promise.all([
-		Effect.runPromise(Effect.flip(surfaceStore.write(missing, change))),
-		Effect.runPromise(Effect.flip(ledgerPersistence.read(missing))),
-	]);
+	const ledgerErr = await Effect.runPromise(
+		Effect.flip(ledgerPersistence.read(missingSession)),
+	);
 
 	assert.deepEqual(
-		[
-			existsSync(missingPath),
-			writeErr instanceof WorkdirFailed.constructor,
-			ledgerErr instanceof NotValid.constructor,
-		],
-		[false, true, true],
+		[existsSync(missingPath), ledgerErr instanceof NotValid.constructor],
+		[false, true],
 	);
 });
 
-it("surfaceStore and ledgerStore persist and read unpacked sessions and ledger events", async () => {
-	const root = Effect.runSync(
-		DirectoryPath.from(mkdtempSync(join(tmpdir(), "unit-persist-"))),
+const prepareSession = async (
+	prefix: string,
+): Promise<{
+	url: TargetUrl;
+	change: PackagedChange;
+	session: Session;
+}> => {
+	const workspace = Effect.runSync(
+		WritableWorkspaceDirectory.from(mkdtempSync(join(tmpdir(), prefix))),
 	);
 	const url = TargetUrl.of("/repos/change.git@main..feature");
 	const change = PackagedChange.of(
@@ -82,7 +84,14 @@ it("surfaceStore and ledgerStore persist and read unpacked sessions and ledger e
 		Archive.of(zipOf({ "a.ts": "old\n" })),
 		Archive.of(zipOf({ "a.ts": "new\n" })),
 	);
-	const session = await Effect.runPromise(surfaceStore.write(root, change));
+	const session = await Effect.runPromise(
+		surfaceStore.write(workspace.sessionDir(url), change),
+	);
+	return { url, change, session };
+};
+
+it("surfaceStore and ledgerStore persist and read unpacked sessions and ledger events", async () => {
+	const { url, change, session } = await prepareSession("unit-persist-");
 	await Effect.runPromise(
 		ledgerPersistence.write(
 			session,
@@ -104,16 +113,7 @@ it("surfaceStore and ledgerStore persist and read unpacked sessions and ledger e
 });
 
 it("concurrent probe writes preserve verdicts from both probes without clobbering", async () => {
-	const root = Effect.runSync(
-		DirectoryPath.from(mkdtempSync(join(tmpdir(), "unit-concurrent-"))),
-	);
-	const url = TargetUrl.of("/repos/change.git@main..feature");
-	const change = PackagedChange.of(
-		url,
-		Archive.of(zipOf({ "a.ts": "old\n" })),
-		Archive.of(zipOf({ "a.ts": "new\n" })),
-	);
-	const session = await Effect.runPromise(surfaceStore.write(root, change));
+	const { url, change, session } = await prepareSession("unit-concurrent-");
 	await Effect.runPromise(ledgerPersistence.write(session, change.ledger()));
 	const [snapA, snapB] = await Promise.all([
 		Effect.runPromise(ledgerPersistence.read(session)),

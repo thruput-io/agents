@@ -26,6 +26,7 @@ export type { PackagedChange } from "./packaged-change.ts";
 export type { LedgerPersistence, SurfacePersistence } from "./persistance.ts";
 export type { Posting } from "./posting.ts";
 export type { ProbeStanding } from "./probe-standing.ts";
+export type { Session } from "./session.ts";
 export type { PageStanding } from "./surface.ts";
 export type { TargetUrl } from "./target-url.ts";
 export type { GovernanceEntry, Term } from "./term.ts";

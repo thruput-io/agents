@@ -1,24 +1,53 @@
 import { existsSync } from "node:fs";
-import { access, constants, mkdir, readdir, stat } from "node:fs/promises";
+import {
+	access,
+	constants,
+	mkdir,
+	readdir,
+	stat,
+	writeFile,
+} from "node:fs/promises";
+import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Effect } from "effect";
 import type { DirectoryPath } from "../domain/directory-path.ts";
 import { NotValid } from "../domain/errors.ts";
 import { Ledger } from "../domain/ledger.ts";
 import type { LedgerPersistence } from "../domain/persistance.ts";
+import { Posting, type PostingValue } from "../domain/posting.ts";
+import type { Session } from "../domain/session.ts";
+import { TargetUrl } from "../domain/target-url.ts";
 import { WritableDir } from "../domain/writable-dir.ts";
 import {
 	Ledger as LedgerSchema,
-	ReviewRecord,
 	type Verdict,
 } from "../generated/domain/domain.g.ts";
 import { readType, writeType } from "./persistance.ts";
 
-const REVIEW_FILE = "review.json";
 const LEDGER_FILE = "ledger.json";
+const POSTED_MARKER = "posted";
+const FAILED_MARKER = "failed";
+const SESSION_SEP = "__";
 const toNotValid = (err: Error): NotValid => NotValid.fromCause(err);
-const urlOf = (dir: DirectoryPath, name: string): URL =>
-	dir.child(name).format(pathToFileURL);
+
+const decodeTarget = (dir: DirectoryPath): string => {
+	const name = dir.format((raw) => basename(raw));
+	const idx = name.indexOf(SESSION_SEP);
+	if (idx < 0) {
+		throw new Error("session directory missing encoded target");
+	}
+	return decodeURIComponent(name.slice(idx + SESSION_SEP.length));
+};
+
+const readPosting = (dir: DirectoryPath): PostingValue => {
+	if (dir.child(POSTED_MARKER).format(existsSync)) {
+		return "posted";
+	}
+	if (dir.child(FAILED_MARKER).format(existsSync)) {
+		return "failed";
+	}
+	return "pending";
+};
 
 const hasLedger = (dir: DirectoryPath, name: string): boolean =>
 	dir.child(name, LEDGER_FILE).format(existsSync);
@@ -36,20 +65,26 @@ const readProbeLedger = async (
 };
 
 const readSession = async (dir: DirectoryPath): Promise<Ledger> => {
-	const [review, entries] = await Promise.all([
-		readType(urlOf(dir, REVIEW_FILE), ReviewRecord),
-		dir.format((raw) => readdir(raw, { withFileTypes: true })),
-	]);
+	const target = decodeTarget(dir);
+	const entries = await dir.format((raw) =>
+		readdir(raw, { withFileTypes: true }),
+	);
 	const probeNames = entries
 		.filter((e) => e.isDirectory() && hasLedger(dir, e.name))
 		.map((e) => e.name);
 	const loaded = await Promise.all(
 		probeNames.map((name) => readProbeLedger(dir, name)),
 	);
+	const acks: Record<string, number> = {};
+	const byProbe: Record<string, readonly Verdict[]> = {};
+	for (const [name, ackedAt, verdicts] of loaded) {
+		acks[name] = ackedAt;
+		byProbe[name] = verdicts;
+	}
 	return Ledger.assemble(
-		review,
-		Object.fromEntries(loaded.map(([name, ackedAt]) => [name, ackedAt])),
-		Object.fromEntries(loaded.map(([name, , verdicts]) => [name, verdicts])),
+		[TargetUrl.of(target), Posting.from(readPosting(dir))],
+		acks,
+		byProbe,
 	);
 };
 
@@ -58,12 +93,11 @@ const writeSession = async (
 	ledger: Ledger,
 ): Promise<Ledger> => {
 	await dir.format((raw) => access(raw, constants.W_OK));
-	if (ledger.hasReviewUpdate()) {
-		await writeType(
-			[WritableDir.verified(dir), REVIEW_FILE],
-			ReviewRecord,
-			ledger.reviewData(),
-		);
+	const posting = ledger.posting().value();
+	if (posting === "posted") {
+		await dir.child(POSTED_MARKER).format((raw) => writeFile(raw, "", "utf8"));
+	} else if (posting === "failed") {
+		await dir.child(FAILED_MARKER).format((raw) => writeFile(raw, "", "utf8"));
 	}
 	await Promise.all(
 		ledger.probeLedgers().map(async ([probe, data]) => {
@@ -80,13 +114,12 @@ const writeSession = async (
 };
 
 const ledgerPersistence: LedgerPersistence = {
-	read: (dir: DirectoryPath): Effect.Effect<Ledger, NotValid> =>
-		Effect.tryPromise(() => readSession(dir)).pipe(Effect.mapError(toNotValid)),
-	write: (
-		dir: DirectoryPath,
-		ledger: Ledger,
-	): Effect.Effect<Ledger, NotValid> =>
-		Effect.tryPromise(() => writeSession(dir, ledger)).pipe(
+	read: (session: Session): Effect.Effect<Ledger, NotValid> =>
+		Effect.tryPromise(() => readSession(session.directory())).pipe(
+			Effect.mapError(toNotValid),
+		),
+	write: (session: Session, ledger: Ledger): Effect.Effect<Ledger, NotValid> =>
+		Effect.tryPromise(() => writeSession(session.directory(), ledger)).pipe(
 			Effect.mapError(toNotValid),
 		),
 };

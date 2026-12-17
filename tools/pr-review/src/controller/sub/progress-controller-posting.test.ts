@@ -2,12 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { DirectoryPath } from "../../domain/directory-path.ts";
-import {
-	HostError,
-	NotValid,
-	UnknownFormat,
-	WorkdirFailed,
-} from "../../domain/errors.ts";
+import { HostError, NotValid, UnknownFormat } from "../../domain/errors.ts";
 import { Governance } from "../../domain/governance.ts";
 import type {
 	Host,
@@ -20,6 +15,7 @@ import type {
 import { Ledger } from "../../domain/ledger.ts";
 import { Posting } from "../../domain/posting.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
+import { Session } from "../../domain/session.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl as TargetUrlValue } from "../../domain/target-url.ts";
 import type { ProbesFile } from "../../generated/domain/domain.g.ts";
@@ -73,7 +69,7 @@ const makeController = (
 				Effect.fromNullishOr(saved.at(-1)).pipe(
 					Effect.mapError(() => NotValid),
 				),
-			write: (_dir: DirectoryPath, next: Ledger): Effect.Effect<Ledger> =>
+			write: (_session: Session, next: Ledger): Effect.Effect<Ledger> =>
 				Effect.sync(() => {
 					saved.push(next);
 					return next;
@@ -82,8 +78,7 @@ const makeController = (
 		surfaces: {
 			read: (): Effect.Effect<Surface, NotValid> =>
 				Effect.succeed(Surface.of([])),
-			write: (): Effect.Effect<DirectoryPath, WorkdirFailed> =>
-				Effect.fail(WorkdirFailed),
+			write: (): Effect.Effect<Session, HostError> => Effect.fail(HostError),
 		},
 		governance: Governance.of(
 			{ rules: [...rules] },
@@ -112,6 +107,8 @@ const recordPost =
 			return v;
 		});
 
+const session = Session.of(workDir, TargetUrlValue.of("/r@a..b"));
+
 it("report terminates probe, posts verdicts, and marks ledger posted on final verdict", async () => {
 	const saved: Ledger[] = [ackedLedger()];
 	const terminated: Probe[] = [];
@@ -121,10 +118,10 @@ it("report terminates probe, posts verdicts, and marks ledger posted on final ve
 		terminated,
 	]);
 	const mid = await Effect.runPromise(
-		ctrl.report(["Failure Handling", workDir], verdictA),
+		ctrl.report(["Failure Handling", session], verdictA),
 	);
 	const end = await Effect.runPromise(
-		ctrl.report(["Failure Handling", workDir], verdictB),
+		ctrl.report(["Failure Handling", session], verdictB),
 	);
 	assert.deepEqual(
 		[
@@ -153,7 +150,7 @@ it("report skips posting when another probe remains", async () => {
 		[saved, terminated],
 	);
 	await Effect.runPromise(
-		partial.report(["Failure Handling", workDir], verdictA),
+		partial.report(["Failure Handling", session], verdictA),
 	);
 	assert.deepEqual(
 		[terminated, saved.at(-1)?.posting()],
@@ -166,7 +163,7 @@ it("report does not re-post or overwrite posted state when already posted", asyn
 	const terminated: Probe[] = [];
 	const posted: (readonly Verdict[])[] = [];
 	const ctrl = makeController([ruleA], recordPost(posted), [saved, terminated]);
-	await Effect.runPromise(ctrl.report(["Failure Handling", workDir], verdictA));
+	await Effect.runPromise(ctrl.report(["Failure Handling", session], verdictA));
 	assert.deepEqual(
 		[posted, saved.at(-1)?.posting(), terminated],
 		[[], Posting.from("posted"), ["Failure Handling"]],
@@ -181,7 +178,7 @@ it("report marks ledger failed when host.postReport fails with HostError", async
 		terminated,
 	]);
 	const end = await Effect.runPromise(
-		failing.report(["Failure Handling", workDir], verdictA),
+		failing.report(["Failure Handling", session], verdictA),
 	);
 	assert.deepEqual(
 		[end.remaining(), terminated, saved.at(-1)?.posting()],

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { DirectoryPath } from "../../domain/directory-path.ts";
 import { NotValid } from "../../domain/errors.ts";
+import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { Term } from "../../domain/term.ts";
 import {
@@ -41,24 +44,33 @@ const spawnJson = [
 const prepareJson = (url: string, workdir: string): string =>
 	`{"url":"${url}","workdir":"${workdir}","spawn":${spawnJson}}`;
 
-const workDir = Effect.runSync(DirectoryPath.from("/work"));
-const workRunDir = Effect.runSync(DirectoryPath.from("/work/run"));
+const workPath = "/work/s__%2Frepo%40a..b";
+const workSession = Effect.runSync(Session.from(workPath));
 
 it("the arguments of prepare give the target URL, workdir, and spawn template", () => {
-	const [url, workdir, spawn] = Effect.runSync(
-		prepareCommandOf([prepareJson("https://host.test/change", "/work/run")]),
+	const dir = mkdtempSync(join(tmpdir(), "cmd-prepare-"));
+	const [session, spawn] = Effect.runSync(
+		prepareCommandOf([prepareJson("https://host.test/change", dir)]),
 	);
 
 	assert.deepEqual(
-		[url, workdir, spawn.template[0], spawn.models.fast],
-		[TargetUrl.of("https://host.test/change"), workRunDir, "claude", "sonnet"],
+		[
+			session.targetUrl(),
+			session.directory().format((p) => p.startsWith(dir)),
+			spawn.template[0],
+			spawn.models.fast,
+		],
+		[TargetUrl.of("https://host.test/change"), true, "claude", "sonnet"],
 	);
 });
 
 const prepareFailure = (args: readonly string[]): readonly [string, string] => {
 	const refused = Effect.runSync(Effect.flip(prepareCommandOf(args)));
 	return [
-		refused.match({ notValid: (): string => "notValid" }),
+		refused.match({
+			notValid: (): string => "notValid",
+			workdirFailed: (): string => "workdirFailed",
+		}),
 		refused.onCause({
 			present: (err: Error): string => err.message,
 			absent: (): string => "",
@@ -86,7 +98,7 @@ it("prepare fails with notValid carrying prettified Zod and JSON diagnostic deta
 });
 
 it("the session given to status leads to where its review is kept", () => {
-	assert.deepEqual(Effect.runSync(statusCommandOf(["/work"])), workDir);
+	assert.deepEqual(Effect.runSync(statusCommandOf([workPath])), workSession);
 });
 
 it("a session that cannot be read is not valid", () => {
@@ -95,12 +107,12 @@ it("a session that cannot be read is not valid", () => {
 	assert.equal(refused, NotValid);
 });
 
-const handle = Buffer.from("Purpose\n/work").toString("base64url");
+const handle = Buffer.from(`Purpose\n${workPath}`).toString("base64url");
 
 it("the client probe handle gives the probe", () => {
 	assert.deepEqual(Effect.runSync(rulesCommandOf(handle)), [
 		"Purpose",
-		workDir,
+		workSession,
 	]);
 });
 
@@ -115,7 +127,7 @@ it("the arguments of define give the probe and the term", () => {
 
 	assert.deepEqual(
 		[probe, term],
-		[["Purpose", workDir], Effect.runSync(Term.from("ledger"))],
+		[["Purpose", workSession], Effect.runSync(Term.from("ledger"))],
 	);
 });
 
@@ -141,7 +153,7 @@ it("report decodes violation CommandReport JSON into Probe and Verdict", () => {
 	assert.deepEqual(
 		[probe, verdict],
 		[
-			["Purpose", workDir],
+			["Purpose", workSession],
 			{
 				ruleId: "Stated purpose",
 				type: "violation",

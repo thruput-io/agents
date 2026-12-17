@@ -6,7 +6,9 @@ import { NotValid } from "../domain/errors.ts";
 import { Term } from "../domain/term.ts";
 import { decode } from "./sub/define-request.ts";
 
-const probe = Buffer.from("purpose\n/work").toString("base64url");
+const probe = Buffer.from("purpose\n/work/s__%2Frepo%40a..b").toString(
+	"base64url",
+);
 const decodeTerm = (term: string): Effect.Effect<Term, NotValid> =>
 	decode(Effect.succeed({ probe, term })).pipe(
 		Effect.map(([, decoded]) => decoded),

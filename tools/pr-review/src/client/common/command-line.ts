@@ -9,13 +9,13 @@ import { decode as decodeReport } from "../../codecs/sub/report-request.ts";
 import { decode as decodeRules } from "../../codecs/sub/rules-request.ts";
 import type {
 	AcknowledgementSentence,
-	DirectoryPath,
 	Forward,
 	NotValid,
 	Probe,
-	TargetUrl,
+	Session,
 	Term,
 	Verdict,
+	WorkdirFailed,
 } from "../../domain/index.ts";
 import {
 	CommandArgument,
@@ -59,36 +59,36 @@ const commandLineOf = (given: Arguments): Effect.Effect<CommandLine, Error> => {
 
 const prepareCommandOf = (
 	commandArguments: Arguments,
-): Effect.Effect<readonly [TargetUrl, DirectoryPath, SpawnSpec], NotValid> =>
+): Effect.Effect<readonly [Session, SpawnSpec], NotValid | WorkdirFailed> =>
 	decodePrepare(jsonParsedBy(PrepareBody, commandArguments));
 
 const statusCommandOf = (
 	commandArguments: Arguments,
-): Effect.Effect<DirectoryPath, NotValid> =>
+): Effect.Effect<Session, NotValid> =>
 	decodeStatus(namedBy(StatusBody, commandArguments));
 
 const instructionsCommandOf = (
 	probeHandle: string,
-): Effect.Effect<readonly [Probe, DirectoryPath], NotValid> =>
+): Effect.Effect<readonly [Probe, Session], NotValid> =>
 	decodeInstructions(namedBy(InstructionsBody, [probeHandle]));
 
 const rulesCommandOf = (
 	probeHandle: string,
-): Effect.Effect<readonly [Probe, DirectoryPath], NotValid> =>
+): Effect.Effect<readonly [Probe, Session], NotValid> =>
 	decodeRules(namedBy(RulesBody, [probeHandle]));
 
 const pageCommandOf = (
 	probeHandle: string,
 	commandArguments: Arguments,
 ): Effect.Effect<
-	readonly [readonly [Probe, DirectoryPath], readonly Forward[]],
+	readonly [readonly [Probe, Session], readonly Forward[]],
 	NotValid
 > => decodePage(namedBy(PageBody, [probeHandle, ...commandArguments]));
 
 const defineCommandOf = (
 	probeHandle: string,
 	commandArguments: Arguments,
-): Effect.Effect<readonly [readonly [Probe, DirectoryPath], Term], NotValid> =>
+): Effect.Effect<readonly [readonly [Probe, Session], Term], NotValid> =>
 	decodeDefine(namedBy(DefineBody, [probeHandle, ...commandArguments]));
 
 const ackCommandOf = (
@@ -96,7 +96,7 @@ const ackCommandOf = (
 	commandArguments: Arguments,
 ): Effect.Effect<
 	readonly [
-		readonly [Probe, DirectoryPath],
+		readonly [Probe, Session],
 		Effect.Effect<AcknowledgementSentence, NotValid>,
 	],
 	NotValid
@@ -105,10 +105,7 @@ const ackCommandOf = (
 const reportCommandOf = (
 	probeHandle: string,
 	commandArguments: Arguments,
-): Effect.Effect<
-	readonly [readonly [Probe, DirectoryPath], Verdict],
-	NotValid
-> =>
+): Effect.Effect<readonly [readonly [Probe, Session], Verdict], NotValid> =>
 	Effect.all([
 		instructionsCommandOf(probeHandle),
 		decodeReport(jsonParsedBy(ReportBody, commandArguments)),

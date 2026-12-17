@@ -12,9 +12,8 @@ import type {
 	PackagedChange,
 	Posting,
 	Rule,
+	Session,
 	SurfacePersistence,
-	TargetUrl,
-	WorkdirFailed,
 } from "../../domain/index.ts";
 
 interface MainPorts {
@@ -54,40 +53,31 @@ class MainController {
 	}
 
 	prepare(
-		url: TargetUrl,
-		directory: DirectoryPath,
+		session: Session,
 		agentsProvider: AgentsProvider,
 	): Effect.Effect<
 		readonly [DirectoryPath, readonly Rule[]],
-		NotReviewable | NotStarted | NotValid | WorkdirFailed
+		NotReviewable | NotStarted
 	> {
-		return this.ports.host.getChange(url).pipe(
+		return this.ports.host.getChange(session.targetUrl()).pipe(
 			Effect.flatMap((packaged: PackagedChange) =>
-				this.ports.surfaces
-					.write(directory, packaged)
-					.pipe(
-						Effect.flatMap((sessionDir: DirectoryPath) =>
-							this.ports.ledgers
-								.write(sessionDir, packaged.ledger())
-								.pipe(Effect.as(sessionDir)),
-						),
-					),
+				this.ports.surfaces.write(session, packaged),
 			),
-			Effect.flatMap((sessionDir: DirectoryPath) =>
-				spawnProbes(sessionDir, agentsProvider, this.ports.governance),
+			Effect.flatMap((saved: Session) =>
+				spawnProbes(saved.directory(), agentsProvider, this.ports.governance),
 			),
 		);
 	}
 
 	status(
-		directory: DirectoryPath,
+		session: Session,
 	): Effect.Effect<
 		readonly [DirectoryPath, readonly Rule[], Posting],
 		NotValid
 	> {
 		const rules = this.ports.governance.rules();
 		const probes = this.ports.governance.probes();
-		return this.ports.ledgers.read(directory).pipe(
+		return this.ports.ledgers.read(session).pipe(
 			Effect.flatMap((ledger) => {
 				const unjudged = ledger.unjudged(rules);
 				const pendingGroups = new Set(unjudged.map((r) => r.group));
@@ -96,8 +86,18 @@ class MainController {
 					.map(([id]) => id)
 					.filter((id) => pendingGroups.has(id));
 				return this.ports.reconciler
-					.reconcile(directory, pendingProbes, probes.maxTimeSeconds())
-					.pipe(Effect.as([directory, unjudged, ledger.posting()] as const));
+					.reconcile(
+						session.directory(),
+						pendingProbes,
+						probes.maxTimeSeconds(),
+					)
+					.pipe(
+						Effect.as([
+							session.directory(),
+							unjudged,
+							ledger.posting(),
+						] as const),
+					);
 			}),
 		);
 	}

@@ -21,7 +21,9 @@ const sampleRule: Rule = {
 	body: "Never swallow [[Exception]]s.",
 };
 
-const handle = Buffer.from("Failure Handling\n/work/s").toString("base64url");
+const handle = Buffer.from(
+	"Failure Handling\n/work/s__%2Frepo%40a..b",
+).toString("base64url");
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 

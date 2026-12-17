@@ -92,7 +92,11 @@ const zipLocalRepoRange = async (
 	});
 
 	if (mergeBase === undefined) {
-		return Promise.reject(baseOid);
+		return new Promise<readonly [Uint8Array, Uint8Array]>(
+			(_resolve, reject) => {
+				reject(new Error(`no merge base for ${baseOid}`));
+			},
+		);
 	}
 
 	const [baseCommit, headCommit] = await Promise.all([

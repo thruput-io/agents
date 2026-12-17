@@ -24,8 +24,8 @@ const mainCommands = (
 	prepare: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>
 		encodePrepare(
 			prepareCommandOf(commandArguments).pipe(
-				Effect.flatMap(([url, directory, spawn]) =>
-					controller.prepare(url, directory, agentsFor(spawn)),
+				Effect.flatMap(([session, spawn]) =>
+					controller.prepare(session, agentsFor(spawn)),
 				),
 			),
 		),

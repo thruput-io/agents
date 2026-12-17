@@ -10,6 +10,7 @@ import type {
 	NotValid,
 	Probe,
 	ProbeStanding,
+	Session,
 	SubAgent,
 	SurfacePersistence,
 	Verdict,
@@ -35,16 +36,16 @@ class ProgressController {
 		return new ProgressController(ports);
 	}
 
-	ack([probe, directory]: readonly [Probe, DirectoryPath]): Effect.Effect<
+	ack([probe, session]: readonly [Probe, Session]): Effect.Effect<
 		ProbeStanding,
 		NotValid
 	> {
 		const rules = this.ports.governance.rules();
 		const maxTime = this.ports.governance.probes().maxTimeSeconds();
-		return this.ports.ledgers.read(directory).pipe(
+		return this.ports.ledgers.read(session).pipe(
 			Effect.flatMap((ledger) =>
 				this.ports.ledgers.write(
-					directory,
+					session,
 					ledger.acknowledge(probe, Date.now()),
 				),
 			),
@@ -53,20 +54,20 @@ class ProgressController {
 	}
 
 	private submitReport(
-		directory: DirectoryPath,
+		session: Session,
 		ledger: Ledger,
 	): Effect.Effect<void, NotValid> {
 		return this.ports.host.postReport(ledger.target(), ledger.verdicts()).pipe(
 			Effect.matchEffect({
-				onSuccess: () => this.ports.ledgers.write(directory, ledger.posted()),
-				onFailure: () => this.ports.ledgers.write(directory, ledger.failed()),
+				onSuccess: () => this.ports.ledgers.write(session, ledger.posted()),
+				onFailure: () => this.ports.ledgers.write(session, ledger.failed()),
 			}),
 			Effect.asVoid,
 		);
 	}
 
 	private finishProbe(
-		[probe, directory]: readonly [Probe, DirectoryPath],
+		[probe, session]: readonly [Probe, Session],
 		saved: Ledger,
 	): Effect.Effect<ProbeStanding, NotValid> {
 		const rules = this.ports.governance.rules();
@@ -76,36 +77,32 @@ class ProgressController {
 			return Effect.succeed(standing);
 		}
 		return this.ports
-			.subAgentOf(probe, directory)
+			.subAgentOf(probe, session.directory())
 			.terminate()
 			.pipe(
-				Effect.flatMap(() => this.ports.ledgers.read(directory)),
+				Effect.flatMap(() => this.ports.ledgers.read(session)),
 				Effect.flatMap((latest) => {
 					if (latest.unjudged(rules).length > 0) {
 						return Effect.void;
 					}
-					return latest.whenNotPosted(() =>
-						this.submitReport(directory, latest),
-					);
+					return latest.whenNotPosted(() => this.submitReport(session, latest));
 				}),
 				Effect.as(standing),
 			);
 	}
 
 	report(
-		[probe, directory]: readonly [Probe, DirectoryPath],
+		[probe, session]: readonly [Probe, Session],
 		verdict: Verdict,
 	): Effect.Effect<ProbeStanding, NotAcknowledged | NotAssigned | NotValid> {
 		const rules = this.ports.governance.rules();
-		return requireAcknowledged(this.ports.ledgers, [probe, directory]).pipe(
+		return requireAcknowledged(this.ports.ledgers, [probe, session]).pipe(
 			Effect.flatMap((ledger) =>
-				this.ports.surfaces.read(directory).pipe(
+				this.ports.surfaces.read(session).pipe(
 					Effect.flatMap((surface) => surface.verify(verdict)),
 					Effect.flatMap(() => ledger.report(probe, verdict, rules)),
-					Effect.flatMap((next) => this.ports.ledgers.write(directory, next)),
-					Effect.flatMap((saved) =>
-						this.finishProbe([probe, directory], saved),
-					),
+					Effect.flatMap((next) => this.ports.ledgers.write(session, next)),
+					Effect.flatMap((saved) => this.finishProbe([probe, session], saved)),
 				),
 			),
 		);

@@ -7,6 +7,7 @@ import { Governance } from "../../domain/governance.ts";
 import type { LedgerPersistence, Rule } from "../../domain/index.ts";
 import { Ledger } from "../../domain/ledger.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
+import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { Term } from "../../domain/term.ts";
 import type { ProbesFile } from "../../generated/domain/domain.g.ts";
@@ -57,46 +58,38 @@ const controllerFor = (read: LedgerPersistence["read"]): BriefingController =>
 		usage: ["review-tool-probe ack"],
 	});
 
-it("instructions binds probe instructions and rejects unreadable sessions with NotValid", async () => {
+it("instructions binds probe instructions", async () => {
 	const prepared = Ledger.prepared(TargetUrl.of("/r@a..b"));
-	const [ok, missing] = await Promise.all([
-		Effect.runPromise(
-			controllerFor(() => Effect.succeed(prepared)).instructions([
-				"Failure Handling",
-				workDir,
-			]),
-		),
-		Effect.runPromise(
-			Effect.flip(
-				controllerFor(() => Effect.fail(NotValid)).instructions([
-					"Failure Handling",
-					workDir,
-				]),
-			),
-		),
-	]);
+	const session = Session.of(workDir, TargetUrl.of("/r@a..b"));
+	const ok = await Effect.runPromise(
+		controllerFor(() => Effect.succeed(prepared)).instructions([
+			"Failure Handling",
+			session,
+		]),
+	);
 	assert.deepEqual(
-		[ok.workflow(), ok.usage(), ok.context(), missing],
-		[["Read", "Check"], ["review-tool-probe ack"], "Inspect", NotValid],
+		[ok.workflow(), ok.usage(), ok.context()],
+		[["Read", "Check"], ["review-tool-probe ack"], "Inspect"],
 	);
 });
 
 it("rules requires acknowledgement and filters rules to the probe group", async () => {
 	const prepared = Ledger.prepared(TargetUrl.of("/r@a..b"));
+	const session = Session.of(workDir, TargetUrl.of("/r@a..b"));
 	const acked = prepared.acknowledge("Failure Handling", 1);
 	const [unackedErr, assigned] = await Promise.all([
 		Effect.runPromise(
 			Effect.flip(
 				controllerFor(() => Effect.succeed(prepared)).rules([
 					"Failure Handling",
-					workDir,
+					session,
 				]),
 			),
 		),
 		Effect.runPromise(
 			controllerFor(() => Effect.succeed(acked)).rules([
 				"Failure Handling",
-				workDir,
+				session,
 			]),
 		),
 	]);

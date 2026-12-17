@@ -10,14 +10,44 @@ interface PostingCases<Result> {
 
 class Posting {
 	private readonly kind: PostingValue;
+	private readonly runIfNotPosted: <E>(
+		action: () => Effect.Effect<void, E>,
+	) => Effect.Effect<void, E>;
+	private readonly dispatch: <Result>(cases: PostingCases<Result>) => Result;
 
-	private constructor(kind: PostingValue) {
+	private static readonly POSTINGS: Readonly<Record<PostingValue, Posting>> = {
+		pending: new Posting(
+			"pending",
+			(action) => action(),
+			(cases) => cases.pending(),
+		),
+		posted: new Posting(
+			"posted",
+			() => Effect.void,
+			(cases) => cases.posted(),
+		),
+		failed: new Posting(
+			"failed",
+			(action) => action(),
+			(cases) => cases.failed(),
+		),
+	};
+
+	private constructor(
+		kind: PostingValue,
+		runIfNotPosted: <E>(
+			action: () => Effect.Effect<void, E>,
+		) => Effect.Effect<void, E>,
+		dispatch: <Result>(cases: PostingCases<Result>) => Result,
+	) {
 		this.kind = kind;
+		this.runIfNotPosted = runIfNotPosted;
+		this.dispatch = dispatch;
 		Object.freeze(this);
 	}
 
 	static from(kind: PostingValue): Posting {
-		return new Posting(kind);
+		return Posting.POSTINGS[kind];
 	}
 
 	value(): PostingValue {
@@ -27,21 +57,12 @@ class Posting {
 	whenNotPosted<E>(
 		action: () => Effect.Effect<void, E>,
 	): Effect.Effect<void, E> {
-		if (this.kind === "posted") {
-			return Effect.void;
-		}
-		return action();
+		return this.runIfNotPosted(action);
 	}
 
 	match<Result>(cases: PostingCases<Result>): Result {
-		if (this.kind === "posted") {
-			return cases.posted();
-		}
-		if (this.kind === "failed") {
-			return cases.failed();
-		}
-		return cases.pending();
+		return this.dispatch(cases);
 	}
 }
 
-export { Posting };
+export { Posting, type PostingValue };

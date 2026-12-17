@@ -1,19 +1,19 @@
 import { Effect } from "effect";
 import type {
-	DirectoryPath,
 	Ledger,
 	LedgerPersistence,
 	NotAcknowledged,
 	NotValid,
 	Probe,
+	Session,
 } from "../../domain/index.ts";
 
 const requireAcknowledged = (
 	ledgers: LedgerPersistence,
-	[probe, directory]: readonly [Probe, DirectoryPath],
+	[probe, session]: readonly [Probe, Session],
 ): Effect.Effect<Ledger, NotValid | NotAcknowledged> =>
 	ledgers
-		.read(directory)
+		.read(session)
 		.pipe(Effect.flatMap((ledger) => ledger.acknowledged(probe)));
 
 export { requireAcknowledged };

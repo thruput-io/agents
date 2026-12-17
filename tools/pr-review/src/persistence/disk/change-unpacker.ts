@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { Effect } from "effect";
@@ -99,7 +98,7 @@ const unpackPair = (
 	[, baseArchive, headArchive]: readonly [TargetUrl, Archive, Archive],
 	dest: WritableDir,
 ): Effect.Effect<DirectoryPath, HostError | WorkdirFailed> => {
-	const sessionDir = dest.path().child(randomUUID());
+	const sessionDir = dest.path();
 	const checkoutRoot = sessionDir.child(REPO_DIR).format((raw) => resolve(raw));
 	return validateEntries(baseArchive, headArchive, checkoutRoot).pipe(
 		Effect.flatMap((headEntries) =>

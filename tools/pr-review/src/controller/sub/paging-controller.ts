@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type {
-	DirectoryPath,
 	Forward,
 	LedgerPersistence,
 	NoPage,
@@ -8,6 +7,7 @@ import type {
 	NotValid,
 	PageStanding,
 	Probe,
+	Session,
 	SurfacePersistence,
 } from "../../domain/index.ts";
 import { requireAcknowledged } from "./acknowledged.ts";
@@ -34,12 +34,11 @@ class PagingController {
 	}
 
 	page(
-		target: readonly [Probe, DirectoryPath],
+		[probe, session]: readonly [Probe, Session],
 		steps: readonly Forward[],
 	): Turned {
-		const [, directory] = target;
-		return requireAcknowledged(this.ledgers, target).pipe(
-			Effect.flatMap(() => this.surfaces.read(directory)),
+		return requireAcknowledged(this.ledgers, [probe, session]).pipe(
+			Effect.flatMap(() => this.surfaces.read(session)),
 			Effect.flatMap((surface) => surface.page(steps)),
 		);
 	}

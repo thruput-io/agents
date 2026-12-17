@@ -62,16 +62,16 @@ const awaitStartup = (
 	child: NonNullable<ReturnType<typeof x>["process"]>,
 	plan: LaunchPlan,
 	id: ProbeId,
-): Promise<ProbeId> => {
-	if (child.exitCode !== null) {
-		if (child.exitCode !== 0) {
-			return Promise.reject(
-				new Error(readErrDetails(plan.errFile, child.exitCode)),
-			);
+): Promise<ProbeId> =>
+	new Promise<ProbeId>((resolvePromise, rejectPromise) => {
+		if (child.exitCode !== null) {
+			if (child.exitCode !== 0) {
+				rejectPromise(new Error(readErrDetails(plan.errFile, child.exitCode)));
+				return;
+			}
+			resolvePromise(id);
+			return;
 		}
-		return Promise.resolve(id);
-	}
-	return new Promise<ProbeId>((resolvePromise, rejectPromise) => {
 		const timer = setTimeout(() => {
 			child.unref();
 			resolvePromise(id);
@@ -85,7 +85,6 @@ const awaitStartup = (
 			resolvePromise(id);
 		});
 	});
-};
 
 const spawnProbe = (plan: LaunchPlan, id: ProbeId): Promise<ProbeId> =>
 	new Promise<ProbeId>((resolvePromise, rejectPromise) => {

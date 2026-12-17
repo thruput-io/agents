@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { z } from "zod";
-import type { DirectoryPath } from "../../domain/directory-path.ts";
 import { NotValid } from "../../domain/errors.ts";
+import type { Session } from "../../domain/session.ts";
 import { Term } from "../../domain/term.ts";
 import { DefineBody } from "../../generated/client/review-tool-probe.g.ts";
 import type { ProbeId } from "../../generated/domain/domain.g.ts";
@@ -11,10 +11,7 @@ const invalid = (): NotValid => NotValid;
 
 const decode = (
 	raw: Effect.Effect<z.output<typeof DefineBody>, Error>,
-): Effect.Effect<
-	readonly [readonly [ProbeId, DirectoryPath], Term],
-	NotValid
-> =>
+): Effect.Effect<readonly [readonly [ProbeId, Session], Term], NotValid> =>
 	raw.pipe(
 		Effect.mapError(invalid),
 		Effect.flatMap((parsed: z.output<typeof DefineBody>) =>

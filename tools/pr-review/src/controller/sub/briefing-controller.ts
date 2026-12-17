@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type {
-	DirectoryPath,
 	Governance,
 	GovernanceEntry,
 	Instructions,
@@ -10,6 +9,7 @@ import type {
 	NotValid,
 	Probe,
 	Rule,
+	Session,
 	Term,
 } from "../../domain/index.ts";
 import { requireAcknowledged } from "./acknowledged.ts";
@@ -31,23 +31,19 @@ class BriefingController {
 		return new BriefingController(ports);
 	}
 
-	instructions([probe, directory]: readonly [
-		Probe,
-		DirectoryPath,
-	]): Effect.Effect<Instructions, NotValid> {
-		return this.ports.ledgers
-			.read(directory)
-			.pipe(
-				Effect.map(() =>
-					this.ports.governance
-						.probes()
-						.instructionsFor(probe, directory, this.ports.usage),
-				),
-			);
+	instructions([probe, session]: readonly [Probe, Session]): Effect.Effect<
+		Instructions,
+		NotValid
+	> {
+		return Effect.succeed(
+			this.ports.governance
+				.probes()
+				.instructionsFor(probe, session.directory(), this.ports.usage),
+		);
 	}
 
 	rules(
-		target: readonly [Probe, DirectoryPath],
+		target: readonly [Probe, Session],
 	): Effect.Effect<readonly Rule[], NotValid | NotAcknowledged> {
 		const [probe] = target;
 		return requireAcknowledged(this.ports.ledgers, target).pipe(

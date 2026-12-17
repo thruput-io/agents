@@ -12,11 +12,11 @@ import type { BriefingController } from "../../controller/sub/briefing-controlle
 import type { PagingController } from "../../controller/sub/paging-controller.ts";
 import type { ProgressController } from "../../controller/sub/progress-controller.ts";
 import type {
-	DirectoryPath,
 	Instructions,
 	NotValid,
 	Probe,
 	ProbeStanding,
+	Session,
 } from "../../domain/index.ts";
 import { type Answer, helpAnswer } from "../common/answer.ts";
 import {
@@ -60,7 +60,7 @@ const briefingCommands = (
 	instructions: (): Answered =>
 		encodeInstructions(
 			instructionsCommandOf(probeHandle).pipe(
-				Effect.flatMap((probe: readonly [Probe, DirectoryPath]) =>
+				Effect.flatMap((probe: readonly [Probe, Session]) =>
 					briefing.instructions(probe),
 				),
 			),
@@ -68,7 +68,7 @@ const briefingCommands = (
 	rules: (): Answered =>
 		encodeRules(
 			rulesCommandOf(probeHandle).pipe(
-				Effect.flatMap((probe: readonly [Probe, DirectoryPath]) =>
+				Effect.flatMap((probe: readonly [Probe, Session]) =>
 					briefing.rules(probe),
 				),
 			),

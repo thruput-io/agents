@@ -28,7 +28,11 @@ const target = TargetUrl.of("/r@a..b");
 
 it("Ledger round-trips review data and tracks prepared, posted, and failed states", () => {
 	const initial = Ledger.prepared(target);
-	const roundTripped = Ledger.assemble(initial.reviewData(), {}, {});
+	const roundTripped = Ledger.assemble(
+		[initial.target(), initial.posting()],
+		{},
+		{},
+	);
 	const posted = initial.failed().posted();
 	const failed = initial.failed();
 	assert.deepEqual(

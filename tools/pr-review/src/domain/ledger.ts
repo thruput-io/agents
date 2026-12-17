@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import type {
 	Ledger as LedgerData,
 	ProbeId,
-	ReviewRecord,
 	Rule,
 	Rules,
 	Verdict,
@@ -16,75 +15,42 @@ import {
 } from "./ledger-rules.ts";
 import { Posting } from "./posting.ts";
 import { ProbeStanding } from "./probe-standing.ts";
-import { TargetUrl } from "./target-url.ts";
-
-interface DirtyState {
-	readonly review: boolean;
-	readonly probes: readonly string[];
-}
+import type { TargetUrl } from "./target-url.ts";
 
 class Ledger {
 	private readonly targetUrl: TargetUrl;
 	private readonly postingState: Posting;
 	private readonly acks: Readonly<Record<string, number>>;
 	private readonly byProbe: Readonly<Record<string, readonly Verdict[]>>;
-	private readonly dirty: DirtyState;
 
 	private constructor(
-		[targetUrl, postingState, dirty]: readonly [TargetUrl, Posting, DirtyState],
+		[targetUrl, postingState]: readonly [TargetUrl, Posting],
 		acks: Readonly<Record<string, number>>,
 		byProbe: Readonly<Record<string, readonly Verdict[]>>,
 	) {
 		this.targetUrl = targetUrl;
 		this.postingState = postingState;
-		this.dirty = Object.freeze({
-			review: dirty.review,
-			probes: Object.freeze([...dirty.probes]),
-		});
 		this.acks = Object.freeze({ ...acks });
 		this.byProbe = Object.freeze({ ...byProbe });
 		Object.freeze(this);
 	}
 
 	static prepared(targetUrl: TargetUrl): Ledger {
-		return new Ledger(
-			[targetUrl, Posting.from("pending"), { review: true, probes: [] }],
-			{},
-			{},
-		);
+		return new Ledger([targetUrl, Posting.from("pending")], {}, {});
 	}
 
 	static assemble(
-		review: ReviewRecord,
+		state: readonly [TargetUrl, Posting],
 		acks: Readonly<Record<string, number>>,
 		byProbe: Readonly<Record<string, readonly Verdict[]>>,
 	): Ledger {
-		return new Ledger(
-			[
-				TargetUrl.of(review.targetUrl),
-				Posting.from(review.posting),
-				{ review: false, probes: [] },
-			],
-			acks,
-			byProbe,
-		);
-	}
-
-	hasReviewUpdate(): boolean {
-		return this.dirty.review;
-	}
-
-	reviewData(): ReviewRecord {
-		return {
-			targetUrl: this.targetUrl.address(),
-			posting: this.postingState.value(),
-		};
+		return new Ledger(state, acks, byProbe);
 	}
 
 	probeLedgers(): readonly (readonly [string, LedgerData])[] {
-		return this.dirty.probes.map((probe) => [
+		return Object.entries(this.byProbe).map(([probe, verdicts]) => [
 			probe,
-			{ verdicts: [...verdictsOf(this.byProbe, probe)] },
+			{ verdicts: [...verdicts] },
 		]);
 	}
 
@@ -109,23 +75,14 @@ class Ledger {
 		acks: Readonly<Record<string, number>>,
 		verdicts: readonly Verdict[],
 	): Ledger {
-		return new Ledger(
-			[
-				this.targetUrl,
-				this.postingState,
-				{ review: this.dirty.review, probes: [...this.dirty.probes, probe] },
-			],
-			acks,
-			{ ...this.byProbe, [probe]: verdicts },
-		);
+		return new Ledger([this.targetUrl, this.postingState], acks, {
+			...this.byProbe,
+			[probe]: verdicts,
+		});
 	}
 
 	private withPosting(posting: Posting): Ledger {
-		return new Ledger(
-			[this.targetUrl, posting, { review: true, probes: this.dirty.probes }],
-			this.acks,
-			this.byProbe,
-		);
+		return new Ledger([this.targetUrl, posting], this.acks, this.byProbe);
 	}
 
 	acknowledge(probe: ProbeId, now: number): Ledger {
