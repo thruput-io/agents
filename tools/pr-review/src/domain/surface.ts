@@ -1,41 +1,14 @@
 import { Effect } from "effect";
-import type {
-	LedgerAnchor,
-	SurfaceFile,
-	Verdict,
-} from "../generated/domain/domain.g.ts";
-import { NoPage, NotValid } from "./errors.ts";
+import type { SurfaceFile, Verdict } from "../generated/domain/domain.g.ts";
+import { NoPage, type NotValid } from "./errors.ts";
 import { Forward } from "./forward.ts";
-import { isLineAnchor, isViolation } from "./review-verdicts.ts";
+import type { VerdictState } from "./verdict.ts";
 
 type PageStanding = readonly [
 	readonly Forward[],
 	readonly Forward[],
 	SurfaceFile,
 ];
-
-const COLON_CODE = 58;
-
-const isSurfaceLine = (
-	line: string | { readonly idToReportViolationOn: string },
-): line is { readonly idToReportViolationOn: string } => line instanceof Object;
-
-const fileCovers = (file: SurfaceFile, anchor: LedgerAnchor): boolean => {
-	if (isLineAnchor(anchor)) {
-		const expected = [anchor.file, anchor.line].join(
-			String.fromCharCode(COLON_CODE),
-		);
-		return file.fragments.some(
-			(fragment) =>
-				Object.keys(fragment).length > 2 &&
-				fragment.lines.some(
-					(line) =>
-						isSurfaceLine(line) && line.idToReportViolationOn === expected,
-				),
-		);
-	}
-	return file.path === anchor.file;
-};
 
 class Surface {
 	private readonly files: readonly SurfaceFile[];
@@ -58,14 +31,8 @@ class Surface {
 		return Effect.succeed([steps, total, file] as const);
 	}
 
-	verify(verdict: Verdict): Effect.Effect<Verdict, NotValid> {
-		if (!isViolation(verdict)) {
-			return Effect.succeed(verdict);
-		}
-		if (this.files.some((file) => fileCovers(file, verdict.anchor))) {
-			return Effect.succeed(verdict);
-		}
-		return Effect.fail(NotValid);
+	verify(verdict: VerdictState): Effect.Effect<Verdict, NotValid> {
+		return verdict.verifyIn(this.files);
 	}
 }
 

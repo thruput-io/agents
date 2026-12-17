@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { Anchor } from "../../domain/anchor.ts";
 import {
 	HostError,
 	NotAssigned,
@@ -23,6 +24,7 @@ import { Ledger } from "../../domain/ledger.ts";
 import { Session } from "../../domain/session.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl as TargetUrlValue } from "../../domain/target-url.ts";
+import { VerdictState } from "../../domain/verdict.ts";
 import { ProgressController } from "./progress-controller.ts";
 
 const ruleB: Rule = {
@@ -85,13 +87,16 @@ it("ack acknowledges idempotently and returns standing", async () => {
 it("report rejects unassigned and off-surface verdicts", async () => {
 	const session = Session.of(workDir, TargetUrlValue.of("/r@a..b"));
 	const prepared = Ledger.prepared(TargetUrlValue.of("/r@a..b"));
-	const other: Verdict = { ruleId: "Stated purpose", type: "clean" };
-	const offSurface: Verdict = {
-		ruleId: ruleA.id,
-		type: "violation",
-		anchor: { file: "missing.ts", line: 99 },
-		description: "bad",
-	};
+	const other = VerdictState.clean({ ruleId: "Stated purpose", type: "clean" });
+	const offSurface = VerdictState.violation(
+		{
+			ruleId: ruleA.id,
+			type: "violation",
+			anchor: { file: "missing.ts", line: 99 },
+			description: "bad",
+		},
+		Anchor.line({ file: "missing.ts", line: 99 }),
+	);
 	const failed = await Promise.all([
 		Effect.runPromise(
 			Effect.flip(

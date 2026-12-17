@@ -1,58 +1,69 @@
 import { Effect } from "effect";
 import type { z } from "zod";
+import { Anchor } from "../../domain/anchor.ts";
 import { NotValid } from "../../domain/errors.ts";
+import { VerdictState } from "../../domain/verdict.ts";
 import { ReportBody } from "../../generated/client/review-tool-probe.g.ts";
 import {
 	Clean,
 	type LedgerAnchor,
 	NotApplicable,
-	type Verdict,
 	Violation,
 } from "../../generated/domain/domain.g.ts";
 
 const LINE_ANCHOR = /^(?<file>.*):(?<line>[1-9]\d*)$/u;
 
-const anchorFrom = (raw: string): LedgerAnchor => {
+const anchorFrom = (raw: string): readonly [LedgerAnchor, Anchor] => {
 	const match = LINE_ANCHOR.exec(raw);
 	if (match?.groups !== undefined) {
 		const { file, line } = match.groups;
 		if (file !== undefined && line !== undefined) {
-			return { file, line: Number(line) };
+			const data = { file, line: Number(line) };
+			return [data, Anchor.line(data)];
 		}
 	}
-	return { file: raw };
+	const data = { file: raw };
+	return [data, Anchor.file(data)];
 };
 
-const verdictFromReport = (raw: z.output<typeof ReportBody>): Verdict => {
+const verdictFromReport = (raw: z.output<typeof ReportBody>): VerdictState => {
 	if ("anchor" in raw) {
-		return Violation.decode({
-			ruleId: raw.rule,
-			type: Violation.shape.type.value,
-			description: raw.description,
-			anchor: anchorFrom(raw.anchor),
-		});
+		const [anchorData, anchor] = anchorFrom(raw.anchor);
+		return VerdictState.violation(
+			Violation.decode({
+				ruleId: raw.rule,
+				type: Violation.shape.type.value,
+				description: raw.description,
+				anchor: anchorData,
+			}),
+			anchor,
+		);
 	}
 
 	if (raw.verdict === ReportBody.options[1].shape.verdict.value) {
-		return Clean.decode({
-			ruleId: raw.rule,
-			type: Clean.shape.type.value,
-		});
+		return VerdictState.clean(
+			Clean.decode({
+				ruleId: raw.rule,
+				type: Clean.shape.type.value,
+			}),
+		);
 	}
 
-	return NotApplicable.decode({
-		ruleId: raw.rule,
-		type: NotApplicable.shape.type.value,
-	});
+	return VerdictState.notApplicable(
+		NotApplicable.decode({
+			ruleId: raw.rule,
+			type: NotApplicable.shape.type.value,
+		}),
+	);
 };
 
 const decode = (
 	raw: Effect.Effect<z.input<typeof ReportBody>, Error>,
-): Effect.Effect<Verdict, NotValid> =>
+): Effect.Effect<VerdictState, NotValid> =>
 	raw.pipe(
 		Effect.mapError((): NotValid => NotValid),
 		Effect.map(
-			(input: z.input<typeof ReportBody>): Verdict =>
+			(input: z.input<typeof ReportBody>): VerdictState =>
 				verdictFromReport(ReportBody.decode(input)),
 		),
 	);

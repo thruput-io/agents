@@ -1,26 +1,35 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
-import type { Verdict } from "../generated/domain/domain.g.ts";
+import { Anchor } from "./anchor.ts";
 import { ReviewVerdicts } from "./review-verdicts.ts";
 import { RuleId } from "./rule-id.ts";
+import { VerdictState } from "./verdict.ts";
 
 const VIOLATION_LINE = 23;
 
-const cleanVerdicts: readonly Verdict[] = [{ ruleId: "R1", type: "clean" }];
-const mixedVerdicts: readonly Verdict[] = [
-	{
-		ruleId: "Tell, don't ask",
-		type: "violation",
-		description: "Swallows error",
-		anchor: { file: "src/a.cs", line: VIOLATION_LINE },
-	},
-	{
-		ruleId: "No silent catch",
-		type: "violation",
-		description: "Missing header",
-		anchor: { file: "src/b.cs" },
-	},
-	{ ruleId: "R3", type: "notApplicable" },
+const cleanVerdicts: readonly VerdictState[] = [
+	VerdictState.clean({ ruleId: "R1", type: "clean" }),
+];
+const mixedVerdicts: readonly VerdictState[] = [
+	VerdictState.violation(
+		{
+			ruleId: "Tell, don't ask",
+			type: "violation",
+			description: "Swallows error",
+			anchor: { file: "src/a.cs", line: VIOLATION_LINE },
+		},
+		Anchor.line({ file: "src/a.cs", line: VIOLATION_LINE }),
+	),
+	VerdictState.violation(
+		{
+			ruleId: "No silent catch",
+			type: "violation",
+			description: "Missing header",
+			anchor: { file: "src/b.cs" },
+		},
+		Anchor.file({ file: "src/b.cs" }),
+	),
+	VerdictState.notApplicable({ ruleId: "R3", type: "notApplicable" }),
 ];
 
 it("ReviewVerdicts approves clean verdicts and classifies line vs file violations with RuleId", () => {

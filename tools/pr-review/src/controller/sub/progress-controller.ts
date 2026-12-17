@@ -12,7 +12,7 @@ import type {
 	ProbeStanding,
 	Session,
 	SubAgent,
-	Verdict,
+	VerdictState,
 } from "../../domain/index.ts";
 
 interface ProgressPorts {
@@ -89,14 +89,14 @@ class ProgressController {
 
 	report(
 		[probe, session]: readonly [Probe, Session],
-		verdict: Verdict,
+		verdict: VerdictState,
 	): Effect.Effect<ProbeStanding, NotAssigned | NotValid> {
 		const rules = this.ports.governance.rules();
 		return this.ports.ledgers.read(session).pipe(
 			Effect.flatMap((ledger) =>
 				this.ports.surfaces.read(session).pipe(
 					Effect.flatMap((surface) => surface.verify(verdict)),
-					Effect.flatMap(() => ledger.report(probe, verdict, rules)),
+					Effect.flatMap((verified) => ledger.report(probe, verified, rules)),
 					Effect.flatMap((next) => this.ports.ledgers.write(session, next)),
 					Effect.flatMap((saved) => this.finishProbe([probe, session], saved)),
 				),

@@ -1,51 +1,28 @@
-import type {
-	FileAnchor,
-	LedgerAnchor,
-	LineAnchor,
-	Verdict,
-	Violation,
-} from "../generated/domain/domain.g.ts";
-import { RuleId } from "./rule-id.ts";
+import type { FileFinding, LineFinding, VerdictState } from "./verdict.ts";
 
 interface OutcomeCases<Result> {
 	approve: () => Result;
 	requestChanges: () => Result;
 }
 
-type LineFinding = readonly [RuleId, Violation, LineAnchor];
-type FileFinding = readonly [RuleId, Violation, FileAnchor];
-
-const isLineAnchor = (anchor: LedgerAnchor): anchor is LineAnchor =>
-	Object.keys(anchor).length > 1;
-
-const isViolation = (verdict: Verdict): verdict is Violation =>
-	Object.keys(verdict).length > 2;
-
 const classify = (
-	verdicts: readonly Verdict[],
+	verdicts: readonly VerdictState[],
 ): readonly [readonly LineFinding[], readonly FileFinding[]] => {
 	const lineLevel: LineFinding[] = [];
 	const fileLevel: FileFinding[] = [];
 	for (const verdict of verdicts) {
-		if (isViolation(verdict)) {
-			const id = RuleId.of(verdict.ruleId);
-			if (isLineAnchor(verdict.anchor)) {
-				lineLevel.push([id, verdict, verdict.anchor]);
-			} else {
-				fileLevel.push([id, verdict, verdict.anchor]);
-			}
-		}
+		verdict.collectInto(lineLevel, fileLevel);
 	}
 	return [Object.freeze(lineLevel), Object.freeze(fileLevel)];
 };
 
 class ReviewVerdicts {
-	private readonly verdicts: readonly Verdict[];
+	private readonly verdicts: readonly VerdictState[];
 	private readonly inline: readonly LineFinding[];
 	private readonly fileLevel: readonly FileFinding[];
 
 	private constructor(
-		verdicts: readonly Verdict[],
+		verdicts: readonly VerdictState[],
 		[inline, fileLevel]: readonly [
 			readonly LineFinding[],
 			readonly FileFinding[],
@@ -57,15 +34,19 @@ class ReviewVerdicts {
 		Object.freeze(this);
 	}
 
-	static of(verdicts: readonly Verdict[]): ReviewVerdicts {
+	static of(verdicts: readonly VerdictState[]): ReviewVerdicts {
 		return new ReviewVerdicts(verdicts, classify(verdicts));
 	}
 
 	outcome<Result>(cases: OutcomeCases<Result>): Result {
-		if (this.inline.length + this.fileLevel.length === 0) {
+		if (this.inline.length === 0 && this.fileLevel.length === 0) {
 			return cases.approve();
 		}
 		return cases.requestChanges();
+	}
+
+	all(): readonly VerdictState[] {
+		return this.verdicts;
 	}
 
 	lineViolations(): readonly LineFinding[] {
@@ -75,11 +56,7 @@ class ReviewVerdicts {
 	fileViolations(): readonly FileFinding[] {
 		return this.fileLevel;
 	}
-
-	all(): readonly Verdict[] {
-		return this.verdicts;
-	}
 }
 
-export type { FileFinding, LineFinding };
-export { isLineAnchor, isViolation, ReviewVerdicts };
+export type { FileFinding, LineFinding } from "./verdict.ts";
+export { ReviewVerdicts };

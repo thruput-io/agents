@@ -1,10 +1,12 @@
 import { Effect } from "effect";
+import { Anchor } from "../../domain/anchor.ts";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
 import {
 	type FileFinding,
 	type LineFinding,
 	ReviewVerdicts,
 } from "../../domain/review-verdicts.ts";
+import { VerdictState } from "../../domain/verdict.ts";
 import {
 	type PullRequest,
 	type PullRequestReview,
@@ -63,11 +65,24 @@ const summaryFor = (
 	});
 };
 
+const toState = (verdict: Verdict): VerdictState => {
+	if (verdict.type === "violation") {
+		if ("line" in verdict.anchor && typeof verdict.anchor.line === "number") {
+			return VerdictState.violation(verdict, Anchor.line(verdict.anchor));
+		}
+		return VerdictState.violation(verdict, Anchor.file(verdict.anchor));
+	}
+	if (verdict.type === "clean") {
+		return VerdictState.clean(verdict);
+	}
+	return VerdictState.notApplicable(verdict);
+};
+
 const buildBody = (
 	sha: PullRequest["head"]["sha"],
 	verdicts: readonly Verdict[],
 ): PullsCreateReviewBody => {
-	const reviewed = ReviewVerdicts.of(verdicts);
+	const reviewed = ReviewVerdicts.of(verdicts.map(toState));
 	return {
 		[COMMIT_ID_KEY]: sha,
 		event: reviewed.outcome({

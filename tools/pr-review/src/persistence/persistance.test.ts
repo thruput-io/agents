@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
+import { Anchor } from "../domain/anchor.ts";
 import { Archive } from "../domain/archive.ts";
 import { DirectoryPath } from "../domain/directory-path.ts";
 import { NotValid } from "../domain/errors.ts";
@@ -15,6 +16,7 @@ import { Posting } from "../domain/posting.ts";
 import { Session } from "../domain/session.ts";
 import { TargetUrl } from "../domain/target-url.ts";
 import { Term } from "../domain/term.ts";
+import { VerdictState } from "../domain/verdict.ts";
 import { WritableDir } from "../domain/writable-dir.ts";
 import { WritableWorkspaceDirectory } from "../domain/writable-workspace-directory.ts";
 import { surfaceStore } from "./disk/surface-store.ts";
@@ -101,7 +103,11 @@ it("surfaceStore and ledgerStore persist and read unpacked sessions and ledger e
 		[
 			ledger.target(),
 			ledger.posting(),
-			Effect.runSync(surface.verify(lineVerdict)).type,
+			Effect.runSync(
+				surface.verify(
+					VerdictState.violation(lineVerdict, Anchor.line(lineVerdict.anchor)),
+				),
+			).type,
 		],
 		[url, Posting.pending, "violation"],
 	);

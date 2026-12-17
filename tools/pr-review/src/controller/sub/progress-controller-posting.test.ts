@@ -21,6 +21,7 @@ import { ProbeCatalog } from "../../domain/probes.ts";
 import { Session } from "../../domain/session.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl as TargetUrlValue } from "../../domain/target-url.ts";
+import { VerdictState } from "../../domain/verdict.ts";
 import { ProgressController } from "./progress-controller.ts";
 
 const rule = (id: Rule["id"], group: Rule["group"]): Rule => ({
@@ -35,6 +36,8 @@ const ruleB = rule("No default on failure", "Failure Handling");
 const otherRule = rule("Stated purpose", "Purpose");
 const verdictA: Verdict = { ruleId: ruleA.id, type: "clean" };
 const verdictB: Verdict = { ruleId: ruleB.id, type: "clean" };
+const stateA = VerdictState.clean(verdictA);
+const stateB = VerdictState.clean(verdictB);
 const probesFile = probesFileWith();
 
 const ackedLedger = (): Ledger =>
@@ -100,10 +103,10 @@ it("report terminates probe, posts verdicts, and marks ledger posted on final ve
 		terminated,
 	]);
 	const mid = await Effect.runPromise(
-		ctrl.report(["Failure Handling", session], verdictA),
+		ctrl.report(["Failure Handling", session], stateA),
 	);
 	const end = await Effect.runPromise(
-		ctrl.report(["Failure Handling", session], verdictB),
+		ctrl.report(["Failure Handling", session], stateB),
 	);
 	assert.deepEqual(
 		[
@@ -126,7 +129,7 @@ it("report skips posting when another probe remains", async () => {
 		[saved, terminated],
 	);
 	await Effect.runPromise(
-		partial.report(["Failure Handling", session], verdictA),
+		partial.report(["Failure Handling", session], stateA),
 	);
 	assert.deepEqual(
 		[terminated, saved.at(-1)?.posting()],
@@ -139,7 +142,7 @@ it("report does not re-post or overwrite posted state when already posted", asyn
 	const terminated: Probe[] = [];
 	const posted: (readonly Verdict[])[] = [];
 	const ctrl = makeController([ruleA], recordPost(posted), [saved, terminated]);
-	await Effect.runPromise(ctrl.report(["Failure Handling", session], verdictA));
+	await Effect.runPromise(ctrl.report(["Failure Handling", session], stateA));
 	assert.deepEqual(
 		[posted, saved.at(-1)?.posting(), terminated],
 		[[], Posting.posted, ["Failure Handling"]],
@@ -154,7 +157,7 @@ it("report marks ledger failed when host.postReport fails with HostError", async
 		terminated,
 	]);
 	const end = await Effect.runPromise(
-		failing.report(["Failure Handling", session], verdictA),
+		failing.report(["Failure Handling", session], stateA),
 	);
 	assert.deepEqual(
 		[end.remaining(), terminated, saved.at(-1)?.posting()],

@@ -5,12 +5,14 @@ import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
+import { Anchor } from "../../domain/anchor.ts";
 import { Archive } from "../../domain/archive.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import { HostError, NotValid } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
+import { VerdictState } from "../../domain/verdict.ts";
 import { WritableDir } from "../../domain/writable-dir.ts";
 import { unpackChange } from "./change-unpacker.ts";
 import { readDiffSurface } from "./diff-pages.ts";
@@ -108,21 +110,31 @@ it("readDiffSurface verifies surface lines and rejects context lines", async () 
 	);
 	const surface = await Effect.runPromise(readDiffSurface(sessionDir));
 	const onSurface = Effect.runSync(
-		surface.verify({
-			ruleId: "R1",
-			type: "violation",
-			description: "added line",
-			anchor: { file: "src/one.ts", line: 7 },
-		}),
+		surface.verify(
+			VerdictState.violation(
+				{
+					ruleId: "R1",
+					type: "violation",
+					description: "added line",
+					anchor: { file: "src/one.ts", line: 7 },
+				},
+				Anchor.line({ file: "src/one.ts", line: 7 }),
+			),
+		),
 	);
 	const onContext = Effect.runSync(
 		Effect.flip(
-			surface.verify({
-				ruleId: "R1",
-				type: "violation",
-				description: "context line",
-				anchor: { file: "src/one.ts", line: 1 },
-			}),
+			surface.verify(
+				VerdictState.violation(
+					{
+						ruleId: "R1",
+						type: "violation",
+						description: "context line",
+						anchor: { file: "src/one.ts", line: 1 },
+					},
+					Anchor.line({ file: "src/one.ts", line: 1 }),
+				),
+			),
 		),
 	);
 	assert.deepEqual([onSurface.type, onContext], ["violation", NotValid]);

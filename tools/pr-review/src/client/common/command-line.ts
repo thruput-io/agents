@@ -14,7 +14,7 @@ import type {
 	Probe,
 	Session,
 	Term,
-	Verdict,
+	VerdictState,
 	WorkdirFailed,
 } from "../../domain/index.ts";
 import {
@@ -105,7 +105,10 @@ const ackCommandOf = (
 const reportCommandOf = (
 	probeHandle: string,
 	commandArguments: Arguments,
-): Effect.Effect<readonly [readonly [Probe, Session], Verdict], NotValid> =>
+): Effect.Effect<
+	readonly [readonly [Probe, Session], VerdictState],
+	NotValid
+> =>
 	Effect.all([
 		instructionsCommandOf(probeHandle),
 		decodeReport(jsonParsedBy(ReportBody, commandArguments)),

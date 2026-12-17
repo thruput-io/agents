@@ -29,3 +29,4 @@ export type { Session } from "./session.ts";
 export type { PageStanding } from "./surface.ts";
 export type { TargetUrl } from "./target-url.ts";
 export type { GovernanceEntry, Term } from "./term.ts";
+export type { VerdictState } from "./verdict.ts";

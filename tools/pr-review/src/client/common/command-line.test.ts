@@ -151,7 +151,7 @@ it("report decodes violation CommandReport JSON into Probe and Verdict", () => {
 	const [probe, verdict] = Effect.runSync(reportCommandOf(handle, [payload]));
 
 	assert.deepEqual(
-		[probe, verdict],
+		[probe, verdict.raw()],
 		[
 			["Purpose", workSession],
 			{
@@ -173,7 +173,7 @@ it("report decodes clean and N/A CommandReport JSON into Probe and Verdict", () 
 	);
 
 	assert.deepEqual(
-		[clean, notApplicable],
+		[clean.raw(), notApplicable.raw()],
 		[
 			{ ruleId: "Delete unused", type: "clean" },
 			{ ruleId: "Available", type: "notApplicable" },
