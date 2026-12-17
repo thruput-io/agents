@@ -1,0 +1,12 @@
+rules:
+  - id: no-type-definitions-in-codecs
+    languages: [typescript]
+    severity: ERROR
+    message: "Do not define type aliases or interfaces in codecs; use generated contract types and domain interfaces."
+    paths:
+      include:
+        - "**/src/codecs/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+    pattern-regex: '^\s*(?:export\s+)?(?:type\s+[A-Za-z0-9_]+(?:<[^>]+>)?\s*=|interface\s+[A-Za-z0-9_]+)'

@@ -1,0 +1,39 @@
+{
+	"rules": {
+		"input": {
+			"target": "./domain.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": [
+						"./schemas/governance/rules.schema.json",
+						"./schemas/governance/principles.schema.json",
+						"./schemas/governance/rationales.schema.json",
+						"./schemas/governance/definitions.schema.json",
+						"https://thruput.se/agents/schemas/governance/rules.schema.json",
+						"https://thruput.se/agents/schemas/governance/principles.schema.json",
+						"https://thruput.se/agents/schemas/governance/rationales.schema.json",
+						"https://thruput.se/agents/schemas/governance/definitions.schema.json",
+						"https://thruput.se/agents/schemas/governance/entry.schema.json",
+						"https://thruput.se/agents/schemas/governance/id.schema.json",
+						"https://thruput.se/agents/schemas/governance/axioms.schema.json"
+					]
+				}
+			}
+		},
+		"output": {
+			"client": "zod",
+			"mode": "single",
+			"target": "./generated/rules.g.ts",
+			"override": {
+				"zod": {
+					"version": 4,
+					"generateReusableSchemas": true,
+					"generateCompanionTypes": true,
+					"unsupported": "error",
+					"generateXor": true,
+					"exactOptional": true
+				}
+			}
+		}
+	}
+}

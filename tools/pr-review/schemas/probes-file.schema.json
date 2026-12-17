@@ -1,0 +1,106 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "ProbesFile",
+	"description": "The probes file: acknowledgement request, shared workflow steps, and the probes as plain data",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"acknowledgementRequest": {
+			"$ref": "#/$defs/AcknowledgementRequestText"
+		},
+		"acknowledgementSentence": {
+			"$ref": "#/$defs/AcknowledgementSentence"
+		},
+		"workflow": {
+			"description": "The generic workflow steps every probe follows, in order",
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/WorkflowStep"
+			}
+		},
+		"probes": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/ProbeEntry"
+			}
+		}
+	},
+	"required": [
+		"acknowledgementRequest",
+		"acknowledgementSentence",
+		"workflow",
+		"probes"
+	],
+	"$defs": {
+		"AcknowledgementSentence": {
+			"description": "The one sentence a sub agent sends to acknowledge its instructions",
+			"type": "string",
+			"const": "By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool"
+		},
+		"AcknowledgementRequestText": {
+			"description": "What a sub agent sends back to show it read its instructions",
+			"type": "string",
+			"minLength": 1
+		},
+		"WorkflowStep": {
+			"description": "One step a sub agent follows",
+			"type": "string",
+			"minLength": 1
+		},
+		"ProbeTask": {
+			"description": "What a probe does, said to the probe itself",
+			"type": "string",
+			"minLength": 1
+		},
+		"ProbeId": {
+			"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/Group"
+		},
+		"ProbeSurface": {
+			"description": "Whether the probe inspects only the diff surface or the full unpacked repository",
+			"type": "string",
+			"enum": ["diff", "repo"]
+		},
+		"ProbePermission": {
+			"description": "One capability granted to a boxed probe",
+			"type": "string",
+			"enum": ["review-tool", "repo-read", "web"]
+		},
+		"ProbeEntry": {
+			"description": "One probe as plain data: its name, rule group, surface scope, permissions, probe-specific workflow, and task",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/ProbeId"
+				},
+				"surface": {
+					"$ref": "#/$defs/ProbeSurface"
+				},
+				"permissions": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "#/$defs/ProbePermission"
+					}
+				},
+				"workflow": {
+					"description": "Probe-specific workflow steps appended to the generic workflow",
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "#/$defs/WorkflowStep"
+					}
+				},
+				"task": {
+					"$ref": "#/$defs/ProbeTask"
+				}
+			},
+			"required": ["id", "surface", "permissions", "workflow", "task"]
+		},
+		"ProbeEntryName": {
+			"description": "What a probe is called",
+			"type": "string",
+			"pattern": "^[a-z]+(?:-[a-z]+)*$"
+		}
+	}
+}

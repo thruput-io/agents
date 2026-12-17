@@ -1,0 +1,204 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "review-tool",
+		"version": "0.0.0",
+		"description": "The commands of the main agent. Each answers one line of JSON and exits with 0 for an answer and 1 for a failure."
+	},
+	"paths": {
+		"/prepare": {
+			"put": {
+				"operationId": "prepare",
+				"description": "prepare <url> <workdir>: starts the review of the change at the URL, keeps it in the workdir, and answers how the review stands and the session to ask for its status with.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PrepareArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How the review that was started stands",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Status"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why prepare failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PrepareFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/status": {
+			"put": {
+				"operationId": "status",
+				"description": "status <session>: answers how the review of the session stands.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StatusArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How the review stands",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Status"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why status failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"schemas": {
+			"TargetAddress": {
+				"description": "The address of the change to review",
+				"type": "string",
+				"minLength": 1
+			},
+			"WorkdirPath": {
+				"description": "The path of the directory a review is kept in",
+				"type": "string",
+				"minLength": 1
+			},
+			"RuleId": {
+				"description": "One rule a change is judged against, by its id",
+				"type": "string",
+				"minLength": 1
+			},
+			"PostingState": {
+				"description": "Whether posting the review is pending, posted, or failed",
+				"type": "string",
+				"enum": ["pending", "posted", "failed"]
+			},
+			"PrepareArguments": {
+				"description": "What prepare is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"url": {
+						"$ref": "#/components/schemas/TargetAddress"
+					},
+					"workdir": {
+						"$ref": "#/components/schemas/WorkdirPath"
+					}
+				},
+				"required": ["url", "workdir"]
+			},
+			"StatusArguments": {
+				"description": "What status is given",
+				"type": "object",
+				"properties": {
+					"session": {
+						"$ref": "#/components/schemas/Session"
+					}
+				},
+				"required": ["session"]
+			},
+			"Status": {
+				"description": "How a review stands",
+				"type": "object",
+				"properties": {
+					"session": {
+						"$ref": "#/components/schemas/Session"
+					},
+					"remaining": {
+						"description": "The rules not yet judged, by their ids",
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RuleId"
+						}
+					},
+					"posting": {
+						"$ref": "#/components/schemas/PostingState"
+					}
+				},
+				"required": ["session", "remaining", "posting"]
+			},
+			"Session": {
+				"description": "What prepare answers for a review, and what status takes to find it again",
+				"type": "string",
+				"minLength": 1
+			},
+			"PrepareFailure": {
+				"description": "Why prepare failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": [
+							"notValid",
+							"unknownFormat",
+							"alreadyReviewed",
+							"tooLarge",
+							"refused",
+							"hostError",
+							"notStarted",
+							"workdirFailed"
+						]
+					}
+				},
+				"required": ["failure"]
+			},
+			"StatusFailure": {
+				"description": "Why status failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid"]
+					}
+				},
+				"required": ["failure"]
+			},
+			"PrintedLine": {
+				"description": "One JSON line printed by a CLI command",
+				"type": "string",
+				"minLength": 1
+			},
+			"CommandName": {
+				"description": "The name of a CLI command",
+				"type": "string",
+				"minLength": 1
+			},
+			"CommandArgument": {
+				"description": "One positional argument passed to a CLI command",
+				"type": "string",
+				"minLength": 1
+			}
+		}
+	}
+}

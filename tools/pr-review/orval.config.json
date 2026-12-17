@@ -1,0 +1,124 @@
+{
+	"main": {
+		"input": {
+			"target": "schemas/review-tool.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": []
+				}
+			}
+		},
+		"output": {
+			"clean": ["src/generated"],
+			"client": "zod",
+			"mode": "single",
+			"target": "src/generated/client/review-tool.g.ts",
+			"override": {
+				"zod": {
+					"version": 4,
+					"generateEachHttpStatus": true,
+					"generateReusableSchemas": true,
+					"generateCompanionTypes": true,
+					"unsupported": "error",
+					"generateXor": true,
+					"exactOptional": true
+				}
+			}
+		}
+	},
+	"sub": {
+		"input": {
+			"target": "schemas/review-tool-probe.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": [
+						"https://thruput.se/agents/schemas/governance/rules.schema.json",
+						"https://thruput.se/agents/schemas/governance/principles.schema.json",
+						"https://thruput.se/agents/schemas/governance/rationales.schema.json",
+						"https://thruput.se/agents/schemas/governance/definitions.schema.json",
+						"https://thruput.se/agents/schemas/governance/entry.schema.json",
+						"https://thruput.se/agents/schemas/governance/id.schema.json",
+						"https://thruput.se/agents/schemas/governance/axioms.schema.json"
+					]
+				}
+			}
+		},
+		"output": {
+			"client": "zod",
+			"mode": "single",
+			"target": "src/generated/client/review-tool-probe.g.ts",
+			"override": {
+				"zod": {
+					"version": 4,
+					"generateEachHttpStatus": true,
+					"generateReusableSchemas": true,
+					"generateCompanionTypes": true,
+					"unsupported": "error",
+					"generateXor": true,
+					"exactOptional": true
+				}
+			}
+		}
+	},
+	"domain": {
+		"input": {
+			"target": "schemas/domain.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": [
+						"./probes-file.schema.json",
+						"./ledger.schema.json",
+						"https://thruput.se/agents/schemas/governance/rules.schema.json",
+						"https://thruput.se/agents/schemas/governance/principles.schema.json",
+						"https://thruput.se/agents/schemas/governance/rationales.schema.json",
+						"https://thruput.se/agents/schemas/governance/definitions.schema.json",
+						"https://thruput.se/agents/schemas/governance/entry.schema.json",
+						"https://thruput.se/agents/schemas/governance/id.schema.json",
+						"https://thruput.se/agents/schemas/governance/axioms.schema.json"
+					]
+				}
+			}
+		},
+		"output": {
+			"client": "zod",
+			"mode": "single",
+			"target": "src/generated/domain/domain.g.ts",
+			"override": {
+				"zod": {
+					"version": 4,
+					"generateReusableSchemas": true,
+					"unsupported": "error",
+					"generateXor": true,
+					"exactOptional": true
+				}
+			}
+		}
+	},
+	"definitions": {
+		"input": {
+			"target": "schemas/definitions.openapi.json",
+			"parserOptions": {
+				"externalRefs": {
+					"allow": [
+						"https://thruput.se/agents/schemas/governance/definitions.schema.json",
+						"https://thruput.se/agents/schemas/governance/id.schema.json"
+					]
+				}
+			}
+		},
+		"output": {
+			"client": "zod",
+			"mode": "single",
+			"target": "src/generated/domain/definitions.g.ts",
+			"override": {
+				"zod": {
+					"version": 4,
+					"generateReusableSchemas": true,
+					"unsupported": "warn",
+					"generateXor": true,
+					"exactOptional": true
+				}
+			}
+		}
+	}
+}

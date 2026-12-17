@@ -1,0 +1,60 @@
+import { Effect } from "effect";
+import type { z } from "zod";
+import type { ReportErrorResponse } from "../../domain/errors.ts";
+import { Instructions } from "../../domain/instructions.ts";
+import {
+	type Instructions200Response,
+	type InstructionsDefaultResponse,
+	Report200Response,
+	ReportDefaultResponse,
+} from "../../generated/client/review-tool-probe.g.ts";
+import type { Rule } from "../../generated/domain/domain.g.ts";
+import { encode as encodeInstructions } from "./instructions-response.ts";
+
+const encodeReportFailure = (
+	failure: ReportErrorResponse,
+): z.infer<typeof ReportDefaultResponse> => {
+	const codes = ReportDefaultResponse.options[1].shape.failure.enum;
+
+	return ReportDefaultResponse.encode({
+		failure: failure.match({
+			notValid: () => codes.notValid,
+			notAcknowledged: () => codes.notAcknowledged,
+			notAssigned: () => codes.notAssigned,
+		}),
+	});
+};
+
+const encodeReportRefusal = (
+	refused: Instructions | ReportErrorResponse,
+): Effect.Effect<never, z.infer<typeof ReportDefaultResponse>> => {
+	if (refused instanceof Instructions) {
+		return encodeInstructions(Effect.succeed(refused)).pipe(
+			Effect.matchEffect({
+				onSuccess: (instructions: z.infer<typeof Instructions200Response>) =>
+					Effect.fail(ReportDefaultResponse.encode(instructions)),
+				onFailure: (failure: z.infer<typeof InstructionsDefaultResponse>) =>
+					Effect.fail(ReportDefaultResponse.encode(failure)),
+			}),
+		);
+	}
+
+	return Effect.fail(encodeReportFailure(refused));
+};
+
+const encode = (
+	result: Effect.Effect<readonly Rule[], Instructions | ReportErrorResponse>,
+): Effect.Effect<
+	z.infer<typeof Report200Response>,
+	z.infer<typeof ReportDefaultResponse>
+> =>
+	result.pipe(
+		Effect.map((remaining: readonly Rule[]) =>
+			Report200Response.encode({
+				remaining: remaining.map((rule: Rule) => rule.id),
+			}),
+		),
+		Effect.catch(encodeReportRefusal),
+	);
+
+export { encode };

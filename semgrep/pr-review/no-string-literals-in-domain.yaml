@@ -1,0 +1,19 @@
+rules:
+  - id: no-string-literals-in-domain
+    languages: [typescript]
+    severity: ERROR
+    message: "Do not use string or template literals in production source code."
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/*.integration-test.ts"
+        - "**/src/architecture.ts"
+        - "**/src/generated/**"
+        - "**/src/mock-server/**"
+    pattern-either:
+      - pattern: '"..."'
+      - pattern: '`...`'

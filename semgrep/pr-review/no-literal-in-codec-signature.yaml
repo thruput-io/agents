@@ -1,0 +1,62 @@
+rules:
+  - id: no-literal-in-codec-signature
+    languages: [typescript]
+    severity: ERROR
+    message: "Function arguments, return types, and z.codec boundaries must use domain, API contract, or third-party types — never literal or raw primitive types."
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/*.integration-test.ts"
+        - "**/src/architecture.ts"
+        - "**/src/generated/**"
+        - "**/src/mock-server/**"
+    pattern-either:
+      - pattern: "z.literal(...)"
+      - pattern: "z.string()"
+      - pattern: "z.number()"
+      - pattern: "z.boolean()"
+      - pattern-regex: '\([^(){}]*:\s*["''][^"''\n]*["''][^(){}]*\)\s*(?::|=>|\{)'
+      - pattern-regex: '\)\s*:\s*["''][^"''\n]*["'']\s*(?:=>|\{)'
+      - pattern-regex: '\)\s*:\s*(?:string|number|boolean)\s*(?:=>|\{)'
+      - pattern-regex: '\([^(){}]*:\s*(?:string|number|boolean)\b[^(){}]*\)\s*(?::|=>|\{)'
+
+  - id: no-literal-passed-to-codec
+    languages: [typescript]
+    severity: ERROR
+    message: "Do not pass a literal to codec decode/encode. Pass a domain, API contract, or third-party value."
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/*.integration-test.ts"
+        - "**/src/generated/**"
+        - "**/src/mock-server/**"
+    pattern-either:
+      - pattern: '$X.decode("...")'
+      - pattern: '$X.safeDecode("...")'
+      - pattern: '$X.encode("...")'
+      - pattern: '$X.safeEncode("...")'
+      - pattern: "$X.decode(true)"
+      - pattern: "$X.decode(false)"
+      - pattern: "$X.encode(true)"
+      - pattern: "$X.encode(false)"
+
+  - id: no-safe-codec-calls
+    languages: [typescript]
+    severity: ERROR
+    message: "Do not use safeDecode or safeEncode; use decode/encode directly."
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/src/generated/**"
+    pattern-either:
+      - pattern: "$X.safeDecode(...)"
+      - pattern: "$X.safeEncode(...)"
