@@ -1,8 +1,10 @@
 import { Effect } from "effect";
 import type {
 	LedgerAnchor,
+	LineAnchor,
 	SurfaceFile,
 	Verdict,
+	Violation,
 } from "../generated/domain/domain.g.ts";
 import { NoPage, NotValid } from "./errors.ts";
 import { Forward } from "./forward.ts";
@@ -13,13 +15,30 @@ type PageStanding = readonly [
 	SurfaceFile,
 ];
 
+const COLON_CODE = 58;
+
+const isLineAnchor = (anchor: LedgerAnchor): anchor is LineAnchor =>
+	Object.keys(anchor).length > 1;
+
+const isViolation = (verdict: Verdict): verdict is Violation =>
+	Object.keys(verdict).length > 2;
+
+const isSurfaceLine = (
+	line: string | { readonly idToReportViolationOn: string },
+): line is { readonly idToReportViolationOn: string } => line instanceof Object;
+
 const fileCovers = (file: SurfaceFile, anchor: LedgerAnchor): boolean => {
-	if ("line" in anchor && typeof anchor.line === "number") {
-		const expected = `${anchor.file}:${anchor.line}`;
+	if (isLineAnchor(anchor)) {
+		const expected = [anchor.file, anchor.line].join(
+			String.fromCharCode(COLON_CODE),
+		);
 		return file.fragments.some(
 			(fragment) =>
-				fragment.kind === "surface" &&
-				fragment.lines.some((line) => line.idToReportViolationOn === expected),
+				Object.keys(fragment).length > 2 &&
+				fragment.lines.some(
+					(line) =>
+						isSurfaceLine(line) && line.idToReportViolationOn === expected,
+				),
 		);
 	}
 	return file.path === anchor.file;
@@ -47,7 +66,7 @@ class Surface {
 	}
 
 	verify(verdict: Verdict): Effect.Effect<Verdict, NotValid> {
-		if (verdict.type !== "violation") {
+		if (!isViolation(verdict)) {
 			return Effect.succeed(verdict);
 		}
 		if (this.files.some((file) => fileCovers(file, verdict.anchor))) {

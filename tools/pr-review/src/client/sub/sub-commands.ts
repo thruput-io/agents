@@ -76,7 +76,7 @@ const briefingCommands = (
 	define: (commandArguments: Arguments): Answered =>
 		encodeDefine(
 			defineCommandOf(probeHandle, commandArguments).pipe(
-				Effect.flatMap(([, term]) => briefing.define(term)),
+				Effect.flatMap((pair) => briefing.define(pair[1])),
 			),
 		),
 });
@@ -88,7 +88,7 @@ const pagingCommands = (
 	page: (commandArguments: Arguments): Answered =>
 		encodePage(
 			pageCommandOf(probeHandle, commandArguments).pipe(
-				Effect.flatMap(([probe, steps]) => paging.page(probe, steps)),
+				Effect.flatMap(([probe, steps]) => paging.page(probe[1], steps)),
 			),
 		),
 });

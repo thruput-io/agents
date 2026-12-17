@@ -128,13 +128,7 @@ it("report terminates probe, posts verdicts, and marks ledger posted on final ve
 			saved.at(-1)?.posting(),
 			posted,
 		],
-		[
-			[ruleB],
-			[],
-			["Failure Handling"],
-			Posting.from("posted"),
-			[[verdictA, verdictB]],
-		],
+		[[ruleB], [], ["Failure Handling"], Posting.posted, [[verdictA, verdictB]]],
 	);
 });
 
@@ -151,7 +145,7 @@ it("report skips posting when another probe remains", async () => {
 	);
 	assert.deepEqual(
 		[terminated, saved.at(-1)?.posting()],
-		[["Failure Handling"], Posting.from("pending")],
+		[["Failure Handling"], Posting.pending],
 	);
 });
 
@@ -163,7 +157,7 @@ it("report does not re-post or overwrite posted state when already posted", asyn
 	await Effect.runPromise(ctrl.report(["Failure Handling", session], verdictA));
 	assert.deepEqual(
 		[posted, saved.at(-1)?.posting(), terminated],
-		[[], Posting.from("posted"), ["Failure Handling"]],
+		[[], Posting.posted, ["Failure Handling"]],
 	);
 });
 
@@ -179,6 +173,6 @@ it("report marks ledger failed when host.postReport fails with HostError", async
 	);
 	assert.deepEqual(
 		[end.remaining(), terminated, saved.at(-1)?.posting()],
-		[[], ["Failure Handling"], Posting.from("failed")],
+		[[], ["Failure Handling"], Posting.failed],
 	);
 });

@@ -30,7 +30,7 @@ const printed: Printed = await Effect.runPromise(
 				governance,
 				usage: probeUsage,
 			}),
-			paging: PagingController.over(ledgerPersistence, surfaceStore),
+			paging: PagingController.over(surfaceStore),
 			progress: ProgressController.over({
 				ledgers: ledgerPersistence,
 				surfaces: surfaceStore,

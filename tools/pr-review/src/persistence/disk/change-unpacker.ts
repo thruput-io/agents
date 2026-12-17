@@ -95,14 +95,14 @@ const writeUnpacked = (
 };
 
 const unpackPair = (
-	[, baseArchive, headArchive]: readonly [TargetUrl, Archive, Archive],
+	pair: readonly [TargetUrl, Archive, Archive],
 	dest: WritableDir,
 ): Effect.Effect<DirectoryPath, HostError | WorkdirFailed> => {
 	const sessionDir = dest.path();
 	const checkoutRoot = sessionDir.child(REPO_DIR).format((raw) => resolve(raw));
-	return validateEntries(baseArchive, headArchive, checkoutRoot).pipe(
+	return validateEntries(pair[1], pair[2], checkoutRoot).pipe(
 		Effect.flatMap((headEntries) =>
-			writeUnpacked(sessionDir, baseArchive, headEntries),
+			writeUnpacked(sessionDir, pair[1], headEntries),
 		),
 	);
 };

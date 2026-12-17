@@ -6,7 +6,7 @@ import type { DirectoryPath } from "../domain/directory-path.ts";
 import { NotValid } from "../domain/errors.ts";
 import { Ledger } from "../domain/ledger.ts";
 import type { LedgerPersistence } from "../domain/persistance.ts";
-import { Posting, type PostingValue } from "../domain/posting.ts";
+import { Posting } from "../domain/posting.ts";
 import type { Session } from "../domain/session.ts";
 import { WritableDir } from "../domain/writable-dir.ts";
 import {
@@ -20,14 +20,14 @@ const POSTED_MARKER = "posted";
 const FAILED_MARKER = "failed";
 const toNotValid = (err: Error): NotValid => NotValid.fromCause(err);
 
-const readPosting = (dir: DirectoryPath): PostingValue => {
+const readPosting = (dir: DirectoryPath): Posting => {
 	if (dir.child(POSTED_MARKER).format(existsSync)) {
-		return "posted";
+		return Posting.posted;
 	}
 	if (dir.child(FAILED_MARKER).format(existsSync)) {
-		return "failed";
+		return Posting.failed;
 	}
-	return "pending";
+	return Posting.pending;
 };
 
 const hasLedger = (dir: DirectoryPath, name: string): boolean =>
@@ -57,10 +57,7 @@ const readSession = async (session: Session): Promise<Ledger> => {
 	for (const [name, verdicts] of loaded) {
 		byProbe[name] = verdicts;
 	}
-	return Ledger.assemble(
-		[session.targetUrl(), Posting.from(readPosting(dir))],
-		byProbe,
-	);
+	return Ledger.assemble([session.targetUrl(), readPosting(dir)], byProbe);
 };
 
 const writeSession = async (
@@ -68,12 +65,13 @@ const writeSession = async (
 	ledger: Ledger,
 ): Promise<Ledger> => {
 	await dir.format((raw) => access(raw, constants.W_OK));
-	const posting = ledger.posting().value();
-	if (posting === "posted") {
-		await dir.child(POSTED_MARKER).format((raw) => writeFile(raw, "", "utf8"));
-	} else if (posting === "failed") {
-		await dir.child(FAILED_MARKER).format((raw) => writeFile(raw, "", "utf8"));
-	}
+	await ledger.posting().match({
+		pending: () => Promise.resolve(),
+		posted: () =>
+			dir.child(POSTED_MARKER).format((raw) => writeFile(raw, "", "utf8")),
+		failed: () =>
+			dir.child(FAILED_MARKER).format((raw) => writeFile(raw, "", "utf8")),
+	});
 	await Promise.all(
 		ledger.probeLedgers().map(async ([probe, data]) => {
 			const probeDir = dir.child(probe);

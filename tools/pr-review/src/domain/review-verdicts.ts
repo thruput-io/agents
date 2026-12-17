@@ -1,5 +1,6 @@
 import type {
 	FileAnchor,
+	LedgerAnchor,
 	LineAnchor,
 	Verdict,
 	Violation,
@@ -14,8 +15,11 @@ interface OutcomeCases<Result> {
 type LineFinding = readonly [RuleId, Violation, LineAnchor];
 type FileFinding = readonly [RuleId, Violation, FileAnchor];
 
-const isLineAnchor = (anchor: Violation["anchor"]): anchor is LineAnchor =>
-	"line" in anchor && typeof anchor.line === "number";
+const isLineAnchor = (anchor: LedgerAnchor): anchor is LineAnchor =>
+	Object.keys(anchor).length > 1;
+
+const isViolation = (verdict: Verdict): verdict is Violation =>
+	Object.keys(verdict).length > 2;
 
 const classify = (
 	verdicts: readonly Verdict[],
@@ -23,7 +27,7 @@ const classify = (
 	const lineLevel: LineFinding[] = [];
 	const fileLevel: FileFinding[] = [];
 	for (const verdict of verdicts) {
-		if (verdict.type === "violation") {
+		if (isViolation(verdict)) {
 			const id = RuleId.of(verdict.ruleId);
 			if (isLineAnchor(verdict.anchor)) {
 				lineLevel.push([id, verdict, verdict.anchor]);

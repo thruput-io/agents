@@ -42,13 +42,7 @@ it("Ledger round-trips review data and tracks prepared, posted, and failed state
 			posted.posting(),
 			failed.posting(),
 		],
-		[
-			target,
-			Posting.from("pending"),
-			[rule],
-			Posting.from("posted"),
-			Posting.from("failed"),
-		],
+		[target, Posting.pending, [rule], Posting.posted, Posting.failed],
 	);
 });
 

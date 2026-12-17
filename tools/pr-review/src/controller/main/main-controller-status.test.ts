@@ -78,8 +78,8 @@ it("status reports unjudged rules, posting state, and fails with NotValid when u
 	assert.deepEqual(
 		[pending, done, missing],
 		[
-			[sessionDir, [sampleRule], Posting.from("pending")],
-			[sessionDir, [], Posting.from("posted")],
+			[sessionDir, [sampleRule], Posting.pending],
+			[sessionDir, [], Posting.posted],
 			NotValid,
 		],
 	);

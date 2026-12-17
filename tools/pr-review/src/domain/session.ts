@@ -4,24 +4,23 @@ import { DirectoryPath } from "./directory-path.ts";
 import { NotValid } from "./errors.ts";
 import { TargetUrl } from "./target-url.ts";
 
-const SESSION_SEP = "__";
+const UNDERSCORE_CODE = 95;
+const SESSION_SEP = String.fromCharCode(UNDERSCORE_CODE, UNDERSCORE_CODE);
 
 const decodeTargetFromPath = (
 	dir: DirectoryPath,
-): Effect.Effect<TargetUrl, NotValid> =>
-	Effect.try({
-		try: () => {
-			const name = dir.format((raw) => basename(raw));
-			const idx = name.indexOf(SESSION_SEP);
-			if (idx < 0) {
-				throw new Error("session directory missing encoded target");
-			}
-			return TargetUrl.of(
-				decodeURIComponent(name.slice(idx + SESSION_SEP.length)),
-			);
-		},
+): Effect.Effect<TargetUrl, NotValid> => {
+	const name = dir.format((raw) => basename(raw));
+	const idx = name.indexOf(SESSION_SEP);
+	if (idx < 0) {
+		return Effect.fail(NotValid);
+	}
+	return Effect.try({
+		try: () =>
+			TargetUrl.of(decodeURIComponent(name.slice(idx + SESSION_SEP.length))),
 		catch: (): NotValid => NotValid,
 	});
+};
 
 class Session {
 	private readonly dir: DirectoryPath;

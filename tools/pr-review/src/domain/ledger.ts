@@ -28,7 +28,7 @@ class Ledger {
 	}
 
 	static prepared(targetUrl: TargetUrl): Ledger {
-		return new Ledger([targetUrl, Posting.from("pending")], {});
+		return new Ledger([targetUrl, Posting.pending], {});
 	}
 
 	static assemble(
@@ -86,11 +86,11 @@ class Ledger {
 	}
 
 	posted(): Ledger {
-		return this.withPosting(Posting.from("posted"));
+		return this.withPosting(Posting.posted);
 	}
 
 	failed(): Ledger {
-		return this.withPosting(Posting.from("failed"));
+		return this.withPosting(Posting.failed);
 	}
 
 	whenNotPosted<E>(

@@ -103,7 +103,7 @@ it("surfaceStore and ledgerStore persist and read unpacked sessions and ledger e
 			ledger.posting(),
 			Effect.runSync(surface.verify(lineVerdict)).type,
 		],
-		[url, Posting.from("pending"), "violation"],
+		[url, Posting.pending, "violation"],
 	);
 });
 

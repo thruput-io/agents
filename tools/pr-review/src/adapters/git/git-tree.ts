@@ -91,16 +91,8 @@ const zipLocalRepoRange = async (
 		oids: [baseOid, headOid],
 	});
 
-	if (mergeBase === undefined) {
-		return new Promise<readonly [Uint8Array, Uint8Array]>(
-			(_resolve, reject) => {
-				reject(new Error(`no merge base for ${baseOid}`));
-			},
-		);
-	}
-
 	const [baseCommit, headCommit] = await Promise.all([
-		git.readCommit({ fs, gitdir, oid: mergeBase }),
+		git.readCommit({ fs, gitdir, oid: mergeBase ?? baseOid }),
 		git.readCommit({ fs, gitdir, oid: headOid }),
 	]);
 	const [baseZip, headZip] = await Promise.all([

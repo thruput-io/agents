@@ -31,7 +31,9 @@ class WritableWorkspaceDirectory {
 
 	sessionDir(target: TargetUrl): Session {
 		const slug = encodeURIComponent(target.address());
-		const dir = this.dir.child(`${randomUUID()}${SESSION_SEP}${slug}`);
+		const dir = this.dir.child(
+			[randomUUID(), SESSION_SEP, slug].join(String.fromCharCode()),
+		);
 		return Session.of(dir, target);
 	}
 

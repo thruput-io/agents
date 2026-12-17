@@ -56,7 +56,7 @@ const commandsFor = (seen: TargetUrl[]): Commands =>
 				Effect.succeed([
 					session.directory(),
 					[sampleRule],
-					Posting.from("pending"),
+					Posting.pending,
 				] as const),
 		},
 		(): AgentsProvider => ({ forSession: (): AgentsFactory => emptyAgents }),
