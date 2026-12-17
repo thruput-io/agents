@@ -48,11 +48,10 @@ const recordingClient = (asked: Recorded[]): GitClient => ({
 
 it("get change checks the local repo and packs base and head zip archives without diffing", async () => {
 	const asked: Recorded[] = [];
-	const [readUrl, baseArchive, headArchive] = await Effect.runPromise(
-		getChange(recordingClient(asked), url).pipe(
-			Effect.flatMap((packaged) => packaged.readArchives()),
-		),
+	const packaged = await Effect.runPromise(
+		getChange(recordingClient(asked), url),
 	);
+	const [readUrl, baseArchive, headArchive] = packaged.archives((pair) => pair);
 
 	assert.deepEqual(
 		[

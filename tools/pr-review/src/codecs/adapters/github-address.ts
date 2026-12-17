@@ -7,20 +7,17 @@ import {
 	UnknownFormat,
 } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
-import type { PackagedChange } from "../../domain/packaged-change.ts";
+import { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 import type { PullRequest } from "../../generated/adapters/github/client.g.ts";
-import { PullsGetResponse } from "../../generated/adapters/github/github.g.ts";
 
-const GITHUB_HOST = "github.com";
-const PR_PATH =
-	/^\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pull\/(?<num>[1-9]\d*)(?:\/.*)?$/u;
+const GITHUB_PR =
+	/^https?:\/\/github\.com\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pull\/(?<num>[1-9]\d*)(?:\/.*)?$/iu;
 const DECIMAL_RADIX = 10;
 const MAX_FILES = 100;
 const MAX_ADDED = 2000;
 const MAX_DIFF = 4000;
 
-const unknownFormat = (): UnknownFormat => UnknownFormat;
 const hostError = (err: Error): HostError => HostError.fromCause(err);
 
 const encode = (
@@ -28,23 +25,18 @@ const encode = (
 ): Effect.Effect<readonly [string, string, number], UnknownFormat> =>
 	Effect.try({
 		try: () => new URL(url.address()),
-		catch: unknownFormat,
+		catch: () => UnknownFormat,
 	}).pipe(
-		Effect.filterOrFail(
-			(parsed) =>
-				(parsed.protocol === "https:" || parsed.protocol === "http:") &&
-				parsed.hostname.toLowerCase() === GITHUB_HOST,
-			unknownFormat,
-		),
-		Effect.flatMap((parsed) =>
-			Effect.fromNullishOr(PR_PATH.exec(parsed.pathname)?.groups).pipe(
-				Effect.mapError(unknownFormat),
-			),
-		),
-		Effect.flatMap((groups: Record<string, string | undefined>) => {
+		Effect.flatMap((parsed) => {
+			const groups = GITHUB_PR.exec(
+				`${parsed.origin}${parsed.pathname}`,
+			)?.groups;
+			if (groups === undefined) {
+				return Effect.fail(UnknownFormat);
+			}
 			const { owner, repo, num } = groups;
-			if (owner === undefined || repo === undefined || num === undefined) {
-				return Effect.fail(unknownFormat());
+			if (!(owner && repo && num)) {
+				return Effect.fail(UnknownFormat);
 			}
 			return Effect.succeed([
 				owner,
@@ -83,28 +75,9 @@ const decode = (
 ): Effect.Effect<PackagedChange, NotReviewable> =>
 	fetched.pipe(
 		Effect.mapError(hostError),
-		Effect.flatMap((rawPull) =>
-			Effect.try(() => PullsGetResponse.decode(rawPull)).pipe(
-				Effect.mapError(hostError),
-			),
-		),
 		Effect.flatMap(checkReviewable),
-		Effect.map(
-			(refs): PackagedChange => ({
-				readArchives: (): Effect.Effect<
-					readonly [TargetUrl, Archive, Archive],
-					HostError
-				> =>
-					load(refs).pipe(
-						Effect.mapError(hostError),
-						Effect.map(([baseZip, headZip]) => [
-							url,
-							Archive.of(baseZip),
-							Archive.of(headZip),
-						]),
-					),
-			}),
-		),
+		Effect.flatMap((refs) => Archive.loadPair(url, () => load(refs))),
+		Effect.map(PackagedChange.fromPair),
 	);
 
 export { decode, encode };

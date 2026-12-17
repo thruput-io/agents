@@ -2,9 +2,8 @@ import { Effect } from "effect";
 import { Archive } from "../../domain/archive.ts";
 import { HostError, Refused, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
-import type { PackagedChange } from "../../domain/packaged-change.ts";
+import { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
-import { PullRequestsGetPullRequestResponse } from "../../generated/adapters/azure/azure.g.ts";
 import type { GitPullRequest } from "../../generated/adapters/azure/client.g.ts";
 
 const DEV_AZURE_HOST = "dev.azure.com";
@@ -89,28 +88,9 @@ const decode = (
 ): Effect.Effect<PackagedChange, NotReviewable> =>
 	fetched.pipe(
 		Effect.mapError(hostError),
-		Effect.flatMap((rawPull) =>
-			Effect.try(() => PullRequestsGetPullRequestResponse.decode(rawPull)).pipe(
-				Effect.mapError(hostError),
-			),
-		),
 		Effect.flatMap(checkReviewable),
-		Effect.map(
-			(refs): PackagedChange => ({
-				readArchives: (): Effect.Effect<
-					readonly [TargetUrl, Archive, Archive],
-					HostError
-				> =>
-					load(refs).pipe(
-						Effect.mapError(hostError),
-						Effect.map(([baseZip, headZip]) => [
-							url,
-							Archive.of(baseZip),
-							Archive.of(headZip),
-						]),
-					),
-			}),
-		),
+		Effect.flatMap((refs) => Archive.loadPair(url, () => load(refs))),
+		Effect.map(PackagedChange.fromPair),
 	);
 
 export { decode, encode };

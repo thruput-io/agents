@@ -32,10 +32,12 @@ const samplePr: GitPullRequest = {
 	lastMergeSourceCommit: { commitId: "head222" },
 };
 
-const cleanVerdicts: readonly Verdict[] = [{ ruleId: "R1", type: "clean" }];
+const cleanVerdicts: readonly Verdict[] = [
+	{ ruleId: "No silent catch", type: "clean" },
+];
 const lineViolations: readonly Verdict[] = [
 	{
-		ruleId: "R1",
+		ruleId: "Tell, don't ask",
 		type: "violation",
 		description: "Swallows error",
 		anchor: { file: "src/a.cs", line: VIOLATION_LINE },
@@ -43,7 +45,7 @@ const lineViolations: readonly Verdict[] = [
 ];
 const fileViolations: readonly Verdict[] = [
 	{
-		ruleId: "R2",
+		ruleId: "No silent catch",
 		type: "violation",
 		description: "Missing header",
 		anchor: { file: "src/b.cs" },
@@ -90,6 +92,11 @@ const recordingClient = (recorded: RecordedAzure): AzureClient => ({
 		}),
 });
 
+const EXPECTED_INLINE =
+	"**[Tell, don't ask](https://thruput.se/agents/#tell-dont-ask)**\n\nSwallows error";
+const EXPECTED_FILE =
+	"`src/b.cs`: **[No silent catch](https://thruput.se/agents/#no-silent-catch)**";
+
 it("postReport uploads ledger .txt attachment, posts inline threads, summary, and votes", async () => {
 	const recorded: RecordedAzure = { threads: [], votes: [], attachments: [] };
 	const host = AzureHost.create(recordingClient(recorded));
@@ -100,19 +107,22 @@ it("postReport uploads ledger .txt attachment, posts inline threads, summary, an
 	const inlinePaths = recorded.threads
 		.map((t) => t.threadContext?.filePath)
 		.filter((p) => typeof p === "string");
+	const inlineContent = String(recorded.threads[1]?.comments?.[0]?.content);
 	const summary = String(recorded.threads.at(-1)?.comments?.[0]?.content);
 
 	assert.deepEqual(
 		[
 			recorded.votes.map((v) => v.vote),
 			inlinePaths,
+			inlineContent,
 			recorded.attachments.map(([name]) => name),
 			recorded.attachments[1]?.[1].includes("src/a.cs:23"),
-			summary.includes("`src/b.cs`") && summary.includes(`[${LEDGER_NAME}](`),
+			summary.includes(EXPECTED_FILE) && summary.includes(`[${LEDGER_NAME}](`),
 		],
 		[
 			[VOTE_APPROVE, VOTE_REJECT, VOTE_REJECT],
 			["/src/a.cs"],
+			EXPECTED_INLINE,
 			[LEDGER_NAME, LEDGER_NAME, LEDGER_NAME],
 			true,
 			true,

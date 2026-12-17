@@ -21,11 +21,11 @@ import type {
 	IdentityRefWithVote,
 } from "../../generated/adapters/azure/client.g.ts";
 import type { AzureClient } from "./azure-client.ts";
-import { formatAzureLedger, formatAzureSummary } from "./azure-ledger.ts";
+import { formatAzureLedger } from "./azure-ledger.ts";
 
 type AzureCoords = readonly [string, string, string, number];
 
-const canHandleAzure = (
+const checkAzureUrl = (
 	url: TargetUrl,
 ): Effect.Effect<TargetUrl, UnknownFormat> =>
 	encodeAddress(url).pipe(Effect.map((): TargetUrl => url));
@@ -42,7 +42,7 @@ class AzureHost implements Host {
 		return new AzureHost(client);
 	}
 
-	readonly canHandle = canHandleAzure;
+	readonly canHandle = checkAzureUrl;
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
 		return encodeAddress(url).pipe(
@@ -100,13 +100,11 @@ class AzureHost implements Host {
 	): Effect.Effect<readonly GitPullRequestCommentThread[], Error | HostError> {
 		return this.client.getPull(coords).pipe(
 			Effect.flatMap((pr) => encodeReview(pr, verdicts)),
-			Effect.flatMap(([headSha, inlineThreads, finalize, vote]) => {
-				const buildSummary = (link: readonly [string, string]): string =>
-					formatAzureSummary(headSha, verdicts, link);
-				return this.client
+			Effect.flatMap(([headSha, inlineThreads, finalize, vote]) =>
+				this.client
 					.createAttachment(coords, formatAzureLedger(headSha, verdicts))
 					.pipe(
-						Effect.flatMap((att) => finalize(att, buildSummary)),
+						Effect.flatMap((att) => finalize(att)),
 						Effect.flatMap(([reviewerId, summaryThread]) =>
 							this.postThreadsAndVote(
 								coords,
@@ -114,8 +112,8 @@ class AzureHost implements Host {
 								[reviewerId, vote],
 							),
 						),
-					);
-			}),
+					),
+			),
 		);
 	}
 }

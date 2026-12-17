@@ -9,7 +9,7 @@
 		"/instructions": {
 			"put": {
 				"operationId": "instructions",
-				"description": "instructions <probe>: answers the instructions of the probe.",
+				"description": "instructions: answers the instructions of the probe.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -47,7 +47,7 @@
 		"/rules": {
 			"put": {
 				"operationId": "rules",
-				"description": "rules <probe>: answers the rules of the probe as defined by the governance schema.",
+				"description": "rules: answers the rules of the probe as defined by the governance schema.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -85,7 +85,7 @@
 		"/define": {
 			"put": {
 				"operationId": "define",
-				"description": "define <probe> <term>: answers the governance entry for the term.",
+				"description": "define <term>: answers the governance entry for the term.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -123,7 +123,7 @@
 		"/ack": {
 			"put": {
 				"operationId": "ack",
-				"description": "ack <probe> <acknowledgement>: acknowledges the instructions and answers the progress, or answers more detailed instructions when the acknowledgement is not the one asked for.",
+				"description": "ack <acknowledgement>: acknowledges the instructions and answers the progress, or answers more detailed instructions when the acknowledgement is not the one asked for.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -168,7 +168,7 @@
 		"/page": {
 			"put": {
 				"operationId": "page",
-				"description": "page <probe> <page>: answers that page of the surface as { page, total, path, fragments }, where total is the last page.",
+				"description": "page <page>: answers that page of the surface as { page, total, path, fragments }, where total is the last page.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -206,7 +206,7 @@
 		"/report": {
 			"put": {
 				"operationId": "report",
-				"description": "report '<json>': records one rule verdict and answers remaining rule ids. Pass one JSON object matching one of: {\"probe\":\"<probe>\",\"rule\":\"<rule-id>\",\"anchor\":\"<path:line>\",\"description\":\"<what is wrong>\"} | {\"probe\":\"<probe>\",\"rule\":\"<rule-id>\",\"verdict\":\"clean\"} | {\"probe\":\"<probe>\",\"rule\":\"<rule-id>\",\"verdict\":\"N/A\"}.",
+				"description": "report '<json>': records one rule verdict and answers remaining rule ids. Pass one JSON object matching one of: {\"rule\":\"<rule-id>\",\"anchor\":\"<path:line>\",\"description\":\"<what is wrong>\"} | {\"rule\":\"<rule-id>\",\"verdict\":\"clean\"} | {\"rule\":\"<rule-id>\",\"verdict\":\"N/A\"}.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -294,9 +294,6 @@
 						"description": "Report a violation on a rule",
 						"type": "object",
 						"properties": {
-							"probe": {
-								"$ref": "#/components/schemas/ProbeHandle"
-							},
 							"rule": {
 								"$ref": "#/components/schemas/RuleId"
 							},
@@ -307,16 +304,13 @@
 								"$ref": "#/components/schemas/ViolationDescription"
 							}
 						},
-						"required": ["probe", "rule", "anchor", "description"],
+						"required": ["rule", "anchor", "description"],
 						"additionalProperties": false
 					},
 					{
 						"description": "Report that a rule passed with no violation",
 						"type": "object",
 						"properties": {
-							"probe": {
-								"$ref": "#/components/schemas/ProbeHandle"
-							},
 							"rule": {
 								"$ref": "#/components/schemas/RuleId"
 							},
@@ -324,16 +318,13 @@
 								"const": "clean"
 							}
 						},
-						"required": ["probe", "rule", "verdict"],
+						"required": ["rule", "verdict"],
 						"additionalProperties": false
 					},
 					{
 						"description": "Report that a rule is not applicable",
 						"type": "object",
 						"properties": {
-							"probe": {
-								"$ref": "#/components/schemas/ProbeHandle"
-							},
 							"rule": {
 								"$ref": "#/components/schemas/RuleId"
 							},
@@ -341,7 +332,7 @@
 								"const": "N/A"
 							}
 						},
-						"required": ["probe", "rule", "verdict"],
+						"required": ["rule", "verdict"],
 						"additionalProperties": false
 					}
 				]

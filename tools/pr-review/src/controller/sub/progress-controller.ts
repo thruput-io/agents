@@ -1,42 +1,28 @@
 import { Effect } from "effect";
 import type {
+	DirectoryPath,
+	Governance,
 	Host,
+	Ledger,
+	LedgerPersistence,
 	NotAcknowledged,
 	NotAssigned,
 	NotValid,
-	Pages,
-	Persistence,
 	Probe,
 	ProbeStanding,
-	ProbesFile,
-	Rule,
-	Rules,
 	SubAgent,
-	ValidatedWorkdir,
+	SurfacePersistence,
 	Verdict,
-	Workdir,
 } from "../../domain/index.ts";
-import { allStanding, standingFor, unjudged } from "../common/standing.ts";
+import { requireAcknowledged } from "./acknowledged.ts";
 
 interface ProgressPorts {
-	readonly workdirOf: (directory: string) => Workdir;
-	readonly pagesOf: (directory: string) => Pages;
-	readonly persistence: Persistence;
-	readonly subAgentOf: (probe: Probe, directory: string) => SubAgent;
+	readonly ledgers: LedgerPersistence;
+	readonly surfaces: SurfacePersistence;
+	readonly governance: Governance;
 	readonly host: Host;
+	readonly subAgentOf: (probe: Probe, directory: DirectoryPath) => SubAgent;
 }
-
-const writeVerdict = (
-	workdir: ValidatedWorkdir,
-	[probe, verdict]: readonly [Probe, Verdict],
-	rules: Rules,
-): Effect.Effect<readonly Rule[], NotAcknowledged | NotAssigned> => {
-	const probeDir = workdir.probe(probe);
-	return probeDir.assign(verdict, rules).pipe(
-		Effect.flatMap((assigned) => probeDir.ledger().report(assigned)),
-		Effect.map(({ verdicts }) => unjudged(probe, rules, verdicts)),
-	);
-};
 
 class ProgressController {
 	private readonly ports: ProgressPorts;
@@ -49,139 +35,80 @@ class ProgressController {
 		return new ProgressController(ports);
 	}
 
-	private ackStanding(
-		workdir: ValidatedWorkdir,
-		probe: Probe,
-		verdicts: readonly Verdict[],
-	): Effect.Effect<ProbeStanding> {
-		return Effect.promise(() =>
-			Promise.all([
-				this.ports.persistence.readRules(),
-				this.ports.persistence.readProbes(),
-			]),
-		).pipe(
-			Effect.flatMap(([rules, probes]) =>
-				standingFor(workdir, probe, [
-					unjudged(probe, rules, verdicts),
-					rules,
-					probes,
-				]),
-			),
-		);
-	}
-
-	ack([probe, directory]: readonly [Probe, string]): Effect.Effect<
+	ack([probe, directory]: readonly [Probe, DirectoryPath]): Effect.Effect<
 		ProbeStanding,
 		NotValid
 	> {
-		return this.ports
-			.workdirOf(directory)
-			.open()
-			.pipe(
-				Effect.flatMap((workdir: ValidatedWorkdir) => {
-					const ledger = workdir.probe(probe).ledger();
-					return ledger.read().pipe(
-						Effect.catch(() => ledger.init()),
-						Effect.flatMap(({ verdicts }) =>
-							this.ackStanding(workdir, probe, verdicts),
-						),
-					);
-				}),
-			);
-	}
-
-	private postAndRecord(
-		workdir: ValidatedWorkdir,
-		verdicts: readonly Verdict[],
-	): Effect.Effect<void, NotValid> {
-		return workdir.review().pipe(
-			Effect.flatMap(([target]) =>
-				this.ports.host.postReport(target, verdicts).pipe(
-					Effect.matchEffect({
-						onSuccess: () => workdir.markPosted(),
-						onFailure: () => workdir.markFailed(),
-					}),
+		const rules = this.ports.governance.rules();
+		const maxTime = this.ports.governance.probes().maxTimeSeconds();
+		return this.ports.ledgers.read(directory).pipe(
+			Effect.flatMap((ledger) =>
+				this.ports.ledgers.write(
+					directory,
+					ledger.acknowledge(probe, Date.now()),
 				),
 			),
+			Effect.map((saved) => saved.status(probe, rules, maxTime)),
+		);
+	}
+
+	private submitReport(
+		directory: DirectoryPath,
+		ledger: Ledger,
+	): Effect.Effect<void, NotValid> {
+		return this.ports.host.postReport(ledger.target(), ledger.verdicts()).pipe(
+			Effect.matchEffect({
+				onSuccess: () => this.ports.ledgers.write(directory, ledger.posted()),
+				onFailure: () => this.ports.ledgers.write(directory, ledger.failed()),
+			}),
 			Effect.asVoid,
 		);
 	}
 
-	private postIfComplete(
-		workdir: ValidatedWorkdir,
-		rules: Rules,
-	): Effect.Effect<void, NotValid> {
-		return allStanding(workdir, rules).pipe(
-			Effect.flatMap(([missing, verdicts]) => {
-				if (missing.length > 0) {
-					return Effect.void;
-				}
-				return this.postAndRecord(workdir, verdicts);
-			}),
-		);
-	}
-
-	private finishIfDone(
-		workdir: ValidatedWorkdir,
-		[probe, directory, rules, probes]: readonly [
-			Probe,
-			string,
-			Rules,
-			ProbesFile,
-		],
-		remaining: readonly Rule[],
+	private finishProbe(
+		[probe, directory]: readonly [Probe, DirectoryPath],
+		saved: Ledger,
 	): Effect.Effect<ProbeStanding, NotValid> {
-		const build = (): Effect.Effect<ProbeStanding> =>
-			standingFor(workdir, probe, [remaining, rules, probes]);
-		if (remaining.length > 0) {
-			return build();
+		const rules = this.ports.governance.rules();
+		const maxTime = this.ports.governance.probes().maxTimeSeconds();
+		const standing = saved.status(probe, rules, maxTime);
+		if (standing.remaining().length > 0) {
+			return Effect.succeed(standing);
 		}
-		return this.postIfComplete(workdir, rules).pipe(
-			Effect.flatMap(() => this.ports.subAgentOf(probe, directory).terminate()),
-			Effect.flatMap(build),
-		);
+		return this.ports
+			.subAgentOf(probe, directory)
+			.terminate()
+			.pipe(
+				Effect.flatMap(() => this.ports.ledgers.read(directory)),
+				Effect.flatMap((latest) => {
+					if (latest.unjudged(rules).length > 0) {
+						return Effect.void;
+					}
+					return latest.whenNotPosted(() =>
+						this.submitReport(directory, latest),
+					);
+				}),
+				Effect.as(standing),
+			);
 	}
 
-	private recordVerdict(
-		workdir: ValidatedWorkdir,
-		[probe, directory]: readonly [Probe, string],
+	report(
+		[probe, directory]: readonly [Probe, DirectoryPath],
 		verdict: Verdict,
-	): Effect.Effect<ProbeStanding, NotValid | NotAcknowledged | NotAssigned> {
-		const ledger = workdir.probe(probe).ledger();
-		return ledger.acknowledged().pipe(
-			Effect.flatMap(() =>
-				Effect.all([
-					this.ports.pagesOf(directory).onSurface(verdict),
-					Effect.promise(() => this.ports.persistence.readRules()),
-					Effect.promise(() => this.ports.persistence.readProbes()),
-				]),
-			),
-			Effect.flatMap(([checked, rules, probes]) =>
-				writeVerdict(workdir, [probe, checked], rules).pipe(
-					Effect.flatMap((remaining) =>
-						this.finishIfDone(
-							workdir,
-							[probe, directory, rules, probes],
-							remaining,
-						),
+	): Effect.Effect<ProbeStanding, NotAcknowledged | NotAssigned | NotValid> {
+		const rules = this.ports.governance.rules();
+		return requireAcknowledged(this.ports.ledgers, [probe, directory]).pipe(
+			Effect.flatMap((ledger) =>
+				this.ports.surfaces.read(directory).pipe(
+					Effect.flatMap((surface) => surface.verify(verdict)),
+					Effect.flatMap(() => ledger.report(probe, verdict, rules)),
+					Effect.flatMap((next) => this.ports.ledgers.write(directory, next)),
+					Effect.flatMap((saved) =>
+						this.finishProbe([probe, directory], saved),
 					),
 				),
 			),
 		);
-	}
-
-	report(
-		[probe, directory]: readonly [Probe, string],
-		verdict: Verdict,
-	): Effect.Effect<ProbeStanding, NotValid | NotAcknowledged | NotAssigned> {
-		return this.ports
-			.workdirOf(directory)
-			.open()
-			.pipe(
-				Effect.flatMap((workdir: ValidatedWorkdir) =>
-					this.recordVerdict(workdir, [probe, directory], verdict),
-				),
-			);
 	}
 }
 

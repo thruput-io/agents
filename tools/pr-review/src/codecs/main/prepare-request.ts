@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { z } from "zod";
+import { DirectoryPath } from "../../domain/directory-path.ts";
 import { NotValid } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { PrepareBody } from "../../generated/client/review-tool.g.ts";
@@ -7,11 +8,7 @@ import { PrepareBody } from "../../generated/client/review-tool.g.ts";
 const buildPrepared = (
 	parsed: z.output<typeof PrepareBody>,
 ): Effect.Effect<
-	readonly [
-		TargetUrl,
-		z.output<typeof PrepareBody.shape.workdir>,
-		z.output<typeof PrepareBody.shape.spawn>,
-	],
+	readonly [TargetUrl, DirectoryPath, z.output<typeof PrepareBody.shape.spawn>],
 	NotValid
 > => {
 	const { url, workdir, spawn } = PrepareBody.decode(parsed);
@@ -19,17 +16,15 @@ const buildPrepared = (
 	if (bin === undefined || bin.length === 0) {
 		return Effect.fail(NotValid);
 	}
-	return Effect.succeed([TargetUrl.of(url), workdir, spawn] as const);
+	return DirectoryPath.from(workdir).pipe(
+		Effect.map((dir) => [TargetUrl.of(url), dir, spawn] as const),
+	);
 };
 
 const decode = (
 	raw: Effect.Effect<z.output<typeof PrepareBody>, Error>,
 ): Effect.Effect<
-	readonly [
-		TargetUrl,
-		z.output<typeof PrepareBody.shape.workdir>,
-		z.output<typeof PrepareBody.shape.spawn>,
-	],
+	readonly [TargetUrl, DirectoryPath, z.output<typeof PrepareBody.shape.spawn>],
 	NotValid
 > =>
 	raw.pipe(

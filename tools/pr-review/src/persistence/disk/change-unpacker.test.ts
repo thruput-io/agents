@@ -6,36 +6,35 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
 import { Archive } from "../../domain/archive.ts";
+import { DirectoryPath } from "../../domain/directory-path.ts";
 import { HostError, NotValid } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
-import type { PackagedChange } from "../../domain/packaged-change.ts";
-import type { Pages } from "../../domain/pages.ts";
-import { PostingPending } from "../../domain/posting.ts";
-import { Surface } from "../../domain/surface.ts";
+import { PackagedChange } from "../../domain/packaged-change.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import { diskChangeUnpacker } from "./change-unpacker.ts";
-import { pagesIn } from "./diff-pages.ts";
+import { WritableDir } from "../../domain/writable-dir.ts";
+import { unpackChange } from "./change-unpacker.ts";
+import { readDiffSurface } from "./diff-pages.ts";
 
-const emptyWorkdir = (): string =>
-	mkdtempSync(join(tmpdir(), "unit-unpacker-"));
-
-const zipOf = (files: Record<string, string>): Archive =>
-	Archive.of(
-		zipSync(
-			Object.fromEntries(
-				Object.entries(files).map(([name, text]) => [name, strToU8(text)]),
-			),
+const emptyWorkdir = (): WritableDir =>
+	WritableDir.verified(
+		Effect.runSync(
+			DirectoryPath.from(mkdtempSync(join(tmpdir(), "unit-unpacker-"))),
 		),
 	);
 
-const packagedOf = (base: Archive, head: Archive): PackagedChange => ({
-	readArchives: (): Effect.Effect<readonly [TargetUrl, Archive, Archive]> =>
-		Effect.succeed([
-			TargetUrl.of("/repos/change.git@main..feature"),
-			base,
-			head,
-		]),
-});
+const zipOf = (files: Record<string, string>): Uint8Array =>
+	zipSync(
+		Object.fromEntries(
+			Object.entries(files).map(([name, text]) => [name, strToU8(text)]),
+		),
+	);
+
+const packagedOf = (base: Uint8Array, head: Uint8Array): PackagedChange =>
+	PackagedChange.of(
+		TargetUrl.of("/repos/change.git@main..feature"),
+		Archive.of(base),
+		Archive.of(head),
+	);
 
 const sampleBase = zipOf({
 	"same.ts": "unchanged\n",
@@ -80,34 +79,24 @@ const expectedSurfaces: readonly object[] = [
 	},
 ];
 
-const stepsOf = (count: number): readonly Forward[] =>
-	Array.from({ length: count }, () => Forward.create());
-
-const allSurfacesFrom = (pages: Pages): Promise<readonly Surface[]> =>
-	Effect.runPromise(
-		pages
-			.total()
-			.pipe(
-				Effect.flatMap((total) =>
-					Effect.all(total.map((_, index) => pages.at(stepsOf(index + 1)))),
-				),
-			),
-	);
-
 it("unpacks head files, strips .git, and emits whole-file surface and context fragments", async () => {
 	const parent = emptyWorkdir();
 	await Effect.runPromise(
-		diskChangeUnpacker.unpack(packagedOf(sampleBase, sampleHead), parent),
+		unpackChange(packagedOf(sampleBase, sampleHead), parent),
 	);
-	const [entry] = readdirSync(parent);
+	const [entry] = readdirSync(parent.path().format((raw) => raw));
 	assert.ok(entry !== undefined);
-	const sessionDir = join(parent, entry);
-	const repoDir = join(sessionDir, "repo");
-	const surfaces = await allSurfacesFrom(pagesIn(sessionDir));
+	const sessionDir = parent.path().child(entry);
+	const repoDir = sessionDir.child("repo").format((raw) => raw);
+	const surface = await Effect.runPromise(readDiffSurface(sessionDir));
+	const [, , first] = Effect.runSync(surface.page([Forward.create()]));
+	const [, , second] = Effect.runSync(
+		surface.page([Forward.create(), Forward.create()]),
+	);
 
 	assert.deepEqual(
 		[
-			surfaces.map(Surface.shapeOf),
+			[first, second],
 			readFileSync(join(repoDir, "two.ts"), "utf8"),
 			existsSync(join(repoDir, ".git")),
 		],
@@ -115,67 +104,43 @@ it("unpacks head files, strips .git, and emits whole-file surface and context fr
 	);
 });
 
-const surfaceVerdict = {
-	ruleId: "R1",
-	type: "violation" as const,
-	description: "added line",
-	anchor: { file: "src/one.ts", line: 7 },
-};
-
-const contextVerdict = {
-	ruleId: "R1",
-	type: "violation" as const,
-	description: "context line",
-	anchor: { file: "src/one.ts", line: 1 },
-};
-
-it("onSurface accepts surface lines and clean verdicts and rejects context lines", async () => {
-	const [sessionDir] = await Effect.runPromise(
-		diskChangeUnpacker.unpack(
-			packagedOf(sampleBase, sampleHead),
-			emptyWorkdir(),
-		),
+it("readDiffSurface verifies surface lines and rejects context lines", async () => {
+	const sessionDir = await Effect.runPromise(
+		unpackChange(packagedOf(sampleBase, sampleHead), emptyWorkdir()),
 	);
-	const pages = pagesIn(sessionDir);
-	const surfaceOk = await Effect.runPromise(pages.onSurface(surfaceVerdict));
-	const contextErr = await Effect.runPromise(
-		Effect.flip(pages.onSurface(contextVerdict)),
+	const surface = await Effect.runPromise(readDiffSurface(sessionDir));
+	const onSurface = Effect.runSync(
+		surface.verify({
+			ruleId: "R1",
+			type: "violation",
+			description: "added line",
+			anchor: { file: "src/one.ts", line: 7 },
+		}),
 	);
-	const cleanOk = await Effect.runPromise(
-		pages.onSurface({ ruleId: "R1", type: "clean" }),
-	);
-
-	assert.deepEqual(
-		[surfaceOk.type, contextErr, cleanOk.type],
-		["violation", NotValid, "clean"],
-	);
-});
-
-it("rejects zip entries attempting path traversal (Zip Slip)", async () => {
-	const evil = zipOf({ "../escape.txt": "pwned" });
-	const failed = await Effect.runPromise(
+	const onContext = Effect.runSync(
 		Effect.flip(
-			diskChangeUnpacker.unpack(packagedOf(zipOf({}), evil), emptyWorkdir()),
+			surface.verify({
+				ruleId: "R1",
+				type: "violation",
+				description: "context line",
+				anchor: { file: "src/one.ts", line: 1 },
+			}),
 		),
 	);
-
-	assert.deepEqual(
-		failed,
-		HostError.fromCause(new Error("invalid or unsafe archive entries")),
-	);
+	assert.deepEqual([onSurface.type, onContext], ["violation", NotValid]);
 });
 
-it("unpack persists targetUrl and pending posting state on disk", async () => {
-	const [, validated] = await Effect.runPromise(
-		diskChangeUnpacker.unpack(
-			packagedOf(sampleBase, sampleHead),
-			emptyWorkdir(),
+it("unpackChange rejects Zip Slip entries", async () => {
+	const zipSlip = await Effect.runPromise(
+		Effect.flip(
+			unpackChange(
+				packagedOf(zipOf({}), zipOf({ "../escape.txt": "pwned" })),
+				emptyWorkdir(),
+			),
 		),
 	);
-	const [savedUrl, posting] = await Effect.runPromise(validated.review());
-
 	assert.deepEqual(
-		[savedUrl, posting],
-		[TargetUrl.of("/repos/change.git@main..feature"), PostingPending],
+		zipSlip,
+		HostError.fromCause(new Error("invalid or unsafe archive entries")),
 	);
 });

@@ -4,22 +4,15 @@ import { Effect } from "effect";
 import type git from "isomorphic-git";
 import { Archive } from "../../domain/archive.ts";
 import { HostError, UnknownFormat } from "../../domain/errors.ts";
-import type { PackagedChange } from "../../domain/packaged-change.ts";
+import { PackagedChange } from "../../domain/packaged-change.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import type { Verdict } from "../../generated/domain/domain.g.ts";
 
 const RANGE = /^(?<repo>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
 
 const unknownFormat = (): UnknownFormat => UnknownFormat;
-const hostError = (err: Error | HostError | UnknownFormat): HostError => {
-	if (err instanceof Error) {
-		return HostError.fromCause(err);
-	}
-	return err.onCause({
-		present: (cause: Error) => HostError.fromCause(cause),
-		absent: () => HostError,
-	});
-};
+const hostError = (err: Error | HostError | UnknownFormat): HostError =>
+	HostError.adopt(err);
 
 const localPathOf = (
 	raw: string,
@@ -105,27 +98,10 @@ function decode(
 
 	return Effect.tryPromise(check).pipe(
 		Effect.mapError(hostError),
-		Effect.map(
-			(): PackagedChange => ({
-				readArchives: (): Effect.Effect<
-					readonly [TargetUrl, Archive, Archive],
-					HostError
-				> =>
-					Effect.tryPromise(load).pipe(
-						Effect.mapError(hostError),
-						Effect.map(
-							([baseZip, headZip]: readonly [
-								Uint8Array,
-								Uint8Array,
-							]): readonly [TargetUrl, Archive, Archive] => [
-								first,
-								Archive.of(baseZip),
-								Archive.of(headZip),
-							],
-						),
-					),
-			}),
+		Effect.flatMap(() =>
+			Archive.loadPair(first, () => Effect.tryPromise(load)),
 		),
+		Effect.map(PackagedChange.fromPair),
 	);
 }
 

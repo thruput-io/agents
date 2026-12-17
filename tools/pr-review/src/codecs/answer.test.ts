@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { DirectoryPath } from "../domain/directory-path.ts";
 import { Forward } from "../domain/forward.ts";
 import { Instructions } from "../domain/instructions.ts";
 import { ProbeStanding } from "../domain/probe-standing.ts";
-import { Surface } from "../domain/surface.ts";
-import type { Rule } from "../generated/domain/domain.g.ts";
+import type { Rule, SurfaceFile } from "../generated/domain/domain.g.ts";
 import { encode as encodeAck } from "./sub/ack-response.ts";
 import { encode as encodeDefine } from "./sub/define-response.ts";
 import { encode as encodeInstructions } from "./sub/instructions-response.ts";
@@ -56,7 +56,7 @@ it("a standing is answered by the ids of the rules left and status line", () => 
 	});
 });
 
-it("a definition is answered as its formatted text", () => {
+it("a definition is answered as its formatted text across corpus entry shapes", () => {
 	assert.deepEqual(
 		[
 			Effect.runSync(encodeDefine(Effect.succeed(firstRule))),
@@ -65,16 +65,32 @@ it("a definition is answered as its formatted text", () => {
 					Effect.succeed({ id: "Purpose", specification: "a definition" }),
 				),
 			),
+			Effect.runSync(
+				encodeDefine(
+					Effect.succeed({
+						id: "Axiom",
+						parent: "Value",
+						specification: "a taxonomy level",
+					}),
+				),
+			),
+			Effect.runSync(
+				encodeDefine(
+					Effect.succeed({ id: "Speed Through Discipline", body: "a value" }),
+				),
+			),
 		],
 		[
 			"Parent: Do One Thing\n\nState the [[Purpose]] of every [[Change]].",
 			"a definition",
+			"Parent: Value\n\na taxonomy level",
+			"a value",
 		],
 	);
 });
 
 it("a page view is answered with its 1-based page number, total, path, and surface/context fragments", () => {
-	const surface = Surface.of({
+	const file: SurfaceFile = {
 		path: "a.ts",
 		fragments: [
 			{ kind: "context", lines: ["before"] },
@@ -84,12 +100,12 @@ it("a page view is answered with its 1-based page number, total, path, and surfa
 				lines: [{ idToReportViolationOn: "a.ts:2", text: "a page" }],
 			},
 		],
-	});
+	};
 
 	assert.deepEqual(
 		Effect.runSync(
 			encodePage(
-				Effect.succeed([[Forward.create()], [Forward.create()], surface]),
+				Effect.succeed([[Forward.create()], [Forward.create()], file]),
 			),
 		),
 		{
@@ -108,10 +124,10 @@ it("a page view is answered with its 1-based page number, total, path, and surfa
 	);
 });
 
-it("instructions are answered by their four parts, formatting repo context and probe handle", () => {
+it("instructions are answered by their four parts, formatting repo context without exposing a handle", () => {
 	const boundRepo = Instructions.bound(
-		[["a step"], "a task", ["rules <probe>"], "a request"],
-		["Reuse", "/work", "repo"],
+		[["a step"], "a task", ["rules: answers rules"], "a request"],
+		["Reuse", Effect.runSync(DirectoryPath.from("/work")), "repo"],
 	);
 	const encodedBound = Effect.runSync(
 		encodeInstructions(Effect.succeed(boundRepo)),
@@ -121,7 +137,7 @@ it("instructions are answered by their four parts, formatting repo context and p
 		[
 			Effect.runSync(encodeInstructions(Effect.succeed(instructions))),
 			encodedBound.context,
-			encodedBound.usage[0]?.includes("<probe>"),
+			encodedBound.usage,
 		],
 		[
 			{
@@ -131,7 +147,7 @@ it("instructions are answered by their four parts, formatting repo context and p
 				request: "a request",
 			},
 			"a task\nRepository: /work/repo",
-			false,
+			["rules: answers rules"],
 		],
 	);
 });

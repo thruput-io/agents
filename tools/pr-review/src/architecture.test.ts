@@ -50,7 +50,9 @@ it("src has no circular dependencies", async () => {
 it("no file uses the type unknown", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
 		.inPath(ALL_SOURCE_FILES, {
-			except: { inPath: LAYERS.adapters.generated },
+			except: {
+				inPath: globOf(LAYERS.adapters.generated, "mock-server/generated/**"),
+			},
 		})
 		.should()
 		.adhereTo(

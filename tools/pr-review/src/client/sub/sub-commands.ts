@@ -12,6 +12,7 @@ import type { BriefingController } from "../../controller/sub/briefing-controlle
 import type { PagingController } from "../../controller/sub/paging-controller.ts";
 import type { ProgressController } from "../../controller/sub/progress-controller.ts";
 import type {
+	DirectoryPath,
 	Instructions,
 	NotValid,
 	Probe,
@@ -32,6 +33,19 @@ import type { Commands } from "../common/runner.ts";
 type Answered = Effect.Effect<Answer, Answer>;
 type Standing = Effect.Effect<ProbeStanding, Instructions | NotValid>;
 
+type BriefingActions = Pick<
+	BriefingController,
+	"instructions" | "rules" | "define"
+>;
+type PagingActions = Pick<PagingController, "page">;
+type ProgressActions = Pick<ProgressController, "ack" | "report">;
+
+interface SubControllers {
+	readonly briefing: BriefingActions;
+	readonly paging: PagingActions;
+	readonly progress: ProgressActions;
+}
+
 const probeUsage: readonly string[] = Object.values(document.paths)
 	.filter(
 		(entry) =>
@@ -39,47 +53,53 @@ const probeUsage: readonly string[] = Object.values(document.paths)
 	)
 	.map((entry) => entry.put.description);
 
-const briefingCommands = (briefing: BriefingController): Commands => ({
-	instructions: (commandArguments: Arguments): Answered =>
+const briefingCommands = (
+	probeHandle: string,
+	briefing: BriefingActions,
+): Commands => ({
+	instructions: (): Answered =>
 		encodeInstructions(
-			instructionsCommandOf(commandArguments).pipe(
-				Effect.flatMap((probe: readonly [Probe, string]) =>
+			instructionsCommandOf(probeHandle).pipe(
+				Effect.flatMap((probe: readonly [Probe, DirectoryPath]) =>
 					briefing.instructions(probe),
 				),
 			),
 		),
-	rules: (commandArguments: Arguments): Answered =>
+	rules: (): Answered =>
 		encodeRules(
-			rulesCommandOf(commandArguments).pipe(
-				Effect.flatMap((probe: readonly [Probe, string]) =>
+			rulesCommandOf(probeHandle).pipe(
+				Effect.flatMap((probe: readonly [Probe, DirectoryPath]) =>
 					briefing.rules(probe),
 				),
 			),
 		),
 	define: (commandArguments: Arguments): Answered =>
 		encodeDefine(
-			defineCommandOf(commandArguments).pipe(
+			defineCommandOf(probeHandle, commandArguments).pipe(
 				Effect.flatMap(([, term]) => briefing.define(term)),
 			),
 		),
 });
 
-const pagingCommands = (paging: PagingController): Commands => ({
+const pagingCommands = (
+	probeHandle: string,
+	paging: PagingActions,
+): Commands => ({
 	page: (commandArguments: Arguments): Answered =>
 		encodePage(
-			pageCommandOf(commandArguments).pipe(
+			pageCommandOf(probeHandle, commandArguments).pipe(
 				Effect.flatMap(([probe, steps]) => paging.page(probe, steps)),
 			),
 		),
 });
 
 const progressCommands = (
-	briefing: BriefingController,
-	progress: ProgressController,
+	probeHandle: string,
+	{ briefing, progress }: Pick<SubControllers, "briefing" | "progress">,
 ): Commands => ({
 	ack: (commandArguments: Arguments): Answered =>
 		encodeAck(
-			ackCommandOf(commandArguments).pipe(
+			ackCommandOf(probeHandle, commandArguments).pipe(
 				Effect.flatMap(
 					([probe, sent]): Standing =>
 						sent.pipe(
@@ -96,20 +116,19 @@ const progressCommands = (
 		),
 	report: (commandArguments: Arguments): Answered =>
 		encodeReport(
-			reportCommandOf(commandArguments).pipe(
+			reportCommandOf(probeHandle, commandArguments).pipe(
 				Effect.flatMap(([probe, verdict]) => progress.report(probe, verdict)),
 			),
 		),
 });
 
 const subTool = (
-	briefing: BriefingController,
-	paging: PagingController,
-	progress: ProgressController,
+	probeHandle: string,
+	controllers: SubControllers,
 ): Commands => ({
-	...briefingCommands(briefing),
-	...pagingCommands(paging),
-	...progressCommands(briefing, progress),
+	...briefingCommands(probeHandle, controllers.briefing),
+	...pagingCommands(probeHandle, controllers.paging),
+	...progressCommands(probeHandle, controllers),
 	"-h": (): Answered => Effect.succeed(helpAnswer(document)),
 });
 

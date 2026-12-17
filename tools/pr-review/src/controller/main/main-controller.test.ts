@@ -3,154 +3,151 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import type { AgentsFactory } from "../../domain/agent.ts";
 import { Archive } from "../../domain/archive.ts";
+import { DirectoryPath } from "../../domain/directory-path.ts";
 import {
-	type HostError,
+	HostError,
 	NotStarted,
+	NotValid,
 	UnknownFormat,
-	type WorkdirFailed,
+	WorkdirFailed,
 } from "../../domain/errors.ts";
+import { Governance } from "../../domain/governance.ts";
 import type {
 	AgentsProvider,
-	ChangeUnpacker,
 	Host,
-	NotReviewable,
-	PackagedChange,
+	Ledger,
+	LedgerPersistence,
 	Probe,
 	Rule,
 	SubAgent,
-	ValidatedWorkdir,
-	Verdict,
-	Workdir,
+	SurfacePersistence,
 } from "../../domain/index.ts";
+import { PackagedChange } from "../../domain/packaged-change.ts";
+import { ProbeCatalog } from "../../domain/probes.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import {
-	emptyLedger,
-	type Ledger,
-	type LedgerStub,
-	stubPersistence,
-	validatedWorkdirFor,
-	workdirForStub,
-} from "../common/stand-in.test-support.ts";
+import type { ProbesFile } from "../../generated/domain/domain.g.ts";
 import { MainController } from "./main-controller.ts";
 
+const url = TargetUrl.of("https://github.com/org/repo/pull/7");
+const workDir = Effect.runSync(DirectoryPath.from("/work"));
+const sessionDir = Effect.runSync(DirectoryPath.from("/work/session-1"));
 const sampleRule: Rule = {
 	id: "No silent catch",
 	marker: "MUST NOT",
 	group: "Failure Handling",
 	parent: "Fail fast",
-	body: "Never swallow [[Exception]]s.",
+	body: "Never swallow exceptions.",
 };
-
-const cleanVerdict: Verdict = { ruleId: sampleRule.id, type: "clean" };
-
-const stubFor = (verdicts: readonly Verdict[]): LedgerStub => ({
-	acknowledged: Effect.void,
-	read: Effect.succeed(emptyLedger),
-	init: Effect.succeed(emptyLedger),
-	assign: Effect.succeed(cleanVerdict),
-	report: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
-	verdicts,
-});
-
-const emptyArchive = Archive.of(new Uint8Array());
-
-const okHost = (url: TargetUrl): Host => ({
-	canHandle: (): Effect.Effect<TargetUrl, UnknownFormat> => Effect.succeed(url),
-	getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
-		Effect.succeed({
-			readArchives: (): Effect.Effect<
-				readonly [TargetUrl, Archive, Archive],
-				HostError
-			> => Effect.succeed([url, emptyArchive, emptyArchive] as const),
-		}),
-	postReport: (
-		_url: TargetUrl,
-		verdicts: readonly Verdict[],
-	): Effect.Effect<readonly Verdict[], HostError> => Effect.succeed(verdicts),
-});
-
-const unpacker: ChangeUnpacker = {
-	unpack: (): Effect.Effect<
-		readonly [string, ValidatedWorkdir],
-		HostError | WorkdirFailed
-	> =>
-		Effect.succeed([
-			"/work/session-1",
-			validatedWorkdirFor(stubFor([])),
-		] as const),
+const probesFile: ProbesFile = {
+	workflow: ["Read"],
+	acknowledgementRequest: "Ack",
+	acknowledgementSentence:
+		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
+	maxTimeSeconds: 300,
+	probes: [
+		{
+			id: "Failure Handling",
+			surface: "diff",
+			tier: "fast",
+			permissions: ["review-tool"],
+			workflow: ["Check"],
+			task: "Inspect",
+		},
+		{
+			id: "Reuse",
+			surface: "repo",
+			tier: "reasoning",
+			permissions: ["review-tool", "repo-read"],
+			workflow: ["Read repo"],
+			task: "Inspect",
+		},
+	],
 };
-
-const subOf = (probe: Probe): SubAgent => ({
-	terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),
+const governance = Governance.of(
+	{ rules: [sampleRule] },
+	ProbeCatalog.from(probesFile),
+	[sampleRule],
+);
+const change = PackagedChange.of(
+	url,
+	Archive.of(new Uint8Array([1])),
+	Archive.of(new Uint8Array([2])),
+);
+const okHost: Host = {
+	getChange: () => Effect.succeed(change),
+	postReport: () => Effect.fail(HostError),
+};
+const okSurfaces: SurfacePersistence = {
+	read: () => Effect.fail(NotValid),
+	write: () => Effect.succeed(sessionDir),
+};
+const okLedgers: LedgerPersistence = {
+	read: (): Effect.Effect<Ledger, NotValid> => Effect.fail(NotValid),
+	write: (_dir: DirectoryPath, ledger: Ledger): Effect.Effect<Ledger> =>
+		Effect.succeed(ledger),
+};
+const recordingAgents = (spawned: Probe[]): AgentsProvider => ({
+	forSession: (): AgentsFactory => ({
+		spawn: (probe: Probe): Effect.Effect<SubAgent, NotStarted> => {
+			spawned.push(probe);
+			return Effect.succeed({
+				terminate: () => Effect.succeed(probe),
+				acknowledge: () => Effect.void,
+			});
+		},
+	}),
 });
-
-const controllerOf = (host: Host, workdirOf: () => Workdir): MainController =>
-	MainController.over({
-		host,
-		unpacker,
-		workdirOf,
-		persistence: stubPersistence([sampleRule]),
-	});
-
-const providerOf = (agents: AgentsFactory): AgentsProvider => ({
-	forSession: (): AgentsFactory => agents,
-});
-
-it("prepare unpacks, spawns probes, and returns session and rules", async () => {
-	const spawned: Probe[] = [];
-	const url = TargetUrl.of("/repo@main..head");
-	const agents: AgentsFactory = {
-		spawn: (probe: Probe): Effect.Effect<SubAgent, NotStarted> =>
-			Effect.sync((): SubAgent => {
-				spawned.push(probe);
-				return subOf(probe);
-			}),
-	};
-
-	const result = await Effect.runPromise(
-		controllerOf(okHost(url), workdirForStub(stubFor([]))).prepare(
-			url,
-			"/work",
-			providerOf(agents),
-		),
-	);
-
-	assert.deepEqual(
-		[result, spawned],
-		[["/work/session-1", [sampleRule]], ["Failure Handling"]],
-	);
-});
-
-const prepareFailureOf = (
-	host: Host,
-	agents: AgentsFactory,
-	url: TargetUrl,
-): Promise<NotReviewable | NotStarted | WorkdirFailed> =>
-	Effect.runPromise(
-		Effect.flip(
-			controllerOf(host, workdirForStub(stubFor([]))).prepare(
-				url,
-				"/w",
-				providerOf(agents),
-			),
-		),
-	);
-
-it("prepare propagates host and agent failures", async () => {
-	const url = TargetUrl.of("bad");
-	const failingHost: Host = {
-		...okHost(url),
-		canHandle: (): Effect.Effect<TargetUrl, UnknownFormat> =>
-			Effect.fail(UnknownFormat),
-	};
-	const failingAgents: AgentsFactory = {
+const failingAgents: AgentsProvider = {
+	forSession: (): AgentsFactory => ({
 		spawn: (): Effect.Effect<SubAgent, NotStarted> => Effect.fail(NotStarted),
-	};
+	}),
+};
 
-	const [hostErr, agentErr] = await Promise.all([
-		prepareFailureOf(failingHost, failingAgents, url),
-		prepareFailureOf(okHost(url), failingAgents, url),
-	]);
+it("prepare fetches change, writes session, and spawns every configured probe", async () => {
+	const spawned: Probe[] = [];
+	const ctrl = MainController.over({
+		host: okHost,
+		surfaces: okSurfaces,
+		ledgers: okLedgers,
+		governance,
+		reconciler: { reconcile: () => Effect.void },
+	});
+	const [dir, rules] = await Effect.runPromise(
+		ctrl.prepare(url, workDir, recordingAgents(spawned)),
+	);
+	assert.deepEqual(
+		[dir, rules, spawned],
+		[sessionDir, [sampleRule], ["Failure Handling", "Reuse"]],
+	);
+});
 
-	assert.deepEqual([hostErr, agentErr], [UnknownFormat, NotStarted]);
+it("prepare propagates failures from host.getChange, surfaces.write, and agents.spawn", async () => {
+	const noSpawn = recordingAgents([]);
+	const cases = [
+		MainController.over({
+			host: { ...okHost, getChange: () => Effect.fail(UnknownFormat) },
+			surfaces: okSurfaces,
+			ledgers: okLedgers,
+			governance,
+			reconciler: { reconcile: () => Effect.void },
+		}).prepare(url, workDir, noSpawn),
+		MainController.over({
+			host: okHost,
+			surfaces: { ...okSurfaces, write: () => Effect.fail(WorkdirFailed) },
+			ledgers: okLedgers,
+			governance,
+			reconciler: { reconcile: () => Effect.void },
+		}).prepare(url, workDir, noSpawn),
+		MainController.over({
+			host: okHost,
+			surfaces: okSurfaces,
+			ledgers: okLedgers,
+			governance,
+			reconciler: { reconcile: () => Effect.void },
+		}).prepare(url, workDir, failingAgents),
+	];
+	const failed = await Promise.all(
+		cases.map((effect) => Effect.runPromise(Effect.flip(effect))),
+	);
+	assert.deepEqual(failed, [UnknownFormat, WorkdirFailed, NotStarted]);
 });

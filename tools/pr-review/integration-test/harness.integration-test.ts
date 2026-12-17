@@ -67,6 +67,16 @@ const runBin = (bin: string, args: readonly string[]): Ran => {
 	return { exitCode: status, printed: stdout, complained: stderr };
 };
 
+const runProbe = (probe: string, args: readonly string[]): Ran => {
+	const { status, stdout, stderr } = spawnSync(
+		"env",
+		[`REVIEW_PROBE=${probe}`, process.execPath, probeBin, ...args],
+		{ encoding: "utf8" },
+	);
+
+	return { exitCode: status, printed: stdout, complained: stderr };
+};
+
 const prepareSession = (): PreparedSession => {
 	const workdir = mkdtempSync(join(tmpdir(), "integration-lifecycle-"));
 	runBin(mainBin, ["prepare", preparePayload(served, workdir, stubAgentBin())]);
@@ -89,7 +99,7 @@ const ackedProbe = (
 	const session = prepareSession();
 	const probe = probeHandleFor(name, session);
 	RemainingOutput.parse(
-		JSON.parse(runBin(probeBin, ["ack", probe, ackSentence]).printed),
+		JSON.parse(runProbe(probe, ["ack", ackSentence]).printed),
 	);
 
 	return { session, probe };
@@ -106,5 +116,6 @@ export {
 	probeHandleFor,
 	RemainingOutput,
 	runBin,
+	runProbe,
 	stubAgentBin,
 };

@@ -1,49 +1,34 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { DirectoryPath } from "../../domain/directory-path.ts";
 import { NotAcknowledged, NotDefined, NotValid } from "../../domain/errors.ts";
-import type {
-	Persistence,
-	Probe,
-	ProbesFile,
-	Rule,
-	Rules,
-	ValidatedWorkdir,
-	Workdir,
-} from "../../domain/index.ts";
-import { Instructions } from "../../domain/instructions.ts";
-import type { ProbeDir } from "../../domain/probe-dir.ts";
+import { Governance } from "../../domain/governance.ts";
+import type { LedgerPersistence, Rule } from "../../domain/index.ts";
+import { Ledger } from "../../domain/ledger.ts";
+import { ProbeCatalog } from "../../domain/probes.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import { Term } from "../../domain/term.ts";
-import {
-	emptyLedger,
-	validatedWorkdirFor,
-} from "../common/stand-in.test-support.ts";
+import type { ProbesFile } from "../../generated/domain/domain.g.ts";
 import { BriefingController } from "./briefing-controller.ts";
 
-type Ledger = Awaited<ReturnType<Persistence["read"]>>;
-type ReviewRecord = Awaited<ReturnType<Persistence["readReview"]>>;
-type Principles = Awaited<ReturnType<Persistence["readPrinciples"]>>;
-type Rationales = Awaited<ReturnType<Persistence["readRationales"]>>;
-type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
-
-const rule: Rule = {
+const workDir = Effect.runSync(DirectoryPath.from("/work/session"));
+const ruleA: Rule = {
 	id: "No silent catch",
 	marker: "MUST NOT",
 	group: "Failure Handling",
 	parent: "Fail fast",
 	body: "Never swallow exceptions.",
 };
-
-const otherRule: Rule = {
-	id: "Stated purpose",
+const ruleB: Rule = {
+	id: "Reuse before writing",
 	marker: "MUST",
-	group: "Purpose",
-	parent: "YAGNI",
-	body: "State purpose.",
+	group: "Reuse",
+	parent: "Simplicity",
+	body: "Prefer existing code.",
 };
-
 const probesFile: ProbesFile = {
-	workflow: ["Step 1"],
+	workflow: ["Read"],
 	acknowledgementRequest: "Ack",
 	acknowledgementSentence:
 		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
@@ -54,129 +39,79 @@ const probesFile: ProbesFile = {
 			surface: "diff",
 			tier: "fast",
 			permissions: ["review-tool"],
-			workflow: ["Step 2"],
-			task: "Check errors",
+			workflow: ["Check"],
+			task: "Inspect",
 		},
 	],
 };
+const governance = Governance.of(
+	{ rules: [ruleA, ruleB] },
+	ProbeCatalog.from(probesFile),
+	[ruleA, ruleB],
+);
 
-const pendingReview: ReviewRecord = {
-	targetUrl: "/r@a..b",
-	posting: "pending",
-};
-
-const persistence = (): Persistence => ({
-	read: (): Promise<Ledger> => Promise.resolve(emptyLedger),
-	write: (_path: URL, ledger: Ledger): Promise<Ledger> =>
-		Promise.resolve(ledger),
-	readReview: (): Promise<ReviewRecord> => Promise.resolve(pendingReview),
-	writeReview: (_path: URL, record: ReviewRecord): Promise<ReviewRecord> =>
-		Promise.resolve(record),
-	readRules: (): Promise<Rules> =>
-		Promise.resolve({ rules: [rule, otherRule] }),
-	readPrinciples: (): Promise<Principles> =>
-		Promise.resolve({
-			principles: [
-				{ id: "Fail fast", parent: "Crash", body: "Fail immediately." },
-			],
-		}),
-	readRationales: (): Promise<Rationales> =>
-		Promise.resolve({
-			rationales: [{ id: "Crash", parent: "Shift Left", body: "Crash early." }],
-		}),
-	readDefinitions: (): Promise<Definitions> =>
-		Promise.resolve({
-			definitions: [
-				{ id: "Primitive", specification: "A built-in scalar type." },
-			],
-		}),
-	readProbes: (): Promise<ProbesFile> => Promise.resolve(probesFile),
-});
-
-const workdirFor = (
-	ackEffect: Effect.Effect<void, NotAcknowledged>,
-	told: Instructions,
-): (() => Workdir) => {
-	const base = validatedWorkdirFor({
-		acknowledged: ackEffect,
-		read: Effect.fail(NotAcknowledged),
-		init: Effect.fail(NotValid),
-		assign: Effect.succeed({ ruleId: rule.id, type: "clean" }),
-		report: (): Effect.Effect<Ledger, NotAcknowledged> =>
-			Effect.fail(NotAcknowledged),
-		verdicts: [],
+const controllerFor = (read: LedgerPersistence["read"]): BriefingController =>
+	BriefingController.over({
+		ledgers: { read, write: () => Effect.fail(NotValid) },
+		governance,
+		usage: ["review-tool-probe ack"],
 	});
-	const validated: ValidatedWorkdir = {
-		...base,
-		probe: (handle: Probe): ProbeDir => ({
-			...base.probe(handle),
-			instructions: (): Instructions => told,
-		}),
-	};
-	return (): Workdir => ({
-		ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
-		open: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
-	});
-};
 
-it("instructions returns probe instructions built from probes and usage", async () => {
-	const expected = Instructions.of([
-		["Step 1", "Step 2"],
-		"Check errors",
-		["rules <probe>"],
-		"Ack",
-	]);
-	const controller = BriefingController.over(
-		workdirFor(Effect.void, expected),
-		persistence(),
-		["rules <probe>"],
-	);
-
-	const actual = await Effect.runPromise(
-		controller.instructions(["Failure Handling", "/work"]),
-	);
-	assert.equal(actual, expected);
-});
-
-it("rules returns probe rules when acknowledged and fails before ack", async () => {
-	const told = Instructions.of([[], "", [], ""]);
-	const acked = BriefingController.over(
-		workdirFor(Effect.void, told),
-		persistence(),
-		[],
-	);
-	const unacked = BriefingController.over(
-		workdirFor(Effect.fail(NotAcknowledged), told),
-		persistence(),
-		[],
-	);
-
-	const allowed = await Effect.runPromise(
-		acked.rules(["Failure Handling", "/work"]),
-	);
-	const blocked = await Effect.runPromise(
-		Effect.flip(unacked.rules(["Failure Handling", "/work"])),
-	);
-	assert.deepEqual([allowed, blocked], [[rule], NotAcknowledged]);
-});
-
-it("define resolves rules, principles, rationales, and definitions", async () => {
-	const controller = BriefingController.over(
-		workdirFor(Effect.void, Instructions.of([[], "", [], ""])),
-		persistence(),
-		[],
-	);
-	const resolved = await Promise.all(
-		["no-silent-catch", "fail-fast", "crash", "primitive"].map((slug: string) =>
-			Effect.runPromise(controller.define(Term.of(Symbol.for(slug)))),
+it("instructions binds probe instructions and rejects unreadable sessions with NotValid", async () => {
+	const prepared = Ledger.prepared(TargetUrl.of("/r@a..b"));
+	const [ok, missing] = await Promise.all([
+		Effect.runPromise(
+			controllerFor(() => Effect.succeed(prepared)).instructions([
+				"Failure Handling",
+				workDir,
+			]),
 		),
-	);
-	const missing = await Effect.runPromise(
-		Effect.flip(controller.define(Term.of(Symbol.for("unknown-term")))),
-	);
-
+		Effect.runPromise(
+			Effect.flip(
+				controllerFor(() => Effect.fail(NotValid)).instructions([
+					"Failure Handling",
+					workDir,
+				]),
+			),
+		),
+	]);
 	assert.deepEqual(
-		[resolved.map((entry) => entry.id), missing],
-		[["No silent catch", "Fail fast", "Crash", "Primitive"], NotDefined],
+		[ok.workflow(), ok.usage(), ok.context(), missing],
+		[["Read", "Check"], ["review-tool-probe ack"], "Inspect", NotValid],
+	);
+});
+
+it("rules requires acknowledgement and filters rules to the probe group", async () => {
+	const prepared = Ledger.prepared(TargetUrl.of("/r@a..b"));
+	const acked = prepared.acknowledge("Failure Handling", 1);
+	const [unackedErr, assigned] = await Promise.all([
+		Effect.runPromise(
+			Effect.flip(
+				controllerFor(() => Effect.succeed(prepared)).rules([
+					"Failure Handling",
+					workDir,
+				]),
+			),
+		),
+		Effect.runPromise(
+			controllerFor(() => Effect.succeed(acked)).rules([
+				"Failure Handling",
+				workDir,
+			]),
+		),
+	]);
+	assert.deepEqual([unackedErr, assigned], [NotAcknowledged, [ruleA]]);
+});
+
+it("define resolves corpus entries and fails with NotDefined when unknown", () => {
+	const ctrl = controllerFor(() => Effect.fail(NotValid));
+	assert.deepEqual(
+		[
+			Effect.runSync(ctrl.define(Effect.runSync(Term.from("No silent catch")))),
+			Effect.runSync(
+				Effect.flip(ctrl.define(Effect.runSync(Term.from("Unknown Term")))),
+			),
+		],
+		[ruleA, NotDefined],
 	);
 });

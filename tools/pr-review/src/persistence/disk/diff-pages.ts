@@ -2,11 +2,10 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { unzipSync } from "fflate";
-import { NoPage, NotValid } from "../../domain/errors.ts";
-import { Forward } from "../../domain/forward.ts";
-import type { PageStanding, Pages } from "../../domain/pages.ts";
-import type { Surface } from "../../domain/surface.ts";
-import type { Verdict } from "../../generated/domain/domain.g.ts";
+import type { DirectoryPath } from "../../domain/directory-path.ts";
+import { NotValid } from "../../domain/errors.ts";
+import { Surface } from "../../domain/surface.ts";
+import type { SurfaceFile } from "../../generated/domain/domain.g.ts";
 import { surfaceForFile } from "./surface-fragments.ts";
 
 type ExtractedFiles = Readonly<Record<string, Uint8Array>>;
@@ -65,11 +64,11 @@ const walkFiles = async (
 	return nested.flat();
 };
 
-const pagesForFile = (
+const surfaceFilesFor = (
 	filepath: string,
 	baseFiles: ExtractedFiles,
 	headFiles: ExtractedFiles,
-): readonly Surface[] => {
+): readonly SurfaceFile[] => {
 	const headBytes = headFiles[filepath];
 
 	if (headBytes === undefined) {
@@ -83,7 +82,9 @@ const pagesForFile = (
 	);
 };
 
-const readPages = async (directory: string): Promise<readonly Surface[]> => {
+const readSurfaceFiles = async (
+	directory: string,
+): Promise<readonly SurfaceFile[]> => {
 	const [baseBytes, headEntries] = await Promise.all([
 		readFile(join(directory, BASE_ARCHIVE)),
 		walkFiles(join(directory, REPO_DIR), ""),
@@ -101,54 +102,16 @@ const readPages = async (directory: string): Promise<readonly Surface[]> => {
 
 	return paths
 		.filter((filepath) => !sameBytes(baseFiles[filepath], headFiles[filepath]))
-		.flatMap((filepath) => pagesForFile(filepath, baseFiles, headFiles));
+		.flatMap((filepath) => surfaceFilesFor(filepath, baseFiles, headFiles));
 };
 
-const checkOnSurface = (
-	load: () => Effect.Effect<readonly Surface[], NoPage>,
-	verdict: Verdict,
-): Effect.Effect<Verdict, NotValid> => {
-	if (verdict.type !== "violation") {
-		return Effect.succeed(verdict);
-	}
-
-	return load().pipe(
-		Effect.mapError((): NotValid => NotValid),
-		Effect.filterOrFail(
-			(surfaces) => surfaces.some((surface) => surface.covers(verdict.anchor)),
-			(): NotValid => NotValid,
-		),
-		Effect.map((): Verdict => verdict),
+const readDiffSurface = (
+	directory: DirectoryPath,
+): Effect.Effect<Surface, NotValid> =>
+	Effect.tryPromise(() => directory.format(readSurfaceFiles)).pipe(
+		Effect.mapError((err: Error): NotValid => NotValid.fromCause(err)),
+		Effect.map(Surface.of),
 	);
-};
-
-const pagesIn = (directory: string): Pages => {
-	const load = (): Effect.Effect<readonly Surface[], NoPage> =>
-		Effect.tryPromise(() => readPages(directory)).pipe(
-			Effect.mapError((err: Error): NoPage => NoPage.fromCause(err)),
-		);
-	const total = (): Effect.Effect<readonly Forward[], NoPage> =>
-		load().pipe(Effect.map((pages) => pages.map(() => Forward.create())));
-	const at = (steps: readonly Forward[]): Effect.Effect<Surface, NoPage> =>
-		load().pipe(
-			Effect.flatMap((pages) =>
-				Effect.fromNullishOr(pages[steps.length - 1]).pipe(
-					Effect.mapError(() => NoPage),
-				),
-			),
-		);
-
-	return {
-		total,
-		at,
-		viewAt: (steps: readonly Forward[]): Effect.Effect<PageStanding, NoPage> =>
-			Effect.all([at(steps), total()]).pipe(
-				Effect.map(([surface, all]): PageStanding => [steps, all, surface]),
-			),
-		onSurface: (verdict: Verdict): Effect.Effect<Verdict, NotValid> =>
-			checkOnSurface(load, verdict),
-	};
-};
 
 export type { ExtractedFiles };
-export { pagesIn };
+export { readDiffSurface };

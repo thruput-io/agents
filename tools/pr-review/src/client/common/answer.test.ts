@@ -3,12 +3,12 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { encode as encodePrepare } from "../../codecs/main/prepare-response.ts";
 import { encode as encodeStatus } from "../../codecs/main/status-response.ts";
-import { encode as encodeAck } from "../../codecs/sub/ack-response.ts";
-import { encode as encodeDefine } from "../../codecs/sub/define-response.ts";
-import { encode as encodeInstructions } from "../../codecs/sub/instructions-response.ts";
-import { encode as encodePage } from "../../codecs/sub/page-response.ts";
-import { encode as encodeReport } from "../../codecs/sub/report-response.ts";
-import { encode as encodeRules } from "../../codecs/sub/rules-response.ts";
+import { encode as ackAnswer } from "../../codecs/sub/ack-response.ts";
+import { encode as defineAnswer } from "../../codecs/sub/define-response.ts";
+import { encode as instructionsAnswer } from "../../codecs/sub/instructions-response.ts";
+import { encode as pageAnswer } from "../../codecs/sub/page-response.ts";
+import { encode as reportAnswer } from "../../codecs/sub/report-response.ts";
+import { encode as rulesAnswer } from "../../codecs/sub/rules-response.ts";
 import {
 	HostError,
 	NoPage,
@@ -44,20 +44,20 @@ const failedOf = <Success, Failure>(
 
 it("a sub agent that is not ready is answered the instructions", () => {
 	assert.deepEqual(
-		failedOf(encodeAck(Effect.fail(instructions))),
+		failedOf(ackAnswer(Effect.fail(instructions))),
 		fourEmptyParts,
 	);
 	assert.deepEqual(
-		failedOf(encodeReport(Effect.fail(instructions))),
+		failedOf(reportAnswer(Effect.fail(instructions))),
 		fourEmptyParts,
 	);
 });
 
 it("a sub agent refused for another reason is answered that reason", () => {
-	assert.deepEqual(failedOf(encodeAck(Effect.fail(NotValid))), {
+	assert.deepEqual(failedOf(ackAnswer(Effect.fail(NotValid))), {
 		failure: "notValid",
 	});
-	assert.deepEqual(failedOf(encodeReport(Effect.fail(NotAssigned))), {
+	assert.deepEqual(failedOf(reportAnswer(Effect.fail(NotAssigned))), {
 		failure: "notAssigned",
 	});
 });
@@ -88,11 +88,11 @@ it("every main command failure is answered by its name", () => {
 
 it("every briefing failure is answered by its name", () => {
 	const actual = [
-		failedOf(encodeInstructions(Effect.fail(NotValid))),
-		failedOf(encodeRules(Effect.fail(NotValid))),
-		failedOf(encodeRules(Effect.fail(NotAcknowledged))),
-		failedOf(encodeDefine(Effect.fail(NotValid))),
-		failedOf(encodeDefine(Effect.fail(NotDefined))),
+		failedOf(instructionsAnswer(Effect.fail(NotValid))),
+		failedOf(rulesAnswer(Effect.fail(NotValid))),
+		failedOf(rulesAnswer(Effect.fail(NotAcknowledged))),
+		failedOf(defineAnswer(Effect.fail(NotValid))),
+		failedOf(defineAnswer(Effect.fail(NotDefined))),
 	].map(({ failure }) => failure);
 
 	assert.deepEqual(actual, [
@@ -106,9 +106,9 @@ it("every briefing failure is answered by its name", () => {
 
 it("every paging failure is answered by its name", () => {
 	const actual = [
-		failedOf(encodePage(Effect.fail(NotValid))),
-		failedOf(encodePage(Effect.fail(NotAcknowledged))),
-		failedOf(encodePage(Effect.fail(NoPage))),
+		failedOf(pageAnswer(Effect.fail(NotValid))),
+		failedOf(pageAnswer(Effect.fail(NotAcknowledged))),
+		failedOf(pageAnswer(Effect.fail(NoPage))),
 	].map(({ failure }) => failure);
 
 	assert.deepEqual(actual, ["notValid", "notAcknowledged", "noPage"]);
@@ -117,9 +117,9 @@ it("every paging failure is answered by its name", () => {
 it("every report failure is answered by its name", () => {
 	assert.deepEqual(
 		[
-			failedOf(encodeReport(Effect.fail(NotValid))),
-			failedOf(encodeReport(Effect.fail(NotAcknowledged))),
-			failedOf(encodeReport(Effect.fail(NotAssigned))),
+			failedOf(reportAnswer(Effect.fail(NotValid))),
+			failedOf(reportAnswer(Effect.fail(NotAcknowledged))),
+			failedOf(reportAnswer(Effect.fail(NotAssigned))),
 		],
 		[
 			{ failure: "notValid" },

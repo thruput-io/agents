@@ -70,6 +70,20 @@ const startDirFor = (
 	return probeDir;
 };
 
+const replacementsFor = (
+	[model, permissionArgs]: readonly [string, readonly string[]],
+	[probeDir, isolatedDir, repoDir]: readonly [string, string, string],
+	ctx: PlanContext,
+): readonly (readonly [string, string])[] => [
+	["<model>", model],
+	["<permission>", permissionArgs.join(",")],
+	["<max-time>", String(ctx.maxTimeSeconds)],
+	["<probe-bin>", ctx.probeBin],
+	["<isolated-dir>", isolatedDir],
+	["<repo-dir>", repoDir],
+	["<probe-dir>", probeDir],
+];
+
 const buildPlan = (
 	[probe, permissions, model]: readonly [
 		ProbeId,
@@ -86,20 +100,19 @@ const buildPlan = (
 	const isolatedDir = join(probeDir, "isolated");
 	const repoDir = join(ctx.sessionDir, "repo");
 	const permissionArgs = spawn.permissionsFor(permissions);
-	const replacements: readonly (readonly [string, string])[] = [
-		["<model>", spawn.modelFor(model)],
-		["<permission>", permissionArgs.join(",")],
-		["<max-time>", String(ctx.maxTimeSeconds)],
-		["<probe-bin>", ctx.probeBin],
-		["<isolated-dir>", isolatedDir],
-		["<repo-dir>", repoDir],
-		["<probe-dir>", probeDir],
-	];
+	const replacements = replacementsFor(
+		[spawn.modelFor(model), permissionArgs],
+		[probeDir, isolatedDir, repoDir],
+		ctx,
+	);
 	return {
 		bin: spawn.bin(),
 		args: expandArgs(spawn.argsTemplate(), permissionArgs, replacements),
-		envEntries: expandEnv(spawn.env(), replacements),
-		prompt: `Run node ${ctx.probeBin} instructions ${handle} and follow every instruction it returns.`,
+		envEntries: [
+			...expandEnv(spawn.env(), replacements),
+			["REVIEW_PROBE", handle],
+		],
+		prompt: `Run node ${ctx.probeBin} instructions and follow every instruction it returns.`,
 		promptFile: join(probeDir, "prompt.txt"),
 		cwd: startDirFor(permissions, probeDir, repoDir),
 		probeDir,

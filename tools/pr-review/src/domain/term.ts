@@ -2,67 +2,50 @@ import slugify from "@sindresorhus/slugify";
 import { Effect } from "effect";
 import type { Definitions } from "../generated/domain/definitions.g.ts";
 import type {
+	Axioms,
 	Principles,
 	Rationales,
 	Rules,
+	Standards,
+	Taxonomy,
+	Values,
 } from "../generated/domain/domain.g.ts";
-import { NotDefined } from "./errors.ts";
+import { NotDefined, NotValid } from "./errors.ts";
 
 type GovernanceEntry =
 	| Rules["rules"][number]
 	| Principles["principles"][number]
 	| Rationales["rationales"][number]
-	| Definitions["definitions"][number];
+	| Axioms["axioms"][number]
+	| Values["values"][number]
+	| Standards["standards"][number]
+	| Definitions["definitions"][number]
+	| Taxonomy["levels"][number];
 
 class Term {
-	private readonly key: symbol;
+	private readonly slug: string;
 
-	private constructor(key: symbol) {
-		this.key = key;
+	private constructor(slug: string) {
+		this.slug = slug;
 		Object.freeze(this);
 	}
 
-	static of(key: symbol): Term {
-		return new Term(key);
+	static from(raw: string): Effect.Effect<Term, NotValid> {
+		const slug = slugify(raw);
+		if (slug.length === 0) {
+			return Effect.fail(NotValid);
+		}
+		return Effect.succeed(new Term(slug));
 	}
 
-	selectFrom<Held>(entries: readonly (readonly [Term, Held])[]): Held[] {
-		return entries
-			.filter(([term]: readonly [Term, Held]) => term.key === this.key)
-			.map(([, held]: readonly [Term, Held]): Held => held);
-	}
-
-	definitionIn([rules, principles, rationales, definitions]: readonly [
-		Rules,
-		Principles,
-		Rationales,
-		Definitions,
-	]): Effect.Effect<GovernanceEntry, NotDefined> {
-		const entries: readonly (readonly [symbol, GovernanceEntry])[] = [
-			...rules.rules.map((r): readonly [symbol, GovernanceEntry] => [
-				Symbol.for(slugify(r.id)),
-				r,
-			]),
-			...principles.principles.map((p): readonly [symbol, GovernanceEntry] => [
-				Symbol.for(slugify(p.id)),
-				p,
-			]),
-			...rationales.rationales.map((r): readonly [symbol, GovernanceEntry] => [
-				Symbol.for(slugify(r.id)),
-				r,
-			]),
-			...definitions.definitions.map(
-				(d): readonly [symbol, GovernanceEntry] => [
-					Symbol.for(slugify(d.id)),
-					d,
-				],
-			),
-		];
-		const found = entries.find(([slug]) => slug === this.key);
+	definitionIn(
+		corpus: readonly GovernanceEntry[],
+	): Effect.Effect<GovernanceEntry, NotDefined> {
+		const found = corpus.find((entry) => slugify(entry.id) === this.slug);
 		if (found === undefined) {
 			return Effect.fail(NotDefined);
 		}
-		return Effect.succeed(found[1]);
+		return Effect.succeed(found);
 	}
 }
 

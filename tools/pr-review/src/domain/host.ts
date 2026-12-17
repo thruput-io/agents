@@ -7,7 +7,6 @@ import type { TargetUrl } from "./target-url.ts";
 type NotReviewable = UnknownFormat | TooLarge | Refused | HostError;
 
 interface Host {
-	canHandle: (url: TargetUrl) => Effect.Effect<TargetUrl, UnknownFormat>;
 	getChange: (url: TargetUrl) => Effect.Effect<PackagedChange, NotReviewable>;
 	postReport: (
 		url: TargetUrl,

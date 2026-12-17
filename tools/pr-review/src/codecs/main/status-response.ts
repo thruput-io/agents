@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { z } from "zod";
+import type { DirectoryPath } from "../../domain/directory-path.ts";
 import type { StatusErrorResponse } from "../../domain/errors.ts";
 import type { Posting } from "../../domain/posting.ts";
 import {
@@ -21,7 +22,7 @@ const wirePosting = (
 
 const encode = (
 	result: Effect.Effect<
-		readonly [string, readonly Rule[], Posting],
+		readonly [DirectoryPath, readonly Rule[], Posting],
 		StatusErrorResponse
 	>,
 ): Effect.Effect<
@@ -31,12 +32,12 @@ const encode = (
 	result.pipe(
 		Effect.map(
 			([session, remaining, posting]: readonly [
-				string,
+				DirectoryPath,
 				readonly Rule[],
 				Posting,
 			]) =>
 				Status200Response.encode({
-					session,
+					session: session.format((raw) => raw),
 					remaining: remaining.map((rule: Rule) => rule.id),
 					posting: wirePosting(posting),
 				}),

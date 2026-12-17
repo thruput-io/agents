@@ -16,13 +16,12 @@ import type {
 	UnknownFormat,
 	Verdict,
 } from "../../domain/index.ts";
-import type { PullRequest } from "../../generated/adapters/github/client.g.ts";
 import type { GitHubClient } from "./github-client.ts";
 
-const canHandleGitHub = (
+const checkGitHubUrl = (
 	url: TargetUrl,
 ): Effect.Effect<TargetUrl, UnknownFormat> =>
-	encodeAddress(url).pipe(Effect.map((): TargetUrl => url));
+	encodeAddress(url).pipe(Effect.as(url));
 
 class GitHubHost implements Host {
 	private readonly client: GitHubClient;
@@ -36,31 +35,24 @@ class GitHubHost implements Host {
 		return new GitHubHost(client);
 	}
 
-	readonly canHandle = canHandleGitHub;
+	readonly canHandle = checkGitHubUrl;
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
 		return encodeAddress(url).pipe(
-			Effect.flatMap((coords) =>
-				decodeChange(url, this.client.getPull(coords), (refs) =>
-					this.loadPair([coords[0], coords[1]], refs),
+			Effect.flatMap(([owner, repo, num]) =>
+				decodeChange(
+					url,
+					this.client.getPull([owner, repo, num]),
+					([baseSha, headSha]) =>
+						Effect.all(
+							[
+								this.client.downloadZipball([owner, repo], baseSha),
+								this.client.downloadZipball([owner, repo], headSha),
+							],
+							{ concurrency: "unbounded" },
+						),
 				),
 			),
-		);
-	}
-
-	private loadPair(
-		repo: readonly [string, string],
-		[baseSha, headSha]: readonly [
-			PullRequest["base"]["sha"],
-			PullRequest["head"]["sha"],
-		],
-	): Effect.Effect<readonly [Uint8Array, Uint8Array], Error> {
-		return Effect.all(
-			[
-				this.client.downloadZipball(repo, baseSha),
-				this.client.downloadZipball(repo, headSha),
-			],
-			{ concurrency: "unbounded" },
 		);
 	}
 
@@ -68,17 +60,15 @@ class GitHubHost implements Host {
 		url: TargetUrl,
 		verdicts: readonly Verdict[],
 	): Effect.Effect<readonly Verdict[], HostError> {
-		return decodeReview(
-			encodeAddress(url).pipe(
-				Effect.flatMap((coords) =>
-					this.client.getPull(coords).pipe(
-						Effect.flatMap((pr) => encodeReview(pr, verdicts)),
-						Effect.flatMap((body) => this.client.createReview(coords, body)),
-					),
+		const posted = encodeAddress(url).pipe(
+			Effect.flatMap((coords) =>
+				this.client.getPull(coords).pipe(
+					Effect.flatMap((pr) => encodeReview(pr, verdicts)),
+					Effect.flatMap((body) => this.client.createReview(coords, body)),
 				),
 			),
-			verdicts,
 		);
+		return decodeReview(posted, verdicts);
 	}
 }
 

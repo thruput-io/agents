@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { z } from "zod";
+import type { DirectoryPath } from "../../domain/directory-path.ts";
 import type { PrepareErrorResponse } from "../../domain/errors.ts";
 import {
 	Prepare200Response,
@@ -25,7 +26,7 @@ const failureCode = (
 
 const encode = (
 	result: Effect.Effect<
-		readonly [string, readonly Rule[]],
+		readonly [DirectoryPath, readonly Rule[]],
 		PrepareErrorResponse
 	>,
 ): Effect.Effect<
@@ -33,12 +34,13 @@ const encode = (
 	z.infer<typeof PrepareDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map(([session, remaining]: readonly [string, readonly Rule[]]) =>
-			Prepare200Response.encode({
-				session,
-				remaining: remaining.map((rule: Rule) => rule.id),
-				posting: Prepare200Response.shape.posting.enum.pending,
-			}),
+		Effect.map(
+			([session, remaining]: readonly [DirectoryPath, readonly Rule[]]) =>
+				Prepare200Response.encode({
+					session: session.format((raw) => raw),
+					remaining: remaining.map((rule: Rule) => rule.id),
+					posting: Prepare200Response.shape.posting.enum.pending,
+				}),
 		),
 		Effect.mapError((failure: PrepareErrorResponse) => {
 			const code = failureCode(failure);

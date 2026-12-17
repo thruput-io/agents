@@ -48,6 +48,16 @@ class DomainError<Kind extends ErrorKind = ErrorKind> {
 		return new DomainError(this.errorKind, rootError(err));
 	}
 
+	adopt(err: Error | DomainError<ErrorKind>): DomainError<Kind> {
+		if (err instanceof Error) {
+			return this.fromCause(err);
+		}
+		return err.onCause({
+			present: (cause: Error) => this.fromCause(cause),
+			absent: () => this,
+		});
+	}
+
 	onCause<Result>(cases: CauseCases<Result>): Result {
 		if (this.causeError !== undefined && this.causeError.message.length > 0) {
 			return cases.present(this.causeError);

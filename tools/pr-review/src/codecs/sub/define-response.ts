@@ -9,10 +9,15 @@ import {
 
 const formatEntry = (entry: GovernanceEntry): string => {
 	if ("specification" in entry) {
+		if ("parent" in entry && entry.parent !== undefined) {
+			return `Parent: ${entry.parent}\n\n${entry.specification}`;
+		}
 		return entry.specification;
 	}
-
-	return `Parent: ${entry.parent}\n\n${entry.body}`;
+	if ("parent" in entry) {
+		return `Parent: ${entry.parent}\n\n${entry.body}`;
+	}
+	return entry.body;
 };
 
 const encode = (

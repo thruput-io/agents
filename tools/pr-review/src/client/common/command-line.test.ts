@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { DirectoryPath } from "../../domain/directory-path.ts";
 import { NotValid } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { Term } from "../../domain/term.ts";
@@ -40,6 +41,9 @@ const spawnJson = [
 const prepareJson = (url: string, workdir: string): string =>
 	`{"url":"${url}","workdir":"${workdir}","spawn":${spawnJson}}`;
 
+const workDir = Effect.runSync(DirectoryPath.from("/work"));
+const workRunDir = Effect.runSync(DirectoryPath.from("/work/run"));
+
 it("the arguments of prepare give the target URL, workdir, and spawn template", () => {
 	const [url, workdir, spawn] = Effect.runSync(
 		prepareCommandOf([prepareJson("https://host.test/change", "/work/run")]),
@@ -47,7 +51,7 @@ it("the arguments of prepare give the target URL, workdir, and spawn template", 
 
 	assert.deepEqual(
 		[url, workdir, spawn.template[0], spawn.models.fast],
-		[TargetUrl.of("https://host.test/change"), "/work/run", "claude", "sonnet"],
+		[TargetUrl.of("https://host.test/change"), workRunDir, "claude", "sonnet"],
 	);
 });
 
@@ -82,7 +86,7 @@ it("prepare fails with notValid carrying prettified Zod and JSON diagnostic deta
 });
 
 it("the session given to status leads to where its review is kept", () => {
-	assert.equal(Effect.runSync(statusCommandOf(["/work"])), "/work");
+	assert.deepEqual(Effect.runSync(statusCommandOf(["/work"])), workDir);
 });
 
 it("a session that cannot be read is not valid", () => {
@@ -93,50 +97,51 @@ it("a session that cannot be read is not valid", () => {
 
 const handle = Buffer.from("Purpose\n/work").toString("base64url");
 
-it("the argument of a probe command gives the probe", () => {
-	assert.deepEqual(Effect.runSync(rulesCommandOf([handle])), [
+it("the client probe handle gives the probe", () => {
+	assert.deepEqual(Effect.runSync(rulesCommandOf(handle)), [
 		"Purpose",
-		"/work",
+		workDir,
 	]);
 });
 
-it("a probe command without its probe is not valid", () => {
-	const refused = Effect.runSync(Effect.flip(rulesCommandOf([])));
+it("an empty probe handle is not valid", () => {
+	const refused = Effect.runSync(Effect.flip(rulesCommandOf("")));
 
 	assert.equal(refused, NotValid);
 });
 
 it("the arguments of define give the probe and the term", () => {
-	const [probe, term] = Effect.runSync(defineCommandOf([handle, "[[Ledger]]"]));
+	const [probe, term] = Effect.runSync(defineCommandOf(handle, ["[[Ledger]]"]));
 
 	assert.deepEqual(
 		[probe, term],
-		[["Purpose", "/work"], Term.of(Symbol.for("ledger"))],
+		[["Purpose", workDir], Effect.runSync(Term.from("ledger"))],
 	);
 });
 
 it("the sentence of ack is an acknowledgement", () => {
-	const [, sentEffect] = Effect.runSync(ackCommandOf([handle, sentence]));
+	const [, sentEffect] = Effect.runSync(ackCommandOf(handle, [sentence]));
 	const sent = Effect.runSync(sentEffect);
 
 	assert.equal(sent, sentence);
 });
 
 it("any other text of ack is no acknowledgement", () => {
-	const [, sentEffect] = Effect.runSync(ackCommandOf([handle, "I read it"]));
+	const [, sentEffect] = Effect.runSync(ackCommandOf(handle, ["I read it"]));
 	const refused = Effect.runSync(Effect.flip(sentEffect));
 
 	assert.equal(refused, NotValid);
 });
 
 it("report decodes violation CommandReport JSON into Probe and Verdict", () => {
-	const payload = `{"probe":"${handle}","rule":"Stated purpose","anchor":"a.ts:1","description":"Missing purpose"}`;
-	const [probe, verdict] = Effect.runSync(reportCommandOf([payload]));
+	const payload =
+		'{"rule":"Stated purpose","anchor":"a.ts:1","description":"Missing purpose"}';
+	const [probe, verdict] = Effect.runSync(reportCommandOf(handle, [payload]));
 
 	assert.deepEqual(
 		[probe, verdict],
 		[
-			["Purpose", "/work"],
+			["Purpose", workDir],
 			{
 				ruleId: "Stated purpose",
 				type: "violation",
@@ -149,14 +154,10 @@ it("report decodes violation CommandReport JSON into Probe and Verdict", () => {
 
 it("report decodes clean and N/A CommandReport JSON into Probe and Verdict", () => {
 	const [, clean] = Effect.runSync(
-		reportCommandOf([
-			`{"probe":"${handle}","rule":"Delete unused","verdict":"clean"}`,
-		]),
+		reportCommandOf(handle, ['{"rule":"Delete unused","verdict":"clean"}']),
 	);
 	const [, notApplicable] = Effect.runSync(
-		reportCommandOf([
-			`{"probe":"${handle}","rule":"Available","verdict":"N/A"}`,
-		]),
+		reportCommandOf(handle, ['{"rule":"Available","verdict":"N/A"}']),
 	);
 
 	assert.deepEqual(
@@ -170,8 +171,11 @@ it("report decodes clean and N/A CommandReport JSON into Probe and Verdict", () 
 
 it("report with invalid JSON or wrong shape is not valid", () => {
 	assert.equal(
-		Effect.runSync(Effect.flip(reportCommandOf(["not-json"]))),
+		Effect.runSync(Effect.flip(reportCommandOf(handle, ["not-json"]))),
 		NotValid,
 	);
-	assert.equal(Effect.runSync(Effect.flip(reportCommandOf([]))), NotValid);
+	assert.equal(
+		Effect.runSync(Effect.flip(reportCommandOf(handle, []))),
+		NotValid,
+	);
 });

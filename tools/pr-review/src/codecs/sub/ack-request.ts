@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { z } from "zod";
+import type { DirectoryPath } from "../../domain/directory-path.ts";
 import { NotValid } from "../../domain/errors.ts";
 import { AckBody } from "../../generated/client/review-tool-probe.g.ts";
 import {
@@ -22,7 +23,7 @@ const decode = (
 	raw: Effect.Effect<z.output<typeof AckBody>, Error>,
 ): Effect.Effect<
 	readonly [
-		readonly [ProbeId, string],
+		readonly [ProbeId, DirectoryPath],
 		Effect.Effect<AcknowledgementSentence, NotValid>,
 	],
 	NotValid
@@ -35,9 +36,9 @@ const decode = (
 			return decodeProbe(Effect.succeed({ probe })).pipe(
 				Effect.map(
 					(
-						decoded: readonly [ProbeId, string],
+						decoded: readonly [ProbeId, DirectoryPath],
 					): readonly [
-						readonly [ProbeId, string],
+						readonly [ProbeId, DirectoryPath],
 						Effect.Effect<AcknowledgementSentence, NotValid>,
 					] => [decoded, sentenceOf(acknowledgement)],
 				),

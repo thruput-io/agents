@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { DomainModel } from "../domain/domain-model.ts";
@@ -65,6 +66,13 @@ const fastArgs = [
 	"Bash(node /dist/probe.mjs *)",
 ];
 
+const expectedFastEnv = [
+	["isolated", "/work/s/Contracts/isolated"],
+	["repo", "/work/s/repo"],
+	["dir", "/work/s/Contracts"],
+	["REVIEW_PROBE", Buffer.from("Contracts\n/work/s").toString("base64url")],
+];
+
 it("expands <model>, <permission>, <max-time>, and path placeholders for fast probes", () => {
 	const [sub, plan] = capture(
 		"Contracts",
@@ -79,17 +87,15 @@ it("expands <model>, <permission>, <max-time>, and path placeholders for fast pr
 			plan?.cwd,
 			plan?.args,
 			plan?.envEntries,
+			plan?.prompt,
 		],
 		[
 			"Contracts",
 			"agent",
 			"/work/s/Contracts",
 			fastArgs,
-			[
-				["isolated", "/work/s/Contracts/isolated"],
-				["repo", "/work/s/repo"],
-				["dir", "/work/s/Contracts"],
-			],
+			expectedFastEnv,
+			"Run node /dist/probe.mjs instructions and follow every instruction it returns.",
 		],
 	);
 });

@@ -7,10 +7,12 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { dirname, join } from "node:path";
 import process from "node:process";
 import { Effect } from "effect";
 import { x } from "tinyexec";
 import treeKill from "tree-kill";
+import { stringify } from "yaml";
 import type { ProbeId } from "../generated/domain/domain.g.ts";
 import type { LaunchPlan } from "./launch-plan.ts";
 
@@ -20,6 +22,11 @@ const STARTUP_CHECK_MS = 250;
 const openDetached = (plan: LaunchPlan): ReturnType<typeof x>["process"] => {
 	mkdirSync(plan.isolatedDir, { recursive: true });
 	mkdirSync(plan.cwd, { recursive: true });
+	writeFileSync(
+		join(dirname(plan.pidFile), "plan.yaml"),
+		stringify(plan),
+		"utf8",
+	);
 	writeFileSync(plan.promptFile, plan.prompt, "utf8");
 	const fds = [
 		openSync(plan.promptFile, "r"),

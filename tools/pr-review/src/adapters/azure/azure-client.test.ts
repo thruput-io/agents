@@ -11,7 +11,6 @@ import {
 } from "../../generated/adapters/azure/client.g.ts";
 import { createAzureClient } from "./azure-client.ts";
 import type { GeneratedAzureApi } from "./azure-http.ts";
-import { AzureToken } from "./azure-token.ts";
 
 const VIOLATION_LINE = 23;
 const VOTE_APPROVE = 10;
@@ -42,17 +41,20 @@ const sampleInlineThread: GitPullRequestCommentThread = {
 	},
 };
 
-const ok = <T>(data: T): Promise<{ status: 200; data: T; headers: Headers }> =>
+const wireOk = <T>(
+	data: T,
+): Promise<{ status: 200; data: T; headers: Headers }> =>
 	Promise.resolve({ status: HTTP_OK, data, headers: new Headers() });
 
 const okApi: GeneratedAzureApi = {
 	pullRequestsGetPullRequest: (): ReturnType<
 		GeneratedAzureApi["pullRequestsGetPullRequest"]
-	> => ok(wirePull),
-	itemsList: (): ReturnType<GeneratedAzureApi["itemsList"]> => ok(new Blob([])),
+	> => wireOk(wirePull),
+	itemsList: (): ReturnType<GeneratedAzureApi["itemsList"]> =>
+		wireOk(new Blob([])),
 	pullRequestThreadsCreate: (): ReturnType<
 		GeneratedAzureApi["pullRequestThreadsCreate"]
-	> => ok({ id: CREATED_THREAD_ID }),
+	> => wireOk({ id: CREATED_THREAD_ID }),
 	pullRequestAttachmentsCreate: (): ReturnType<
 		GeneratedAzureApi["pullRequestAttachmentsCreate"]
 	> =>
@@ -67,7 +69,7 @@ const okApi: GeneratedAzureApi = {
 		}),
 	pullRequestReviewersCreatePullRequestReviewer: (): ReturnType<
 		GeneratedAzureApi["pullRequestReviewersCreatePullRequestReviewer"]
-	> => ok({ vote: VOTE_APPROVE }),
+	> => wireOk({ vote: VOTE_APPROVE }),
 };
 
 const failingApi: GeneratedAzureApi = {
@@ -79,8 +81,8 @@ const failingApi: GeneratedAzureApi = {
 
 it("createAzureClient decodes generated responses and fails on HTTP errors", async () => {
 	const target = Effect.runSync(encode(prUrl));
-	const okClient = createAzureClient(AzureToken.from("pat"), okApi);
-	const failClient = createAzureClient(AzureToken.from(""), failingApi);
+	const okClient = createAzureClient({}, okApi);
+	const failClient = createAzureClient({}, failingApi);
 	const [pr, created, attachment] = await Promise.all([
 		Effect.runPromise(okClient.getPull(target)),
 		Effect.runPromise(okClient.createThread(target, sampleInlineThread)),

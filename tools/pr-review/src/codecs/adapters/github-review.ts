@@ -1,52 +1,45 @@
 import { Effect } from "effect";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
-import { ReviewVerdicts } from "../../domain/review-verdicts.ts";
+import {
+	type FileFinding,
+	type LineFinding,
+	ReviewVerdicts,
+} from "../../domain/review-verdicts.ts";
 import type {
 	PullRequest,
 	PullRequestReview,
 	PullsCreateReviewBody,
 	PullsCreateReviewBodyCommentsItem,
 } from "../../generated/adapters/github/client.g.ts";
-import {
-	PullsCreateReviewBody as PullsCreateReviewBodySchema,
-	PullsCreateReviewResponse,
-	PullsGetResponse,
-} from "../../generated/adapters/github/github.g.ts";
-import type {
-	FileAnchor,
-	LineAnchor,
-	Verdict,
-	Violation,
-} from "../../generated/domain/domain.g.ts";
+import type { Verdict } from "../../generated/domain/domain.g.ts";
 
 const RULES_URL = "https://thruput.se/agents/";
 const COMMIT_ID_KEY = "commit_id";
 
-const hostError = (err: Error | HostError | UnknownFormat): HostError => {
-	if (err instanceof Error) {
-		return HostError.fromCause(err);
-	}
-	return err.onCause({
-		present: (cause: Error) => HostError.fromCause(cause),
-		absent: () => HostError,
-	});
-};
+const hostError = (err: Error | HostError | UnknownFormat): HostError =>
+	HostError.adopt(err);
 
-const findingText = (v: Violation): string =>
-	`**${v.ruleId}** ([rules](${RULES_URL}))\n\n${v.description}`;
+const findingText = ([ruleId, v]: readonly [
+	LineFinding[0],
+	LineFinding[1],
+]): string =>
+	ruleId.format(
+		(label, slug) => `**[${label}](${RULES_URL}#${slug})**\n\n${v.description}`,
+	);
 
-const toComment = ([v, anchor]: readonly [
-	Violation,
-	LineAnchor,
-]): PullsCreateReviewBodyCommentsItem => ({
+const toComment = ([
+	ruleId,
+	v,
+	anchor,
+]: LineFinding): PullsCreateReviewBodyCommentsItem => ({
 	path: anchor.file,
 	line: anchor.line,
 	side: "RIGHT",
-	body: findingText(v),
+	body: findingText([ruleId, v]),
 });
 
-const fileLine = ([v, anchor]: readonly [Violation, FileAnchor]): string =>
-	`- \`${anchor.file}\`: ${findingText(v)}`;
+const fileLine = ([ruleId, v, anchor]: FileFinding): string =>
+	`- \`${anchor.file}\`: ${findingText([ruleId, v])}`;
 
 const summaryFor = (
 	sha: PullRequest["head"]["sha"],
@@ -74,7 +67,7 @@ const buildBody = (
 	verdicts: readonly Verdict[],
 ): PullsCreateReviewBody => {
 	const reviewed = ReviewVerdicts.of(verdicts);
-	return PullsCreateReviewBodySchema.encode({
+	return {
 		[COMMIT_ID_KEY]: sha,
 		event: reviewed.outcome({
 			approve: () => "APPROVE",
@@ -82,16 +75,14 @@ const buildBody = (
 		}),
 		body: summaryFor(sha, reviewed),
 		comments: reviewed.lineViolations().map(toComment),
-	});
+	};
 };
 
 const encode = (
 	rawPull: PullRequest,
 	verdicts: readonly Verdict[],
 ): Effect.Effect<PullsCreateReviewBody, HostError> =>
-	Effect.try(() =>
-		buildBody(PullsGetResponse.decode(rawPull).head.sha, verdicts),
-	).pipe(Effect.mapError(hostError));
+	Effect.succeed(buildBody(rawPull.head.sha, verdicts));
 
 const decode = (
 	posted: Effect.Effect<PullRequestReview, Error | HostError | UnknownFormat>,
@@ -99,11 +90,6 @@ const decode = (
 ): Effect.Effect<readonly Verdict[], HostError> =>
 	posted.pipe(
 		Effect.mapError(hostError),
-		Effect.flatMap((rawCreated) =>
-			Effect.try(() => PullsCreateReviewResponse.decode(rawCreated)).pipe(
-				Effect.mapError(hostError),
-			),
-		),
 		Effect.map((): readonly Verdict[] => verdicts),
 	);
 

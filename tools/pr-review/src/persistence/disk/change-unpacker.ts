@@ -1,15 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { Effect } from "effect";
 import { unzipSync } from "fflate";
 import type { Archive } from "../../domain/archive.ts";
-import type { ChangeUnpacker } from "../../domain/change-unpacker.ts";
+import type { DirectoryPath } from "../../domain/directory-path.ts";
 import { HostError, WorkdirFailed } from "../../domain/errors.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
-import type { ValidatedWorkdir } from "../../domain/validated-workdir.ts";
-import { diskWorkdir } from "../disk-workdir.ts";
+import type { WritableDir } from "../../domain/writable-dir.ts";
 import type { ExtractedFiles } from "./diff-pages.ts";
 
 const BASE_ARCHIVE = "base.zip";
@@ -78,62 +77,41 @@ const validateEntries = (
 	);
 
 const writeUnpacked = (
-	[url, sessionDir]: readonly [TargetUrl, string],
+	sessionDir: DirectoryPath,
 	baseArchive: Archive,
 	headEntries: readonly (readonly [string, Uint8Array])[],
-): Effect.Effect<readonly [string, ValidatedWorkdir], WorkdirFailed> => {
-	const checkoutRoot = resolve(join(sessionDir, REPO_DIR));
+): Effect.Effect<DirectoryPath, WorkdirFailed> => {
+	const checkoutRoot = sessionDir.child(REPO_DIR).format((raw) => resolve(raw));
+	const baseArchivePath = sessionDir.child(BASE_ARCHIVE).format((raw) => raw);
 	return Effect.tryPromise(async () => {
 		await mkdir(checkoutRoot, { recursive: true });
-		await baseArchive.readBytes((bytes) =>
-			writeFile(join(sessionDir, BASE_ARCHIVE), bytes),
-		);
+		await baseArchive.readBytes((bytes) => writeFile(baseArchivePath, bytes));
 		await Promise.all(headEntries.map(writeSafeFile(checkoutRoot)));
+		return sessionDir;
 	}).pipe(
 		Effect.mapError(
 			(err: Error): WorkdirFailed => WorkdirFailed.fromCause(err),
 		),
-		Effect.flatMap(() => diskWorkdir(sessionDir).ensure()),
-		Effect.flatMap((validated: ValidatedWorkdir) =>
-			validated
-				.saveTarget(url)
-				.pipe(
-					Effect.map((): readonly [string, ValidatedWorkdir] => [
-						sessionDir,
-						validated,
-					]),
-				),
-		),
 	);
 };
 
-const unpackInto = (
-	[url, baseArchive, headArchive]: readonly [TargetUrl, Archive, Archive],
-	directory: string,
-): Effect.Effect<
-	readonly [string, ValidatedWorkdir],
-	HostError | WorkdirFailed
-> => {
-	const sessionDir = join(directory, randomUUID());
-	const checkoutRoot = resolve(join(sessionDir, REPO_DIR));
+const unpackPair = (
+	[, baseArchive, headArchive]: readonly [TargetUrl, Archive, Archive],
+	dest: WritableDir,
+): Effect.Effect<DirectoryPath, HostError | WorkdirFailed> => {
+	const sessionDir = dest.path().child(randomUUID());
+	const checkoutRoot = sessionDir.child(REPO_DIR).format((raw) => resolve(raw));
 	return validateEntries(baseArchive, headArchive, checkoutRoot).pipe(
 		Effect.flatMap((headEntries) =>
-			writeUnpacked([url, sessionDir], baseArchive, headEntries),
+			writeUnpacked(sessionDir, baseArchive, headEntries),
 		),
 	);
 };
 
-const diskChangeUnpacker: ChangeUnpacker = {
-	unpack: (
-		packaged: PackagedChange,
-		directory: string,
-	): Effect.Effect<
-		readonly [string, ValidatedWorkdir],
-		HostError | WorkdirFailed
-	> =>
-		packaged
-			.readArchives()
-			.pipe(Effect.flatMap((pair) => unpackInto(pair, directory))),
-};
+const unpackChange = (
+	packaged: PackagedChange,
+	dest: WritableDir,
+): Effect.Effect<DirectoryPath, HostError | WorkdirFailed> =>
+	packaged.archives((pair) => unpackPair(pair, dest));
 
-export { diskChangeUnpacker };
+export { unpackChange };

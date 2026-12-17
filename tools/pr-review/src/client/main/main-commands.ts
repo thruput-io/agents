@@ -15,8 +15,10 @@ import {
 } from "../common/command-line.ts";
 import type { Commands } from "../common/runner.ts";
 
+type MainActions = Pick<MainController, "prepare" | "status">;
+
 const mainCommands = (
-	controller: MainController,
+	controller: MainActions,
 	agentsFor: (spawn: SpawnSpec) => AgentsProvider,
 ): Commands => ({
 	prepare: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>
@@ -36,7 +38,7 @@ const mainCommands = (
 });
 
 const mainTool = (
-	controller: MainController,
+	controller: MainActions,
 	agentsFor: (spawn: SpawnSpec) => AgentsProvider,
 ): Commands => ({
 	...mainCommands(controller, agentsFor),

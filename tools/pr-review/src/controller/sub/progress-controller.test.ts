@@ -1,134 +1,142 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { NotAcknowledged, NotAssigned, NotValid } from "../../domain/errors.ts";
+import { DirectoryPath } from "../../domain/directory-path.ts";
+import {
+	NotAcknowledged,
+	NotAssigned,
+	NotValid,
+	UnknownFormat,
+	WorkdirFailed,
+} from "../../domain/errors.ts";
+import { Governance } from "../../domain/governance.ts";
 import type {
-	Pages,
 	Probe,
 	Rule,
 	SubAgent,
+	TargetUrl,
 	Verdict,
 } from "../../domain/index.ts";
-import {
-	pagesAllowing,
-	recordingHost,
-} from "../common/ports-stand-in.test-support.ts";
-import {
-	emptyLedger,
-	type Ledger,
-	type LedgerStub,
-	stubPersistence,
-	workdirForStub,
-} from "../common/stand-in.test-support.ts";
+import { Ledger } from "../../domain/ledger.ts";
+import { ProbeCatalog } from "../../domain/probes.ts";
+import { Surface } from "../../domain/surface.ts";
+import { TargetUrl as TargetUrlValue } from "../../domain/target-url.ts";
+import type { ProbesFile } from "../../generated/domain/domain.g.ts";
 import { ProgressController } from "./progress-controller.ts";
 
+const workDir = Effect.runSync(DirectoryPath.from("/work/session"));
 const ruleA: Rule = {
 	id: "No silent catch",
 	marker: "MUST NOT",
 	group: "Failure Handling",
 	parent: "Fail fast",
-	body: "Never swallow [[Exception]]s.",
+	body: "Never swallow exceptions.",
 };
-
 const ruleB: Rule = {
-	id: "No default on failure",
+	id: "No suppressed exit status",
 	marker: "MUST NOT",
 	group: "Failure Handling",
 	parent: "Fail fast",
-	body: "Never return defaults on [[Exception]].",
+	body: "Never ignore exit codes.",
 };
-
-const verdictA: Verdict = { ruleId: ruleA.id, type: "clean" };
-
-const baseStub: LedgerStub = {
-	acknowledged: Effect.void,
-	read: Effect.succeed(emptyLedger),
-	init: Effect.succeed(emptyLedger),
-	assign: Effect.succeed(verdictA),
-	report: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
-	verdicts: [],
-};
-
-const silentSubAgent = (probe: Probe): SubAgent => ({
-	terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),
-});
-
-const controllerOf = (
-	stub: LedgerStub,
-	rules: readonly Rule[],
-	pagesOf: () => Pages = pagesAllowing(),
-): ProgressController =>
-	ProgressController.over({
-		workdirOf: workdirForStub(stub),
-		pagesOf,
-		persistence: stubPersistence(rules),
-		subAgentOf: silentSubAgent,
-		host: recordingHost([]),
-	});
-
-it("ack initializes a missing ledger and returns remaining rules", async () => {
-	const fresh = controllerOf(
-		{ ...baseStub, read: Effect.fail(NotAcknowledged) },
-		[ruleA, ruleB],
-	);
-	const existing = controllerOf(
+const probesFile: ProbesFile = {
+	workflow: ["Read"],
+	acknowledgementRequest: "Ack",
+	acknowledgementSentence:
+		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
+	maxTimeSeconds: 300,
+	probes: [
 		{
-			...baseStub,
-			read: Effect.succeed({
-				ruleGroup: "Failure Handling",
-				verdicts: [verdictA],
-			}),
+			id: "Failure Handling",
+			surface: "diff",
+			tier: "fast",
+			permissions: ["review-tool"],
+			workflow: ["Check"],
+			task: "Inspect",
 		},
-		[ruleA, ruleB],
-	);
+	],
+};
+const governance = Governance.of(
+	{ rules: [ruleA, ruleB] },
+	ProbeCatalog.from(probesFile),
+	[ruleA, ruleB],
+);
 
-	const first = await Effect.runPromise(fresh.ack(["Failure Handling", "/w"]));
-	const second = await Effect.runPromise(
-		existing.ack(["Failure Handling", "/w"]),
-	);
+const controllerFor = (
+	initial: Ledger,
+	surface: Surface = Surface.of([]),
+): ProgressController => {
+	let current = initial;
+	return ProgressController.over({
+		ledgers: {
+			read: (): Effect.Effect<Ledger, NotValid> => Effect.succeed(current),
+			write: (_dir: DirectoryPath, next: Ledger): Effect.Effect<Ledger> =>
+				Effect.sync(() => {
+					current = next;
+					return next;
+				}),
+		},
+		surfaces: {
+			read: (): Effect.Effect<Surface, NotValid> => Effect.succeed(surface),
+			write: (): Effect.Effect<DirectoryPath, WorkdirFailed> =>
+				Effect.fail(WorkdirFailed),
+		},
+		governance,
+		host: {
+			getChange: () => Effect.fail(UnknownFormat),
+			postReport: (
+				_u: TargetUrl,
+				v: readonly Verdict[],
+			): Effect.Effect<readonly Verdict[]> => Effect.succeed(v),
+		},
+		subAgentOf: (probe: Probe): SubAgent => ({
+			terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),
+			acknowledge: (): Effect.Effect<void> => Effect.void,
+		}),
+	});
+};
 
-	assert.deepEqual(
-		[first.remaining(), first.completed(), first.total(), second.remaining()],
-		[[ruleA, ruleB], 0, 2, [ruleB]],
-	);
-});
-
-it("report rejects unacknowledged or unassigned verdicts", async () => {
-	const unacked = controllerOf(
-		{ ...baseStub, acknowledged: Effect.fail(NotAcknowledged) },
-		[ruleA],
-	);
-	const wrongRule = controllerOf(
-		{ ...baseStub, assign: Effect.fail(NotAssigned) },
-		[ruleA],
-	);
-
+it("ack acknowledges idempotently and returns standing", async () => {
+	const ctrl = controllerFor(Ledger.prepared(TargetUrlValue.of("/r@a..b")));
 	const first = await Effect.runPromise(
-		Effect.flip(unacked.report(["Failure Handling", "/w"], verdictA)),
+		ctrl.ack(["Failure Handling", workDir]),
 	);
 	const second = await Effect.runPromise(
-		Effect.flip(wrongRule.report(["Failure Handling", "/w"], verdictA)),
+		ctrl.ack(["Failure Handling", workDir]),
 	);
-
-	assert.deepEqual([first, second], [NotAcknowledged, NotAssigned]);
+	assert.deepEqual(
+		[first.remaining(), first.completed(), second.total()],
+		[[ruleA, ruleB], 0, 2],
+	);
 });
 
-it("report rejects violations anchored outside the surface with NotValid", async () => {
-	const offSurface = controllerOf(
-		baseStub,
-		[ruleA],
-		pagesAllowing(() => Effect.fail(NotValid)),
-	);
-	const violation: Verdict = {
+it("report rejects unacknowledged, unassigned, and off-surface verdicts", async () => {
+	const prepared = Ledger.prepared(TargetUrlValue.of("/r@a..b"));
+	const acked = prepared.acknowledge("Failure Handling", 1);
+	const cleanA: Verdict = { ruleId: ruleA.id, type: "clean" };
+	const other: Verdict = { ruleId: "Stated purpose", type: "clean" };
+	const offSurface: Verdict = {
 		ruleId: ruleA.id,
 		type: "violation",
-		description: "Reported on context line",
-		anchor: { file: "src/a.cs", line: 1 },
+		anchor: { file: "missing.ts", line: 99 },
+		description: "bad",
 	};
-
-	const error = await Effect.runPromise(
-		Effect.flip(offSurface.report(["Failure Handling", "/w"], violation)),
-	);
-
-	assert.equal(error, NotValid);
+	const failed = await Promise.all([
+		Effect.runPromise(
+			Effect.flip(
+				controllerFor(prepared).report(["Failure Handling", workDir], cleanA),
+			),
+		),
+		Effect.runPromise(
+			Effect.flip(
+				controllerFor(acked).report(["Failure Handling", workDir], other),
+			),
+		),
+		Effect.runPromise(
+			Effect.flip(
+				controllerFor(acked).report(["Failure Handling", workDir], offSurface),
+			),
+		),
+	]);
+	assert.deepEqual(failed, [NotAcknowledged, NotAssigned, NotValid]);
 });

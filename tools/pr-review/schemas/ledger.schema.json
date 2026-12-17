@@ -5,14 +5,6 @@
 	"type": "object",
 	"additionalProperties": false,
 	"properties": {
-		"ruleGroup": {
-			"$ref": "#/$defs/LedgerRuleGroup"
-		},
-		"ackedAt": {
-			"description": "Epoch milliseconds when the probe acknowledged its instructions",
-			"type": "integer",
-			"minimum": 0
-		},
 		"verdicts": {
 			"description": "The judged rules, in the order they were judged",
 			"type": "array",
@@ -21,11 +13,8 @@
 			}
 		}
 	},
-	"required": ["ruleGroup", "verdicts"],
+	"required": ["verdicts"],
 	"$defs": {
-		"LedgerRuleGroup": {
-			"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/Group"
-		},
 		"LedgerRuleId": {
 			"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/RuleId"
 		},

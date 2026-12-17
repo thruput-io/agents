@@ -12,7 +12,6 @@ import {
 	generatedApi,
 	itemsParams,
 } from "./azure-http.ts";
-import type { AzureToken } from "./azure-token.ts";
 import { postAttachment, postThread, putVote } from "./azure-write.ts";
 
 type AzureCoords = readonly [string, string, string, number];
@@ -65,13 +64,10 @@ const fetchPull = (
 	).pipe(Effect.map((res) => res.data));
 
 const createAzureClient = (
-	token: AzureToken,
+	init: RequestInit,
 	api: GeneratedAzureApi = generatedApi,
 ): AzureClient => {
-	const transport: readonly [GeneratedAzureApi, RequestInit] = [
-		api,
-		token.requestInit(),
-	];
+	const transport: readonly [GeneratedAzureApi, RequestInit] = [api, init];
 	return {
 		getPull: (coords: AzureCoords): Effect.Effect<GitPullRequest, Error> =>
 			fetchPull(transport, coords),

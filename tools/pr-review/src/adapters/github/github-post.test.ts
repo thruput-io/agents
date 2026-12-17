@@ -1,72 +1,28 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
-import { faker } from "@faker-js/faker";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
 import { encode } from "../../codecs/adapters/github-address.ts";
 import { HostError } from "../../domain/errors.ts";
 import type { Verdict } from "../../domain/index.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import {
-	getPullsCreateReviewResponseMock,
-	getPullsGetResponseMock,
-	type PullRequest,
-	type PullRequestReview,
-	type PullsCreateReviewBody,
+import type {
+	PullRequest,
+	PullRequestReview,
+	PullsCreateReviewBody,
 } from "../../generated/adapters/github/client.g.ts";
 import { createGitHubClient, type GitHubClient } from "./github-client.ts";
+import { samplePr, sampleReview } from "./github-fixture.test-support.ts";
 import { GitHubHost } from "./github-host.ts";
-import { GitHubToken } from "./github-token.ts";
 
 type GeneratedGitHubApi = NonNullable<Parameters<typeof createGitHubClient>[1]>;
 
-const VIOLATION_LINE = 23;
+const LINE = 19;
 const HTTP_OK = 200;
-const CREATED_REVIEW_ID = 2;
-const CHANGED_FILES = 2;
-const ADDITIONS = 10;
-const DELETIONS = 4;
+const REVIEW_ID = 2;
 const COMMIT_ID_KEY = "commit_id";
-const CHANGED_FILES_KEY = "changed_files";
-const MERGEABLE_STATE_KEY = "mergeable_state";
-
 const prUrl = TargetUrl.of("https://github.com/org/repo/pull/65");
-
-faker.seed(1);
-const basePr = getPullsGetResponseMock();
-const samplePr: PullRequest = {
-	...basePr,
-	state: "open",
-	[MERGEABLE_STATE_KEY]: "clean",
-	[CHANGED_FILES_KEY]: CHANGED_FILES,
-	additions: ADDITIONS,
-	deletions: DELETIONS,
-	base: { ...basePr.base, sha: "base111" },
-	head: { ...basePr.head, sha: "head222" },
-};
-
-const createdReview: PullRequestReview = getPullsCreateReviewResponseMock({
-	id: CREATED_REVIEW_ID,
-	state: "CHANGES_REQUESTED",
-});
-
-const cleanVerdicts: readonly Verdict[] = [{ ruleId: "R1", type: "clean" }];
-const lineViolations: readonly Verdict[] = [
-	{
-		ruleId: "R1",
-		type: "violation",
-		description: "Swallows error",
-		anchor: { file: "src/a.cs", line: VIOLATION_LINE },
-	},
-];
-const fileViolations: readonly Verdict[] = [
-	{
-		ruleId: "R2",
-		type: "violation",
-		description: "Missing header",
-		anchor: { file: "src/b.cs" },
-	},
-];
+const created = sampleReview(REVIEW_ID, "CHANGES_REQUESTED");
 
 const recordingClient = (sent: PullsCreateReviewBody[]): GitHubClient => ({
 	getPull: (): Effect.Effect<PullRequest, Error> => Effect.succeed(samplePr),
@@ -78,46 +34,79 @@ const recordingClient = (sent: PullsCreateReviewBody[]): GitHubClient => ({
 	): Effect.Effect<PullRequestReview, Error> =>
 		Effect.sync(() => {
 			sent.push(body);
-			return createdReview;
+			return created;
 		}),
 });
 
-const ok = <T>(data: T): Promise<{ status: 200; data: T; headers: Headers }> =>
-	Promise.resolve({ status: HTTP_OK, data, headers: new Headers() });
-
 const okApi: GeneratedGitHubApi = {
-	pullsGet: (): ReturnType<GeneratedGitHubApi["pullsGet"]> => ok(samplePr),
+	pullsGet: (): ReturnType<GeneratedGitHubApi["pullsGet"]> =>
+		Promise.resolve({
+			status: HTTP_OK,
+			data: samplePr,
+			headers: new Headers(),
+		}),
 	pullsCreateReview: (): ReturnType<GeneratedGitHubApi["pullsCreateReview"]> =>
-		ok(createdReview),
+		Promise.resolve({ status: HTTP_OK, data: created, headers: new Headers() }),
 	reposDownloadZipballArchive: (): ReturnType<
 		GeneratedGitHubApi["reposDownloadZipballArchive"]
-	> => ok(new Blob([])),
+	> =>
+		Promise.resolve({
+			status: 302,
+			data: undefined,
+			headers: new Headers(),
+		}),
 };
 
-const failingApi: GeneratedGitHubApi = {
-	...okApi,
-	pullsGet: (): ReturnType<GeneratedGitHubApi["pullsGet"]> =>
-		Promise.reject(new Error("404")),
-};
+const verdictBatches: readonly (readonly Verdict[])[] = [
+	[{ ruleId: "No silent catch", type: "clean" }],
+	[
+		{
+			ruleId: "Tell, don't ask",
+			type: "violation",
+			description: "Queries state before acting",
+			anchor: { file: "src/x.ts", line: LINE },
+		},
+	],
+	[
+		{
+			ruleId: "No silent catch",
+			type: "violation",
+			description: "Missing file rule",
+			anchor: { file: "src/y.ts" },
+		},
+	],
+];
 
 it("postReport sends APPROVE, LineAnchor inline comments, and FileAnchor body findings", async () => {
 	const sent: PullsCreateReviewBody[] = [];
 	const host = GitHubHost.create(recordingClient(sent));
-
-	await Effect.runPromise(host.postReport(prUrl, cleanVerdicts));
-	await Effect.runPromise(host.postReport(prUrl, lineViolations));
-	await Effect.runPromise(host.postReport(prUrl, fileViolations));
+	await Promise.all(
+		verdictBatches.map((batch) =>
+			Effect.runPromise(host.postReport(prUrl, batch)),
+		),
+	);
 
 	assert.deepEqual(
 		[
 			sent[0]?.event,
 			sent[1]?.event,
 			sent[1]?.comments?.[0]?.line,
+			sent[1]?.comments?.[0]?.body,
 			sent[2]?.event,
 			sent[2]?.comments?.length,
-			sent[2]?.body?.includes("`src/b.cs`"),
+			sent[2]?.body?.includes(
+				"`src/y.ts`: **[No silent catch](https://thruput.se/agents/#no-silent-catch)**",
+			),
 		],
-		["APPROVE", "REQUEST_CHANGES", VIOLATION_LINE, "REQUEST_CHANGES", 0, true],
+		[
+			"APPROVE",
+			"REQUEST_CHANGES",
+			LINE,
+			"**[Tell, don't ask](https://thruput.se/agents/#tell-dont-ask)**\n\nQueries state before acting",
+			"REQUEST_CHANGES",
+			0,
+			true,
+		],
 	);
 });
 
@@ -129,7 +118,7 @@ it("postReport propagates HostError from the client", async () => {
 	});
 
 	const error = await Effect.runPromise(
-		Effect.flip(failing.postReport(prUrl, cleanVerdicts)),
+		Effect.flip(failing.postReport(prUrl, [{ ruleId: "G1", type: "clean" }])),
 	);
 
 	assert.deepEqual(error, HostError.fromCause(new Error("422")));
@@ -137,8 +126,15 @@ it("postReport propagates HostError from the client", async () => {
 
 it("createGitHubClient calls generated endpoints and fails on HTTP errors", async () => {
 	const coords = Effect.runSync(encode(prUrl));
-	const okClient = createGitHubClient(GitHubToken.from(""), okApi);
-	const failClient = createGitHubClient(GitHubToken.from("tok"), failingApi);
+	const okClient = createGitHubClient({}, okApi);
+	const failClient = createGitHubClient(
+		{},
+		{
+			...okApi,
+			pullsGet: (): ReturnType<GeneratedGitHubApi["pullsGet"]> =>
+				Promise.reject(new Error("404")),
+		},
+	);
 
 	const pr = await Effect.runPromise(okClient.getPull(coords));
 	const review = await Effect.runPromise(
@@ -153,6 +149,6 @@ it("createGitHubClient calls generated endpoints and fails on HTTP errors", asyn
 
 	assert.deepEqual(
 		[pr.head.sha, review.id, bad instanceof Error],
-		["head222", CREATED_REVIEW_ID, true],
+		["head222", REVIEW_ID, true],
 	);
 });

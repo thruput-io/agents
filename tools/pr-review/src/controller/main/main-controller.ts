@@ -1,67 +1,43 @@
 import { Effect } from "effect";
 import type {
+	AgentReconciler,
 	AgentsProvider,
-	ChangeUnpacker,
+	DirectoryPath,
+	Governance,
 	Host,
-	HostError,
+	LedgerPersistence,
 	NotReviewable,
 	NotStarted,
 	NotValid,
 	PackagedChange,
-	Persistence,
 	Posting,
-	Probe,
-	ProbesFile,
 	Rule,
-	Rules,
+	SurfacePersistence,
 	TargetUrl,
-	ValidatedWorkdir,
-	Verdict,
-	Workdir,
 	WorkdirFailed,
 } from "../../domain/index.ts";
 
 interface MainPorts {
 	readonly host: Host;
-	readonly unpacker: ChangeUnpacker;
-	readonly workdirOf: (directory: string) => Workdir;
-	readonly persistence: Persistence;
+	readonly surfaces: SurfacePersistence;
+	readonly ledgers: LedgerPersistence;
+	readonly governance: Governance;
+	readonly reconciler: AgentReconciler;
 }
 
-const remainingFor = (
-	probe: Probe,
-	rules: Rules,
-	verdicts: readonly Verdict[],
-): readonly Rule[] =>
-	rules.rules.filter(
-		(rule) =>
-			rule.group === probe &&
-			!verdicts.some((entry) => entry.ruleId === rule.id),
-	);
-
-const unjudgedFor = (
-	probe: Probe,
-	rules: Rules,
-	workdir: ValidatedWorkdir,
-): Effect.Effect<readonly Rule[]> =>
-	workdir
-		.probe(probe)
-		.ledger()
-		.verdicts()
-		.pipe(Effect.map((verdicts) => remainingFor(probe, rules, verdicts)));
-
 const spawnProbes = (
-	[sessionDir, workdir]: readonly [string, ValidatedWorkdir],
+	sessionDir: DirectoryPath,
 	agentsProvider: AgentsProvider,
-	[probes, rules]: readonly [ProbesFile, Rules],
-): Effect.Effect<readonly [string, readonly Rule[]], NotStarted> => {
-	const agents = agentsProvider.forSession(sessionDir, probes.maxTimeSeconds);
-	return Effect.forEach(probes.probes, (entry) =>
-		workdir.probe(entry.id).launch(probes, agents),
+	governance: Governance,
+): Effect.Effect<readonly [DirectoryPath, readonly Rule[]], NotStarted> => {
+	const probes = governance.probes();
+	const agents = agentsProvider.forSession(sessionDir, probes.maxTimeSeconds());
+	return Effect.forEach(probes.launchTargets(), ([id, permissions, model]) =>
+		agents.spawn(id, permissions, model),
 	).pipe(
-		Effect.map((): readonly [string, readonly Rule[]] => [
+		Effect.map((): readonly [DirectoryPath, readonly Rule[]] => [
 			sessionDir,
-			rules.rules,
+			governance.rules().rules,
 		]),
 	);
 };
@@ -77,76 +53,51 @@ class MainController {
 		return new MainController(ports);
 	}
 
-	private spawnAll(
-		sessionDir: string,
-		workdir: ValidatedWorkdir,
+	prepare(
+		url: TargetUrl,
+		directory: DirectoryPath,
 		agentsProvider: AgentsProvider,
-	): Effect.Effect<readonly [string, readonly Rule[]], NotStarted> {
-		return Effect.promise(() =>
-			Promise.all([
-				this.ports.persistence.readProbes(),
-				this.ports.persistence.readRules(),
-			]),
-		).pipe(
-			Effect.flatMap((loaded) =>
-				spawnProbes([sessionDir, workdir], agentsProvider, loaded),
+	): Effect.Effect<
+		readonly [DirectoryPath, readonly Rule[]],
+		NotReviewable | NotStarted | NotValid | WorkdirFailed
+	> {
+		return this.ports.host.getChange(url).pipe(
+			Effect.flatMap((packaged: PackagedChange) =>
+				this.ports.surfaces
+					.write(directory, packaged)
+					.pipe(
+						Effect.flatMap((sessionDir: DirectoryPath) =>
+							this.ports.ledgers
+								.write(sessionDir, packaged.ledger())
+								.pipe(Effect.as(sessionDir)),
+						),
+					),
+			),
+			Effect.flatMap((sessionDir: DirectoryPath) =>
+				spawnProbes(sessionDir, agentsProvider, this.ports.governance),
 			),
 		);
 	}
 
-	prepare(
-		url: TargetUrl,
-		directory: string,
-		agentsProvider: AgentsProvider,
-	): Effect.Effect<
-		readonly [string, readonly Rule[]],
-		NotReviewable | NotStarted | WorkdirFailed
-	> {
-		return this.ports
-			.workdirOf(directory)
-			.ensure()
-			.pipe(
-				Effect.flatMap(() => this.ports.host.canHandle(url)),
-				Effect.flatMap(
-					(handled: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> =>
-						this.ports.host.getChange(handled),
-				),
-				Effect.flatMap(
-					(
-						packaged: PackagedChange,
-					): Effect.Effect<
-						readonly [string, ValidatedWorkdir],
-						HostError | WorkdirFailed
-					> => this.ports.unpacker.unpack(packaged, directory),
-				),
-				Effect.flatMap(
-					([sessionDir, workdir]: readonly [string, ValidatedWorkdir]) =>
-						this.spawnAll(sessionDir, workdir, agentsProvider),
-				),
-			);
-	}
-
 	status(
-		directory: string,
-	): Effect.Effect<readonly [string, readonly Rule[], Posting], NotValid> {
-		return Effect.all([
-			this.ports.workdirOf(directory).open(),
-			Effect.promise(() => this.ports.persistence.readRules()),
-		]).pipe(
-			Effect.flatMap(([workdir, rules]) => {
-				const groups = [...new Set(rules.rules.map((rule) => rule.group))];
-				return Effect.all([
-					Effect.forEach(groups, (probe) => unjudgedFor(probe, rules, workdir)),
-					workdir.review(),
-				]).pipe(
-					Effect.map(
-						([remaining, [, posting]]): readonly [
-							string,
-							readonly Rule[],
-							Posting,
-						] => [directory, remaining.flat(), posting],
-					),
-				);
+		directory: DirectoryPath,
+	): Effect.Effect<
+		readonly [DirectoryPath, readonly Rule[], Posting],
+		NotValid
+	> {
+		const rules = this.ports.governance.rules();
+		const probes = this.ports.governance.probes();
+		return this.ports.ledgers.read(directory).pipe(
+			Effect.flatMap((ledger) => {
+				const unjudged = ledger.unjudged(rules);
+				const pendingGroups = new Set(unjudged.map((r) => r.group));
+				const pendingProbes = probes
+					.launchTargets()
+					.map(([id]) => id)
+					.filter((id) => pendingGroups.has(id));
+				return this.ports.reconciler
+					.reconcile(directory, pendingProbes, probes.maxTimeSeconds())
+					.pipe(Effect.as([directory, unjudged, ledger.posting()] as const));
 			}),
 		);
 	}

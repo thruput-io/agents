@@ -9,6 +9,7 @@ shasum --algorithm 256 --check --strict --quiet "$PROJECT_ROOT/guardrails.sha256
 jq --compact-output --sort-keys "{scripts, allowScripts}" "$PROJECT_ROOT/tools/pr-review/package.json" | shasum --algorithm 256 --check --strict --quiet "$PROJECT_ROOT/tools/pr-review/package-scripts.sha256"
 semgrep --test --metrics=off "$PROJECT_ROOT/semgrep"
 semgrep scan --error --metrics=off --config p/default --config https://thruput.se/semgrep/all.yaml --config "$PROJECT_ROOT/semgrep/pr-review" "$PROJECT_ROOT/tools/pr-review"
+npx --yes jscpd@5.4.3 --no-tips --exit-code 1 --ignore '**/package-lock.json,**/skills/pr-review/src/**' "$PROJECT_ROOT"
 test "$(git -C "$PROJECT_ROOT" ls-files -z 'tools/pr-review/src/*.ts' ':!tools/pr-review/src/adapters/not-yet-implemented/*' | xargs -0 grep --only-matching --no-filename 'notYetImplemented[A-Za-z]*' | wc -l)" -le "$(cat "$PROJECT_ROOT/tools/pr-review/not-yet-implemented.count")"
 test "$(git -C "$PROJECT_ROOT" ls-files 'tools/pr-review/scripts/*.ts' | wc -l)" -le "$(cat "$PROJECT_ROOT/tools/pr-review/ceilings/hand-written-generators.count")"
 test "$(git -C "$PROJECT_ROOT" ls-files -z 'tools/pr-review/src/domain/*.ts' 'tools/pr-review/src/controller/*.ts' | xargs -0 awk 'FNR == 1 { seen = 0 } FILENAME ~ /\.test(-support)?\.ts$/ { next } /from "zod"/ && !seen { files++; seen = 1 } END { print files + 0 }')" -le "$(cat "$PROJECT_ROOT/tools/pr-review/ceilings/files-with-zod-in-domain-and-controller.count")"

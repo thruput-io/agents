@@ -1,15 +1,25 @@
 import type { Effect } from "effect";
-import type { ProbeId, ProbesFile } from "../generated/domain/domain.g.ts";
+import type { ProbeId } from "../generated/domain/domain.g.ts";
+import type { DirectoryPath } from "./directory-path.ts";
 import type { DomainModel } from "./domain-model.ts";
 import type { DomainPermissions } from "./domain-permissions.ts";
 import type { NotStarted } from "./errors.ts";
 
 interface SubAgent {
-	terminate: () => Effect.Effect<ProbeId>;
+	readonly terminate: () => Effect.Effect<ProbeId>;
+	readonly acknowledge: () => Effect.Effect<void>;
+}
+
+interface AgentReconciler {
+	readonly reconcile: (
+		sessionDir: DirectoryPath,
+		probes: readonly ProbeId[],
+		maxTimeSeconds: number,
+	) => Effect.Effect<void>;
 }
 
 interface AgentsFactory {
-	spawn: (
+	readonly spawn: (
 		probe: ProbeId,
 		permissions: DomainPermissions,
 		model: DomainModel,
@@ -17,10 +27,10 @@ interface AgentsFactory {
 }
 
 interface AgentsProvider {
-	forSession: (
-		sessionDir: ProbesFile["acknowledgementRequest"],
-		maxTimeSeconds: ProbesFile["maxTimeSeconds"],
+	readonly forSession: (
+		sessionDir: DirectoryPath,
+		maxTimeSeconds: number,
 	) => AgentsFactory;
 }
 
-export type { AgentsFactory, AgentsProvider, SubAgent };
+export type { AgentReconciler, AgentsFactory, AgentsProvider, SubAgent };

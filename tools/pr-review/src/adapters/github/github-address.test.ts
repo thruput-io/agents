@@ -6,7 +6,6 @@ import { UnknownFormat } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { createGitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
-import { GitHubToken } from "./github-token.ts";
 
 const PUBLIC_PR = 65;
 
@@ -21,22 +20,17 @@ it("parses a GitHub PR URL, strips trailing path/query/hash, and extracts coordi
 });
 
 it("rejects non-GitHub URLs, local git ranges, and non-PR paths", () => {
-	const host = GitHubHost.create(createGitHubClient(GitHubToken.from("")));
-	const cases = [
-		TargetUrl.of("/repos/change.git@main..feature"),
-		TargetUrl.of("https://github.com/thruput-io/agents/issues/65"),
-		TargetUrl.of("https://example.com/thruput-io/agents/pull/65"),
-		TargetUrl.of("not-a-url"),
-	];
+	const host = GitHubHost.create(createGitHubClient({}));
+	const reject = (raw: string): UnknownFormat =>
+		Effect.runSync(Effect.flip(host.canHandle(TargetUrl.of(raw))));
 
-	const results = cases.map((url) =>
-		Effect.runSync(Effect.flip(host.canHandle(url))),
+	assert.deepEqual(
+		[
+			reject("/repos/change.git@main..feature"),
+			reject("https://github.com/thruput-io/agents/issues/65"),
+			reject("https://example.com/thruput-io/agents/pull/65"),
+			reject("not-a-url"),
+		],
+		[UnknownFormat, UnknownFormat, UnknownFormat, UnknownFormat],
 	);
-
-	assert.deepEqual(results, [
-		UnknownFormat,
-		UnknownFormat,
-		UnknownFormat,
-		UnknownFormat,
-	]);
 });

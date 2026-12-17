@@ -1,68 +1,69 @@
-import type {
-	AcknowledgementRequestText,
-	ProbeId,
-	ProbeSurface,
-	WorkflowStep,
-} from "../generated/domain/domain.g.ts";
+import type { ProbeId, ProbeSurface } from "../generated/domain/domain.g.ts";
+import type { DirectoryPath } from "./directory-path.ts";
 
-type ProbeBinding = readonly [ProbeId, string, ProbeSurface];
-
-type InstructionParts = readonly [
-	readonly WorkflowStep[],
-	string,
-	readonly string[],
-	AcknowledgementRequestText,
-];
+type Target = readonly [ProbeId, DirectoryPath, ProbeSurface];
 
 class Instructions {
-	private readonly steps: readonly WorkflowStep[];
-	private readonly prompt: string;
-	private readonly commands: readonly string[];
-	private readonly acknowledgement: AcknowledgementRequestText;
-	private readonly target: ProbeBinding | undefined;
+	private readonly workflowSteps: readonly string[];
+	private readonly taskContext: string;
+	private readonly usageLines: readonly string[];
+	private readonly requestText: string;
+	private readonly target: Target | undefined;
 
 	private constructor(
-		[workflow, context, usage, request]: InstructionParts,
-		target: ProbeBinding | undefined,
+		[workflowSteps, taskContext, usageLines, requestText]: readonly [
+			readonly string[],
+			string,
+			readonly string[],
+			string,
+		],
+		target: Target | undefined,
 	) {
-		this.steps = Object.freeze([...workflow]);
-		this.prompt = context;
-		this.commands = Object.freeze([...usage]);
-		this.acknowledgement = request;
+		this.workflowSteps = Object.freeze([...workflowSteps]);
+		this.taskContext = taskContext;
+		this.usageLines = Object.freeze([...usageLines]);
+		this.requestText = requestText;
 		this.target = target;
 		Object.freeze(this);
 	}
 
-	static of(parts: InstructionParts): Instructions {
+	static of(
+		parts: readonly [readonly string[], string, readonly string[], string],
+	): Instructions {
 		return new Instructions(parts, undefined);
 	}
 
-	static bound(parts: InstructionParts, target: ProbeBinding): Instructions {
+	static bound(
+		parts: readonly [readonly string[], string, readonly string[], string],
+		target: Target,
+	): Instructions {
 		return new Instructions(parts, target);
 	}
 
-	workflow(): readonly WorkflowStep[] {
-		return this.steps;
+	workflow(): readonly string[] {
+		return this.workflowSteps;
 	}
 
 	context(): string {
-		return this.prompt;
+		return this.taskContext;
 	}
 
 	usage(): readonly string[] {
-		return this.commands;
+		return this.usageLines;
 	}
 
-	request(): AcknowledgementRequestText {
-		return this.acknowledgement;
+	request(): string {
+		return this.requestText;
 	}
 
-	onTarget<T>(onBound: (target: ProbeBinding) => T, onUnbound: () => T): T {
+	onTarget<Result>(
+		whenBound: (target: Target) => Result,
+		whenPlain: () => Result,
+	): Result {
 		if (this.target === undefined) {
-			return onUnbound();
+			return whenPlain();
 		}
-
-		return onBound(this.target);
+		return whenBound(this.target);
 	}
 }
 

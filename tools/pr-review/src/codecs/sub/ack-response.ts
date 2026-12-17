@@ -12,9 +12,6 @@ import {
 import type { Rule } from "../../generated/domain/domain.g.ts";
 import { encode as encodeInstructions } from "./instructions-response.ts";
 
-const statusLine = (standing: ProbeStanding): string =>
-	`${standing.completed()}/${standing.total()} verdicts, time left : ${standing.secondsRemaining()} seconds`;
-
 const instructionsOrFailure = (
 	refused: Instructions | NotValid,
 ): Effect.Effect<
@@ -50,7 +47,7 @@ const encode = (
 		Effect.map((standing: ProbeStanding) =>
 			Ack200Response.encode({
 				remaining: standing.remaining().map((rule: Rule) => rule.id),
-				status: statusLine(standing),
+				status: `${standing.completed()}/${standing.total()} verdicts, time left : ${standing.secondsRemaining()} seconds`,
 			}),
 		),
 		Effect.catch(encodeAckRefusal),

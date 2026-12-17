@@ -6,11 +6,9 @@ import {
 	Clean,
 	type LedgerAnchor,
 	NotApplicable,
-	type ProbeId,
 	type Verdict,
 	Violation,
 } from "../../generated/domain/domain.g.ts";
-import { decode as decodeProbe } from "./instructions-request.ts";
 
 const LINE_ANCHOR = /^(?<file>.*):(?<line>[1-9]\d*)$/u;
 
@@ -50,23 +48,13 @@ const verdictFromReport = (raw: z.output<typeof ReportBody>): Verdict => {
 
 const decode = (
 	raw: Effect.Effect<z.input<typeof ReportBody>, Error>,
-): Effect.Effect<readonly [readonly [ProbeId, string], Verdict], NotValid> =>
+): Effect.Effect<Verdict, NotValid> =>
 	raw.pipe(
 		Effect.mapError((): NotValid => NotValid),
-		Effect.flatMap((input: z.input<typeof ReportBody>) => {
-			const parsed = ReportBody.decode(input);
-
-			return decodeProbe(Effect.succeed({ probe: parsed.probe })).pipe(
-				Effect.map(
-					(
-						probe: readonly [ProbeId, string],
-					): readonly [readonly [ProbeId, string], Verdict] => [
-						probe,
-						verdictFromReport(parsed),
-					],
-				),
-			);
-		}),
+		Effect.map(
+			(input: z.input<typeof ReportBody>): Verdict =>
+				verdictFromReport(ReportBody.decode(input)),
+		),
 	);
 
 export { decode };

@@ -2,36 +2,16 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { recordingHost } from "../../controller/common/ports-stand-in.test-support.ts";
-import {
-	emptyLedger,
-	type Ledger,
-	stubPersistence,
-	validatedWorkdirFor,
-} from "../../controller/common/stand-in.test-support.ts";
-import { BriefingController } from "../../controller/sub/briefing-controller.ts";
-import { PagingController } from "../../controller/sub/paging-controller.ts";
-import { ProgressController } from "../../controller/sub/progress-controller.ts";
-import { NoPage } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
 import type {
+	GovernanceEntry,
 	PageStanding,
-	Pages,
-	Persistence,
-	Probe,
 	Rule,
-	SubAgent,
-	ValidatedWorkdir,
-	Verdict,
-	Workdir,
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
-import type { ProbeDir } from "../../domain/probe-dir.ts";
-import { Surface } from "../../domain/surface.ts";
+import { ProbeStanding } from "../../domain/probe-standing.ts";
 import { run } from "../common/runner.ts";
 import { probeUsage, subTool } from "./sub-commands.ts";
-
-type Definitions = Awaited<ReturnType<Persistence["readDefinitions"]>>;
 
 const sampleRule: Rule = {
 	id: "No silent catch",
@@ -42,97 +22,52 @@ const sampleRule: Rule = {
 };
 
 const handle = Buffer.from("Failure Handling\n/work/s").toString("base64url");
-
-const told = Instructions.of([
-	["Step 1"],
-	"Inspect errors",
-	["rules <probe>"],
-	"Ack",
-]);
-
-const step = Forward.create();
-const surface = Surface.of({
-	path: "src/a.ts",
-	fragments: [
-		{
-			kind: "surface",
-			side: "head",
-			lines: [{ idToReportViolationOn: "src/a.ts:1", text: "const x = 1;" }],
-		},
-	],
-});
-const pageStanding: PageStanding = [[step], [step], surface];
-
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 
-const persistence: Persistence = {
-	...stubPersistence([sampleRule]),
-	readDefinitions: (): Promise<Definitions> =>
-		Promise.resolve({
-			definitions: [{ id: "Primitive", specification: "A scalar." }],
-		}),
-};
+const told = Instructions.of([["Step 1"], "Inspect errors", ["rules"], "Ack"]);
 
-const baseValidated = validatedWorkdirFor({
-	acknowledged: Effect.void,
-	read: Effect.succeed(emptyLedger),
-	init: Effect.succeed(emptyLedger),
-	assign: Effect.succeed({ ruleId: sampleRule.id, type: "clean" }),
-	report: (verdict: Verdict): Effect.Effect<Ledger> =>
-		Effect.succeed({ ruleGroup: "Failure Handling", verdicts: [verdict] }),
-	verdicts: [],
+const step = Forward.create();
+const pageStanding: PageStanding = [
+	[step],
+	[step],
+	{
+		path: "src/a.ts",
+		fragments: [
+			{
+				kind: "surface",
+				side: "head",
+				lines: [{ idToReportViolationOn: "src/a.ts:1", text: "const x = 1;" }],
+			},
+		],
+	},
+];
+
+const MAX_TIME = 300;
+const commands = subTool(handle, {
+	briefing: {
+		instructions: (): Effect.Effect<Instructions> => Effect.succeed(told),
+		rules: (): Effect.Effect<readonly Rule[]> => Effect.succeed([sampleRule]),
+		define: (): Effect.Effect<GovernanceEntry> =>
+			Effect.succeed({ id: "Primitive", specification: "A scalar." }),
+	},
+	paging: {
+		page: (): Effect.Effect<PageStanding> => Effect.succeed(pageStanding),
+	},
+	progress: {
+		ack: (): Effect.Effect<ProbeStanding> =>
+			Effect.succeed(ProbeStanding.of([sampleRule], [0, 1], MAX_TIME)),
+		report: (): Effect.Effect<ProbeStanding> =>
+			Effect.succeed(ProbeStanding.of([], [1, 1], MAX_TIME)),
+	},
 });
 
-const validated: ValidatedWorkdir = {
-	...baseValidated,
-	probe: (id: Probe): ProbeDir => ({
-		...baseValidated.probe(id),
-		instructions: (): Instructions => told,
-	}),
-};
-
-const workdirOf = (): Workdir => ({
-	ensure: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
-	open: (): Effect.Effect<ValidatedWorkdir> => Effect.succeed(validated),
-});
-
-const pagesOf = (): Pages => ({
-	total: (): Effect.Effect<readonly Forward[], NoPage> =>
-		Effect.succeed([step]),
-	at: (): Effect.Effect<Surface, NoPage> => Effect.fail(NoPage),
-	viewAt: (): Effect.Effect<PageStanding, NoPage> =>
-		Effect.succeed(pageStanding),
-	onSurface: (verdict: Verdict): Effect.Effect<Verdict> =>
-		Effect.succeed(verdict),
-});
-
-const subAgentOf = (probe: Probe): SubAgent => ({
-	terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),
-});
-
-const commands = subTool(
-	BriefingController.over(workdirOf, persistence, probeUsage),
-	PagingController.over(workdirOf, pagesOf),
-	ProgressController.over({
-		workdirOf,
-		pagesOf,
-		persistence,
-		subAgentOf,
-		host: recordingHost([]),
-	}),
-);
-
-it("subTool routes -h, instructions, rules, define, and page", async () => {
+it("subTool routes -h, instructions, rules, define, and page without exposing handle", async () => {
 	const help = await Effect.runPromise(run(commands, ["-h"]));
-	const instr = await Effect.runPromise(
-		run(commands, ["instructions", handle]),
-	);
-	const rules = await Effect.runPromise(run(commands, ["rules", handle]));
-	const def = await Effect.runPromise(
-		run(commands, ["define", handle, "primitive"]),
-	);
-	const page = await Effect.runPromise(run(commands, ["page", handle, "1"]));
+	const instr = await Effect.runPromise(run(commands, ["instructions"]));
+	const rules = await Effect.runPromise(run(commands, ["rules"]));
+	const def = await Effect.runPromise(run(commands, ["define", "primitive"]));
+	const page = await Effect.runPromise(run(commands, ["page", "1"]));
 
 	assert.deepEqual(
 		[
@@ -149,15 +84,10 @@ it("subTool routes -h, instructions, rules, define, and page", async () => {
 });
 
 it("subTool routes ack (valid and invalid sentence) and report", async () => {
-	const ackOk = await Effect.runPromise(
-		run(commands, ["ack", handle, ackSentence]),
-	);
-	const ackBad = await Effect.runPromise(run(commands, ["ack", handle, "no"]));
+	const ackOk = await Effect.runPromise(run(commands, ["ack", ackSentence]));
+	const ackBad = await Effect.runPromise(run(commands, ["ack", "no"]));
 	const reported = await Effect.runPromise(
-		run(commands, [
-			"report",
-			`{"probe":"${handle}","rule":"${sampleRule.id}","verdict":"clean"}`,
-		]),
+		run(commands, ["report", `{"rule":"${sampleRule.id}","verdict":"clean"}`]),
 	);
 
 	assert.deepEqual(

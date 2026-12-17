@@ -14,7 +14,6 @@ import type {
 import { type AzureClient, createAzureClient } from "./azure-client.ts";
 import { AzureHost } from "./azure-host.ts";
 import { checkOk, type GeneratedAzureApi } from "./azure-http.ts";
-import { AzureToken } from "./azure-token.ts";
 
 const HTTP_OK = 200;
 const HTTP_NON_AUTHORITATIVE = 203;
@@ -55,9 +54,7 @@ it("getChange fetches base and head zipballs for an active Azure PR", async () =
 	const host = AzureHost.create(clientWith());
 
 	const packaged = await Effect.runPromise(host.getChange(prUrl));
-	const [returnedUrl, base, head] = await Effect.runPromise(
-		packaged.readArchives(),
-	);
+	const [returnedUrl, base, head] = packaged.archives((pair) => pair);
 
 	assert.deepEqual(
 		[
@@ -100,19 +97,22 @@ const unusedApi: GeneratedAzureApi = {
 it("createAzureClient downloads zipball via generated itemsList endpoint", async () => {
 	const rawZip = zipSync({ "src/a.cs": strToU8("class A {}") });
 	const seen: (string | undefined)[] = [];
-	const okClient = createAzureClient(AzureToken.from(""), {
-		...unusedApi,
-		itemsList: (
-			...args: Parameters<GeneratedAzureApi["itemsList"]>
-		): ReturnType<GeneratedAzureApi["itemsList"]> => {
-			seen.push(args[3].$format);
-			return Promise.resolve({
-				status: HTTP_OK,
-				data: new Blob([Buffer.from(rawZip)]),
-				headers: new Headers(),
-			});
+	const okClient = createAzureClient(
+		{},
+		{
+			...unusedApi,
+			itemsList: (
+				...args: Parameters<GeneratedAzureApi["itemsList"]>
+			): ReturnType<GeneratedAzureApi["itemsList"]> => {
+				seen.push(args[3].$format);
+				return Promise.resolve({
+					status: HTTP_OK,
+					data: new Blob([Buffer.from(rawZip)]),
+					headers: new Headers(),
+				});
+			},
 		},
-	});
+	);
 
 	const packaged = await Effect.runPromise(
 		AzureHost.create({
@@ -120,7 +120,7 @@ it("createAzureClient downloads zipball via generated itemsList endpoint", async
 			downloadZipball: okClient.downloadZipball,
 		}).getChange(prUrl),
 	);
-	const [, base] = await Effect.runPromise(packaged.readArchives());
+	const [, base] = packaged.archives((pair) => pair);
 
 	assert.deepEqual(
 		[seen[0], base.readBytes((b) => Object.keys(unzipSync(b)))],

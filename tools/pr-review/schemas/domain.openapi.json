@@ -31,6 +31,18 @@
 			"Rationales": {
 				"$ref": "https://thruput.se/agents/schemas/governance/rationales.schema.json"
 			},
+			"Axioms": {
+				"$ref": "https://thruput.se/agents/schemas/governance/axioms.schema.json"
+			},
+			"Values": {
+				"$ref": "https://thruput.se/agents/schemas/governance/values.schema.json"
+			},
+			"Standards": {
+				"$ref": "https://thruput.se/agents/schemas/governance/standards.schema.json"
+			},
+			"Taxonomy": {
+				"$ref": "https://thruput.se/agents/schemas/governance/taxonomy.schema.json"
+			},
 			"ProbesFile": { "$ref": "./probes-file.schema.json" },
 			"ProbeEntry": { "$ref": "./probes-file.schema.json#/$defs/ProbeEntry" },
 			"ProbeId": { "$ref": "./probes-file.schema.json#/$defs/ProbeId" },
@@ -54,6 +66,18 @@
 			},
 			"ProbeTask": { "$ref": "./probes-file.schema.json#/$defs/ProbeTask" },
 			"Ledger": { "$ref": "./ledger.schema.json" },
+			"ReviewRecord": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["targetUrl", "posting"],
+				"properties": {
+					"targetUrl": { "type": "string", "minLength": 1 },
+					"posting": {
+						"type": "string",
+						"enum": ["pending", "posted", "failed"]
+					}
+				}
+			},
 			"Verdict": { "$ref": "./ledger.schema.json#/$defs/Verdict" },
 			"Violation": { "$ref": "./ledger.schema.json#/$defs/Violation" },
 			"Clean": { "$ref": "./ledger.schema.json#/$defs/Clean" },
@@ -63,19 +87,6 @@
 			"FileAnchor": { "$ref": "./ledger.schema.json#/$defs/FileAnchor" },
 			"SurfaceFile": {
 				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/SurfaceFile"
-			},
-			"PostingState": {
-				"type": "string",
-				"enum": ["pending", "posted", "failed"]
-			},
-			"ReviewRecord": {
-				"type": "object",
-				"properties": {
-					"targetUrl": { "type": "string", "minLength": 1 },
-					"posting": { "$ref": "#/components/schemas/PostingState" }
-				},
-				"required": ["targetUrl", "posting"],
-				"additionalProperties": false
 			}
 		}
 	}

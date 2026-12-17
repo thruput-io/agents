@@ -14,6 +14,7 @@
 		"!src/**/*.test-support.ts!",
 		"!src/architecture.ts!",
 		"integration-test/**/*.ts",
-		"mock-server/**/*.ts"
+		"mock-server/**/*.ts",
+		"!mock-server/generated/**"
 	]
 }

@@ -1,29 +1,27 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { NotValid, UnknownFormat, WorkdirFailed } from "../../domain/errors.ts";
-import type {
-	ChangeUnpacker,
-	Host,
-	HostError,
-	NotReviewable,
-	PackagedChange,
-	Rule,
-	ValidatedWorkdir,
-	Verdict,
-	Workdir,
-} from "../../domain/index.ts";
-import { PostingFailed, PostingPending } from "../../domain/posting.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
+import { DirectoryPath } from "../../domain/directory-path.ts";
 import {
-	emptyLedger,
-	type Ledger,
-	type LedgerStub,
-	stubPersistence,
-	workdirForStub,
-} from "../common/stand-in.test-support.ts";
+	HostError,
+	NotValid,
+	UnknownFormat,
+	WorkdirFailed,
+} from "../../domain/errors.ts";
+import { Governance } from "../../domain/governance.ts";
+import type {
+	Host,
+	LedgerPersistence,
+	Rule,
+	SurfacePersistence,
+} from "../../domain/index.ts";
+import { Ledger } from "../../domain/ledger.ts";
+import { Posting } from "../../domain/posting.ts";
+import { ProbeCatalog } from "../../domain/probes.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import { MainController } from "./main-controller.ts";
 
+const sessionDir = Effect.runSync(DirectoryPath.from("/work/session-1"));
 const sampleRule: Rule = {
 	id: "No silent catch",
 	marker: "MUST NOT",
@@ -31,68 +29,62 @@ const sampleRule: Rule = {
 	parent: "Fail fast",
 	body: "Never swallow exceptions.",
 };
-
-const cleanVerdict: Verdict = { ruleId: sampleRule.id, type: "clean" };
-
-const stubFor = (verdicts: readonly Verdict[]): LedgerStub => ({
-	acknowledged: Effect.void,
-	read: Effect.succeed(emptyLedger),
-	init: Effect.succeed(emptyLedger),
-	assign: Effect.succeed(cleanVerdict),
-	report: (): Effect.Effect<Ledger> => Effect.succeed(emptyLedger),
-	verdicts,
-});
-
-const silentHost: Host = {
-	canHandle: (): Effect.Effect<TargetUrl, UnknownFormat> =>
-		Effect.fail(UnknownFormat),
-	getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
-		Effect.fail(UnknownFormat),
-	postReport: (
-		_url: TargetUrl,
-		verdicts: readonly Verdict[],
-	): Effect.Effect<readonly Verdict[], HostError> => Effect.succeed(verdicts),
+const governance = Governance.of(
+	{ rules: [sampleRule] },
+	ProbeCatalog.from({
+		workflow: [],
+		acknowledgementRequest: "",
+		acknowledgementSentence:
+			"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
+		maxTimeSeconds: 300,
+		probes: [],
+	}),
+	[sampleRule],
+);
+const unusedHost: Host = {
+	getChange: () => Effect.fail(UnknownFormat),
+	postReport: () => Effect.fail(HostError),
 };
-
-const silentUnpacker: ChangeUnpacker = {
-	unpack: (): Effect.Effect<
-		readonly [string, ValidatedWorkdir],
-		HostError | WorkdirFailed
-	> => Effect.fail(WorkdirFailed),
+const unusedSurfaces: SurfacePersistence = {
+	read: () => Effect.fail(NotValid),
+	write: () => Effect.fail(WorkdirFailed),
 };
-
-const brokenWorkdir = (): Workdir => ({
-	ensure: (): Effect.Effect<ValidatedWorkdir, WorkdirFailed> =>
-		Effect.fail(WorkdirFailed),
-	open: (): Effect.Effect<ValidatedWorkdir, NotValid> => Effect.fail(NotValid),
-});
-
-const statusController = (workdirOf: () => Workdir): MainController =>
+const statusCtrl = (read: LedgerPersistence["read"]): MainController =>
 	MainController.over({
-		host: silentHost,
-		unpacker: silentUnpacker,
-		workdirOf,
-		persistence: stubPersistence([sampleRule]),
+		host: unusedHost,
+		surfaces: unusedSurfaces,
+		ledgers: { read, write: () => Effect.fail(NotValid) },
+		governance,
+		reconciler: { reconcile: () => Effect.void },
 	});
 
-it("status lists unjudged rules with real posting state and fails on missing session", async () => {
-	const open = await Effect.runPromise(
-		statusController(workdirForStub(stubFor([]))).status("/w/s"),
-	);
-	const done = await Effect.runPromise(
-		statusController(
-			workdirForStub(stubFor([cleanVerdict]), PostingFailed),
-		).status("/w/s"),
-	);
-	const err = await Effect.runPromise(
-		Effect.flip(statusController(brokenWorkdir).status("/w/s")),
-	);
-
+it("status reports unjudged rules, posting state, and fails with NotValid when unreadable", async () => {
+	const pendingLedger = Ledger.prepared(TargetUrl.of("/repo@a..b"));
+	const doneLedger = Effect.runSync(
+		pendingLedger
+			.acknowledge("Failure Handling", 1)
+			.report(
+				"Failure Handling",
+				{ ruleId: sampleRule.id, type: "clean" },
+				{ rules: [sampleRule] },
+			),
+	).posted();
+	const [pending, done, missing] = await Promise.all([
+		Effect.runPromise(
+			statusCtrl(() => Effect.succeed(pendingLedger)).status(sessionDir),
+		),
+		Effect.runPromise(
+			statusCtrl(() => Effect.succeed(doneLedger)).status(sessionDir),
+		),
+		Effect.runPromise(
+			Effect.flip(statusCtrl(() => Effect.fail(NotValid)).status(sessionDir)),
+		),
+	]);
 	assert.deepEqual(
-		[open, done, err],
+		[pending, done, missing],
 		[
-			["/w/s", [sampleRule], PostingPending],
-			["/w/s", [], PostingFailed],
+			[sessionDir, [sampleRule], Posting.from("pending")],
+			[sessionDir, [], Posting.from("posted")],
 			NotValid,
 		],
 	);

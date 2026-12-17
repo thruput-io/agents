@@ -1,84 +1,62 @@
 import { Effect } from "effect";
 import type {
+	DirectoryPath,
+	Governance,
 	GovernanceEntry,
 	Instructions,
+	LedgerPersistence,
 	NotAcknowledged,
 	NotDefined,
 	NotValid,
-	Persistence,
 	Probe,
-	ProbesFile,
 	Rule,
 	Term,
-	ValidatedWorkdir,
-	Workdir,
 } from "../../domain/index.ts";
+import { requireAcknowledged } from "./acknowledged.ts";
+
+interface BriefingPorts {
+	readonly ledgers: LedgerPersistence;
+	readonly governance: Governance;
+	readonly usage: readonly string[];
+}
 
 class BriefingController {
-	private readonly workdirOf: (directory: string) => Workdir;
-	private readonly persistence: Persistence;
-	private readonly usage: readonly string[];
+	private readonly ports: BriefingPorts;
 
-	private constructor(
-		workdirOf: (directory: string) => Workdir,
-		persistence: Persistence,
-		usage: readonly string[],
-	) {
-		this.workdirOf = workdirOf;
-		this.persistence = persistence;
-		this.usage = usage;
+	private constructor(ports: BriefingPorts) {
+		this.ports = ports;
 	}
 
-	static over(
-		workdirOf: (directory: string) => Workdir,
-		persistence: Persistence,
-		usage: readonly string[],
-	): BriefingController {
-		return new BriefingController(workdirOf, persistence, usage);
+	static over(ports: BriefingPorts): BriefingController {
+		return new BriefingController(ports);
 	}
 
-	instructions([probe, directory]: readonly [Probe, string]): Effect.Effect<
-		Instructions,
-		NotValid
-	> {
-		return Effect.all([
-			this.workdirOf(directory).open(),
-			Effect.promise(() => this.persistence.readProbes()),
-		]).pipe(
-			Effect.map(([workdir, probes]: readonly [ValidatedWorkdir, ProbesFile]) =>
-				workdir.probe(probe).instructions(probes, this.usage),
-			),
-		);
-	}
-
-	rules([probe, directory]: readonly [Probe, string]): Effect.Effect<
-		readonly Rule[],
-		NotValid | NotAcknowledged
-	> {
-		return this.workdirOf(directory)
-			.open()
+	instructions([probe, directory]: readonly [
+		Probe,
+		DirectoryPath,
+	]): Effect.Effect<Instructions, NotValid> {
+		return this.ports.ledgers
+			.read(directory)
 			.pipe(
-				Effect.flatMap((workdir: ValidatedWorkdir) =>
-					workdir.probe(probe).ledger().acknowledged(),
-				),
-				Effect.flatMap(() =>
-					Effect.promise(() => this.persistence.readRules()),
-				),
-				Effect.map((rules) =>
-					rules.rules.filter((rule) => rule.group === probe),
+				Effect.map(() =>
+					this.ports.governance
+						.probes()
+						.instructionsFor(probe, directory, this.ports.usage),
 				),
 			);
 	}
 
+	rules(
+		target: readonly [Probe, DirectoryPath],
+	): Effect.Effect<readonly Rule[], NotValid | NotAcknowledged> {
+		const [probe] = target;
+		return requireAcknowledged(this.ports.ledgers, target).pipe(
+			Effect.map(() => this.ports.governance.rulesFor(probe)),
+		);
+	}
+
 	define(term: Term): Effect.Effect<GovernanceEntry, NotDefined> {
-		return Effect.promise(() =>
-			Promise.all([
-				this.persistence.readRules(),
-				this.persistence.readPrinciples(),
-				this.persistence.readRationales(),
-				this.persistence.readDefinitions(),
-			]),
-		).pipe(Effect.flatMap((sources) => term.definitionIn(sources)));
+		return this.ports.governance.define(term);
 	}
 }
 

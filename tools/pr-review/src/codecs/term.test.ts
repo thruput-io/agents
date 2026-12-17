@@ -20,9 +20,9 @@ it("a term is read as its lowercase hyphenated slug, with or without brackets", 
 			Effect.runSync(decodeTerm("  [[Make illegal states unrepresentable]]  ")),
 		],
 		[
-			Term.of(Symbol.for("no-optionality")),
-			Term.of(Symbol.for("no-optionality")),
-			Term.of(Symbol.for("make-illegal-states-unrepresentable")),
+			Effect.runSync(Term.from("no-optionality")),
+			Effect.runSync(Term.from("no-optionality")),
+			Effect.runSync(Term.from("make-illegal-states-unrepresentable")),
 		],
 	);
 });

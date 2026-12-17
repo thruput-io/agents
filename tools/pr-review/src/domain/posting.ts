@@ -1,40 +1,47 @@
-import type { PostingState } from "../generated/domain/domain.g.ts";
+import { Effect } from "effect";
+
+type PostingValue = "pending" | "posted" | "failed";
 
 interface PostingCases<Result> {
-	pending: () => Result;
-	posted: () => Result;
-	failed: () => Result;
+	readonly pending: () => Result;
+	readonly posted: () => Result;
+	readonly failed: () => Result;
 }
 
 class Posting {
-	private readonly state: PostingState;
+	private readonly kind: PostingValue;
 
-	private constructor(state: PostingState) {
-		this.state = state;
+	private constructor(kind: PostingValue) {
+		this.kind = kind;
 		Object.freeze(this);
 	}
 
-	static of(state: PostingState): Posting {
-		return new Posting(state);
+	static from(kind: PostingValue): Posting {
+		return new Posting(kind);
 	}
 
-	static from(state: PostingState): Posting {
-		if (state === "posted") {
-			return PostingPosted;
+	value(): PostingValue {
+		return this.kind;
+	}
+
+	whenNotPosted<E>(
+		action: () => Effect.Effect<void, E>,
+	): Effect.Effect<void, E> {
+		if (this.kind === "posted") {
+			return Effect.void;
 		}
-		if (state === "failed") {
-			return PostingFailed;
-		}
-		return PostingPending;
+		return action();
 	}
 
 	match<Result>(cases: PostingCases<Result>): Result {
-		return cases[this.state]();
+		if (this.kind === "posted") {
+			return cases.posted();
+		}
+		if (this.kind === "failed") {
+			return cases.failed();
+		}
+		return cases.pending();
 	}
 }
 
-const PostingPending: Posting = Posting.of("pending");
-const PostingPosted: Posting = Posting.of("posted");
-const PostingFailed: Posting = Posting.of("failed");
-
-export { Posting, PostingFailed, PostingPending, PostingPosted };
+export { Posting };

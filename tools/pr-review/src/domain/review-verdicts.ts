@@ -4,29 +4,31 @@ import type {
 	Verdict,
 	Violation,
 } from "../generated/domain/domain.g.ts";
+import { RuleId } from "./rule-id.ts";
 
 interface OutcomeCases<Result> {
 	approve: () => Result;
 	requestChanges: () => Result;
 }
 
+type LineFinding = readonly [RuleId, Violation, LineAnchor];
+type FileFinding = readonly [RuleId, Violation, FileAnchor];
+
 const isLineAnchor = (anchor: Violation["anchor"]): anchor is LineAnchor =>
 	"line" in anchor && typeof anchor.line === "number";
 
 const classify = (
 	verdicts: readonly Verdict[],
-): readonly [
-	readonly (readonly [Violation, LineAnchor])[],
-	readonly (readonly [Violation, FileAnchor])[],
-] => {
-	const lineLevel: (readonly [Violation, LineAnchor])[] = [];
-	const fileLevel: (readonly [Violation, FileAnchor])[] = [];
+): readonly [readonly LineFinding[], readonly FileFinding[]] => {
+	const lineLevel: LineFinding[] = [];
+	const fileLevel: FileFinding[] = [];
 	for (const verdict of verdicts) {
 		if (verdict.type === "violation") {
+			const id = RuleId.of(verdict.ruleId);
 			if (isLineAnchor(verdict.anchor)) {
-				lineLevel.push([verdict, verdict.anchor]);
+				lineLevel.push([id, verdict, verdict.anchor]);
 			} else {
-				fileLevel.push([verdict, verdict.anchor]);
+				fileLevel.push([id, verdict, verdict.anchor]);
 			}
 		}
 	}
@@ -35,14 +37,14 @@ const classify = (
 
 class ReviewVerdicts {
 	private readonly verdicts: readonly Verdict[];
-	private readonly inline: readonly (readonly [Violation, LineAnchor])[];
-	private readonly fileLevel: readonly (readonly [Violation, FileAnchor])[];
+	private readonly inline: readonly LineFinding[];
+	private readonly fileLevel: readonly FileFinding[];
 
 	private constructor(
 		verdicts: readonly Verdict[],
 		[inline, fileLevel]: readonly [
-			readonly (readonly [Violation, LineAnchor])[],
-			readonly (readonly [Violation, FileAnchor])[],
+			readonly LineFinding[],
+			readonly FileFinding[],
 		],
 	) {
 		this.verdicts = Object.freeze([...verdicts]);
@@ -62,11 +64,11 @@ class ReviewVerdicts {
 		return cases.requestChanges();
 	}
 
-	lineViolations(): readonly (readonly [Violation, LineAnchor])[] {
+	lineViolations(): readonly LineFinding[] {
 		return this.inline;
 	}
 
-	fileViolations(): readonly (readonly [Violation, FileAnchor])[] {
+	fileViolations(): readonly FileFinding[] {
 		return this.fileLevel;
 	}
 
@@ -75,4 +77,5 @@ class ReviewVerdicts {
 	}
 }
 
+export type { FileFinding, LineFinding };
 export { ReviewVerdicts };

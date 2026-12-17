@@ -6,9 +6,8 @@ import {
 	ackedProbe,
 	FailureOutput,
 	prepareSession,
-	probeBin,
 	probeHandleFor,
-	runBin,
+	runProbe,
 } from "./harness.integration-test.ts";
 
 const InstructionsOutput = z.object({
@@ -47,41 +46,48 @@ const PageOutput = z.object({
 	fragments: z.array(FragmentOutput),
 });
 
-it("instructions resolves the probe handle, omits instructions from usage, and gates rules until ack", () => {
+it("instructions uses REVIEW_PROBE without exposing the handle, omits instructions from usage, and gates rules until ack", () => {
 	const session = prepareSession();
 	const probe = probeHandleFor("Failure Handling", session);
 	const told = InstructionsOutput.parse(
-		JSON.parse(runBin(probeBin, ["instructions", probe]).printed),
+		JSON.parse(runProbe(probe, ["instructions"]).printed),
 	);
-	const gated = runBin(probeBin, ["rules", probe]);
-	const badAck = runBin(probeBin, ["ack", probe, "I skimmed it"]);
+	const gated = runProbe(probe, ["rules"]);
+	const badAck = runProbe(probe, ["ack", "I skimmed it"]);
 
 	assert.deepEqual(
 		[
 			told.usage.some((line) => line.includes("<probe>")),
-			told.usage.some((line) => line.startsWith("instructions ")),
+			told.usage.some((line) => line.startsWith("instructions:")),
 			told.usage.some((line) => line.includes(probe)),
 			FailureOutput.parse(JSON.parse(gated.printed)).failure,
 			badAck.exitCode,
 		],
-		[false, false, true, "notAcknowledged", 1],
+		[false, false, false, "notAcknowledged", 1],
 	);
 	InstructionsOutput.parse(JSON.parse(badAck.printed));
 });
 
-it("an acknowledged probe reads its C# rules and climbs from Rule parent to Principle and Rationale", () => {
+const parentOf = (text: string): string =>
+	z.string().parse(text.split("\n")[0]).replace("Parent: ", "");
+
+it("an acknowledged probe climbs the full governance corpus from Rule through Principle, Rationale, Axiom, and Value", () => {
 	const { probe } = ackedProbe("Failure Handling");
 	const [firstRule] = RulesOutput.parse(
-		JSON.parse(runBin(probeBin, ["rules", probe]).printed),
+		JSON.parse(runProbe(probe, ["rules"]).printed),
 	).rules;
 	assert.ok(firstRule !== undefined);
 	const principle = DefineOutput.parse(
-		JSON.parse(runBin(probeBin, ["define", probe, firstRule.parent]).printed),
+		JSON.parse(runProbe(probe, ["define", firstRule.parent]).printed),
 	);
-	const header = z.string().parse(principle.split("\n")[0]);
-	const rationaleId = header.replace("Parent: ", "");
 	const rationale = DefineOutput.parse(
-		JSON.parse(runBin(probeBin, ["define", probe, rationaleId]).printed),
+		JSON.parse(runProbe(probe, ["define", parentOf(principle)]).printed),
+	);
+	const axiom = DefineOutput.parse(
+		JSON.parse(runProbe(probe, ["define", parentOf(rationale)]).printed),
+	);
+	const value = DefineOutput.parse(
+		JSON.parse(runProbe(probe, ["define", parentOf(axiom)]).printed),
 	);
 
 	assert.deepEqual(
@@ -89,8 +95,10 @@ it("an acknowledged probe reads its C# rules and climbs from Rule parent to Prin
 			firstRule.group,
 			principle.startsWith("Parent: "),
 			rationale.startsWith("Parent: "),
+			axiom.startsWith("Parent: "),
+			value.length > 0,
 		],
-		["Failure Handling", true, true],
+		["Failure Handling", true, true, true, true],
 	);
 });
 
@@ -101,7 +109,7 @@ const askPage = (
 	page: number,
 ): readonly [number, number, string] => {
 	const parsed = PageOutput.parse(
-		JSON.parse(runBin(probeBin, ["page", probe, String(page)]).printed),
+		JSON.parse(runProbe(probe, ["page", String(page)]).printed),
 	);
 
 	return [parsed.page, parsed.total, parsed.path];
@@ -123,13 +131,13 @@ it("a repo probe receives its unpacked repository path and repo-specific workflo
 	const session = prepareSession();
 	const reuse = probeHandleFor("Reuse", session);
 	const told = InstructionsOutput.parse(
-		JSON.parse(runBin(probeBin, ["instructions", reuse]).printed),
+		JSON.parse(runProbe(reuse, ["instructions"]).printed),
 	);
 
 	assert.deepEqual(
 		[
 			told.context.includes(join(session.sessionDir, "repo")),
-			told.workflow.some((step) => step.includes("unpacked repository")),
+			told.workflow.some((step) => step.includes("websearch")),
 		],
 		[true, true],
 	);

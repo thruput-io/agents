@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { DirectoryPath } from "../domain/directory-path.ts";
 import { DomainModel } from "../domain/domain-model.ts";
 import { DomainPermissions } from "../domain/domain-permissions.ts";
 import { NotStarted } from "../domain/errors.ts";
@@ -73,8 +74,9 @@ const readProbeOutputs = async (
 it("spawns a detached probe process with tinyexec, writes PID, and kills process tree with tree-kill", async () => {
 	const binDir = mkdtempSync(join(tmpdir(), "narrow-agent-bin-"));
 	const sessionDir = mkdtempSync(join(tmpdir(), "narrow-agent-sess-"));
+	const sessionPath = Effect.runSync(DirectoryPath.from(sessionDir));
 	const agents = AgentFactory.create(
-		sessionDir,
+		sessionPath,
 		templateFor(makeStubBin(binDir, "stub-agent")),
 		MAX_TIME,
 	);
@@ -88,7 +90,7 @@ it("spawns a detached probe process with tinyexec, writes PID, and kills process
 	const outputs = await readProbeOutputs(sessionDir);
 	const stopped = await Effect.runPromise(sub.terminate());
 	const missing = await Effect.runPromise(
-		AgentFactory.subAgent("Purpose", sessionDir).terminate(),
+		AgentFactory.subAgent("Purpose", sessionPath).terminate(),
 	);
 	const pidLeft = existsSync(join(sessionDir, "Contracts", "pid"));
 	assert.deepEqual(
@@ -100,7 +102,11 @@ it("spawns a detached probe process with tinyexec, writes PID, and kills process
 const spawnFailOf = (sessionDir: string, bin: string): Promise<NotStarted> =>
 	Effect.runPromise(
 		Effect.flip(
-			AgentFactory.create(sessionDir, templateFor(bin), MAX_TIME).spawn(
+			AgentFactory.create(
+				Effect.runSync(DirectoryPath.from(sessionDir)),
+				templateFor(bin),
+				MAX_TIME,
+			).spawn(
 				"Contracts",
 				DomainPermissions.of(["review-tool"]),
 				DomainModel.from("fast"),

@@ -1,49 +1,47 @@
 import { Effect } from "effect";
 import type {
+	DirectoryPath,
 	Forward,
+	LedgerPersistence,
 	NoPage,
 	NotAcknowledged,
 	NotValid,
 	PageStanding,
-	Pages,
 	Probe,
-	ValidatedWorkdir,
-	Workdir,
+	SurfacePersistence,
 } from "../../domain/index.ts";
+import { requireAcknowledged } from "./acknowledged.ts";
 
 type Turned = Effect.Effect<PageStanding, NotValid | NoPage | NotAcknowledged>;
 
 class PagingController {
-	private readonly workdirOf: (directory: string) => Workdir;
-	private readonly pagesOf: (directory: string) => Pages;
+	private readonly ledgers: LedgerPersistence;
+	private readonly surfaces: SurfacePersistence;
 
 	private constructor(
-		workdirOf: (directory: string) => Workdir,
-		pagesOf: (directory: string) => Pages,
+		ledgers: LedgerPersistence,
+		surfaces: SurfacePersistence,
 	) {
-		this.workdirOf = workdirOf;
-		this.pagesOf = pagesOf;
+		this.ledgers = ledgers;
+		this.surfaces = surfaces;
 	}
 
 	static over(
-		workdirOf: (directory: string) => Workdir,
-		pagesOf: (directory: string) => Pages,
+		ledgers: LedgerPersistence,
+		surfaces: SurfacePersistence,
 	): PagingController {
-		return new PagingController(workdirOf, pagesOf);
+		return new PagingController(ledgers, surfaces);
 	}
 
 	page(
-		[probe, directory]: readonly [Probe, string],
+		target: readonly [Probe, DirectoryPath],
 		steps: readonly Forward[],
 	): Turned {
-		return this.workdirOf(directory)
-			.open()
-			.pipe(
-				Effect.flatMap((workdir: ValidatedWorkdir) =>
-					workdir.probe(probe).ledger().acknowledged(),
-				),
-				Effect.flatMap(() => this.pagesOf(directory).viewAt(steps)),
-			);
+		const [, directory] = target;
+		return requireAcknowledged(this.ledgers, target).pipe(
+			Effect.flatMap(() => this.surfaces.read(directory)),
+			Effect.flatMap((surface) => surface.page(steps)),
+		);
 	}
 }
 

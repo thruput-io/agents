@@ -30,12 +30,8 @@ it("get change packs base and head zip archives from a local repository on disk"
 	const url: TargetUrl = TargetUrl.of(
 		`${join(fixtureRoot, "first-review.git")}@main..first-review`,
 	);
-	const [, base, head] = await Effect.runPromise(
-		host.canHandle(url).pipe(
-			Effect.flatMap((handled: TargetUrl) => host.getChange(handled)),
-			Effect.flatMap((packaged) => packaged.readArchives()),
-		),
-	);
+	const packaged = await Effect.runPromise(host.getChange(url));
+	const [, base, head] = packaged.archives((pair) => pair);
 	const baseFiles = unzipStrings(base);
 	const headFiles = unzipStrings(head);
 

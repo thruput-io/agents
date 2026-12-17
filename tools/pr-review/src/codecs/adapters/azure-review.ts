@@ -1,13 +1,10 @@
 import { Effect } from "effect";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
-import { ReviewVerdicts } from "../../domain/review-verdicts.ts";
 import {
-	PullRequestAttachmentsCreateResponse,
-	PullRequestReviewersCreatePullRequestReviewerBody,
-	PullRequestsGetPullRequestResponse,
-	PullRequestThreadsCreateBody,
-	PullRequestThreadsCreateResponse,
-} from "../../generated/adapters/azure/azure.g.ts";
+	type FileFinding,
+	type LineFinding,
+	ReviewVerdicts,
+} from "../../domain/review-verdicts.ts";
 import {
 	type Attachment,
 	CommentCommentType,
@@ -16,26 +13,15 @@ import {
 	type GitPullRequestCommentThread,
 	type IdentityRefWithVote,
 } from "../../generated/adapters/azure/client.g.ts";
-import type {
-	LineAnchor,
-	Verdict,
-	Violation,
-} from "../../generated/domain/domain.g.ts";
+import type { Verdict } from "../../generated/domain/domain.g.ts";
 
 const RULES_URL = "https://thruput.se/agents/";
 const VOTE_APPROVE = 10;
 const VOTE_REJECT = -10;
 const LINE_OFFSET = 1;
 
-const hostError = (err: Error | HostError | UnknownFormat): HostError => {
-	if (err instanceof Error) {
-		return HostError.fromCause(err);
-	}
-	return err.onCause({
-		present: (cause: Error) => HostError.fromCause(cause),
-		absent: () => HostError,
-	});
-};
+const hostError = (err: Error | HostError | UnknownFormat): HostError =>
+	HostError.adopt(err);
 
 const toAdoPath = (path: string): string => {
 	if (path.startsWith("/")) {
@@ -58,38 +44,71 @@ const encodeThread = (
 	if (threadContext !== undefined) {
 		thread = { ...base, threadContext };
 	}
-	PullRequestThreadsCreateBody.encode(thread);
 	return thread;
 };
 
-const toInlineThread = ([v, anchor]: readonly [
-	Violation,
-	LineAnchor,
-]): GitPullRequestCommentThread => {
+const formatRuleFinding = ([ruleId, v]: readonly [
+	LineFinding[0],
+	LineFinding[1],
+]): string =>
+	ruleId.format(
+		(label, slug) => `**[${label}](${RULES_URL}#${slug})**\n\n${v.description}`,
+	);
+
+const toInlineThread = ([
+	ruleId,
+	v,
+	anchor,
+]: LineFinding): GitPullRequestCommentThread => {
 	const pos = { line: anchor.line, offset: LINE_OFFSET };
-	const content = `**${v.ruleId}** ([rules](${RULES_URL}))\n\n${v.description}`;
-	return encodeThread(content, {
+	return encodeThread(formatRuleFinding([ruleId, v]), {
 		filePath: toAdoPath(anchor.file),
 		rightFileStart: pos,
 		rightFileEnd: pos,
 	});
 };
 
-const voteFor = (reviewed: ReviewVerdicts): IdentityRefWithVote => {
-	const vote = reviewed.outcome({
-		approve: () => VOTE_APPROVE,
-		requestChanges: () => VOTE_REJECT,
+const fileFinding = ([ruleId, v, anchor]: FileFinding): string =>
+	`- \`${anchor.file}\`: ${formatRuleFinding([ruleId, v])}`;
+
+const summaryBody = (
+	headSha: string,
+	reviewed: ReviewVerdicts,
+	[displayName, url]: readonly [string, string],
+): string => {
+	const link = `Ledger: [${displayName}](${url})`;
+	const total = reviewed.all().length;
+	const violations =
+		reviewed.lineViolations().length + reviewed.fileViolations().length;
+	return reviewed.outcome({
+		approve: () =>
+			`**Verdict: approve**\n\n${total} rules checked at ${headSha} against [the rules](${RULES_URL}): 0 violations.\n\n${link}`,
+		requestChanges: () => {
+			const header = `**Verdict: request-changes**\n\n${total} rules checked at ${headSha} against [the rules](${RULES_URL}): ${violations} violations.`;
+			const files = reviewed.fileViolations().map(fileFinding);
+			if (files.length === 0) {
+				return `${header}\n\n${link}`;
+			}
+			return `${header}\n\n${files.join("\n")}\n\n${link}`;
+		},
 	});
-	PullRequestReviewersCreatePullRequestReviewerBody.encode({ vote });
-	return { vote };
 };
 
-const encodeSummary = (
-	raw: Attachment,
-	buildSummary: (link: readonly [string, string]) => string,
-): Effect.Effect<readonly [string, GitPullRequestCommentThread], HostError> =>
-	Effect.try(() => {
-		const att = PullRequestAttachmentsCreateResponse.decode(raw);
+const voteFor = (reviewed: ReviewVerdicts): IdentityRefWithVote => ({
+	vote: reviewed.outcome({
+		approve: () => VOTE_APPROVE,
+		requestChanges: () => VOTE_REJECT,
+	}),
+});
+
+const summaryFinalizer =
+	(headSha: string, reviewed: ReviewVerdicts) =>
+	(
+		att: Attachment,
+	): Effect.Effect<
+		readonly [string, GitPullRequestCommentThread],
+		HostError
+	> => {
 		const reviewerId = att.author?.id;
 		const { displayName, url } = att;
 		if (!(reviewerId && displayName && url)) {
@@ -99,12 +118,14 @@ const encodeSummary = (
 				),
 			);
 		}
-		const content = buildSummary([displayName, url]);
 		return Effect.succeed([
 			reviewerId,
-			encodeThread(content, undefined),
+			encodeThread(
+				summaryBody(headSha, reviewed, [displayName, url]),
+				undefined,
+			),
 		] as const);
-	}).pipe(Effect.mapError(hostError), Effect.flatten);
+	};
 
 const encode = (
 	rawPull: GitPullRequest,
@@ -115,7 +136,6 @@ const encode = (
 		readonly GitPullRequestCommentThread[],
 		(
 			attachment: Attachment,
-			buildSummary: (link: readonly [string, string]) => string,
 		) => Effect.Effect<
 			readonly [string, GitPullRequestCommentThread],
 			HostError
@@ -123,29 +143,21 @@ const encode = (
 		IdentityRefWithVote,
 	],
 	HostError
-> =>
-	Effect.try(() => {
-		const headSha =
-			PullRequestsGetPullRequestResponse.decode(rawPull).lastMergeSourceCommit
-				?.commitId;
-		if (!headSha) {
-			return Effect.fail(
-				HostError.fromCause(new Error("pull request missing head SHA")),
-			);
-		}
-		const reviewed = ReviewVerdicts.of(verdicts);
-		return Effect.succeed([
-			headSha,
-			reviewed.lineViolations().map(toInlineThread),
-			encodeSummary,
-			voteFor(reviewed),
-		] as const);
-	}).pipe(Effect.mapError(hostError), Effect.flatten);
-
-const decodeThread = (
-	thread: GitPullRequestCommentThread,
-): GitPullRequestCommentThread =>
-	PullRequestThreadsCreateResponse.decode(thread);
+> => {
+	const headSha = rawPull.lastMergeSourceCommit?.commitId;
+	if (!headSha) {
+		return Effect.fail(
+			HostError.fromCause(new Error("pull request missing head SHA")),
+		);
+	}
+	const reviewed = ReviewVerdicts.of(verdicts);
+	return Effect.succeed([
+		headSha,
+		reviewed.lineViolations().map(toInlineThread),
+		summaryFinalizer(headSha, reviewed),
+		voteFor(reviewed),
+	] as const);
+};
 
 const decode = (
 	posted: Effect.Effect<
@@ -156,11 +168,6 @@ const decode = (
 ): Effect.Effect<readonly Verdict[], HostError> =>
 	posted.pipe(
 		Effect.mapError(hostError),
-		Effect.flatMap((threads) =>
-			Effect.try(() => threads.map(decodeThread)).pipe(
-				Effect.mapError(hostError),
-			),
-		),
 		Effect.map((): readonly Verdict[] => verdicts),
 	);
 
