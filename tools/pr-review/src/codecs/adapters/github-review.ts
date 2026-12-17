@@ -5,11 +5,12 @@ import {
 	type LineFinding,
 	ReviewVerdicts,
 } from "../../domain/review-verdicts.ts";
-import type {
-	PullRequest,
-	PullRequestReview,
-	PullsCreateReviewBody,
-	PullsCreateReviewBodyCommentsItem,
+import {
+	type PullRequest,
+	type PullRequestReview,
+	type PullsCreateReviewBody,
+	type PullsCreateReviewBodyCommentsItem,
+	PullsCreateReviewBodyEvent,
 } from "../../generated/adapters/github/client.g.ts";
 import type { Verdict } from "../../generated/domain/domain.g.ts";
 
@@ -70,8 +71,8 @@ const buildBody = (
 	return {
 		[COMMIT_ID_KEY]: sha,
 		event: reviewed.outcome({
-			approve: () => "APPROVE",
-			requestChanges: () => "REQUEST_CHANGES",
+			approve: () => PullsCreateReviewBodyEvent.APPROVE,
+			requestChanges: () => PullsCreateReviewBodyEvent.REQUEST_CHANGES,
 		}),
 		body: summaryFor(sha, reviewed),
 		comments: reviewed.lineViolations().map(toComment),

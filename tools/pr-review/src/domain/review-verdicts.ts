@@ -82,4 +82,4 @@ class ReviewVerdicts {
 }
 
 export type { FileFinding, LineFinding };
-export { ReviewVerdicts };
+export { isLineAnchor, isViolation, ReviewVerdicts };

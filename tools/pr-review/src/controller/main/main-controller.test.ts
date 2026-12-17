@@ -10,6 +10,11 @@ import {
 	NotValid,
 	UnknownFormat,
 } from "../../domain/errors.ts";
+import {
+	defaultProbe,
+	probesFileWith,
+	failureRule as sampleRule,
+} from "../../domain/governance.test-support.ts";
 import { Governance } from "../../domain/governance.ts";
 import type {
 	AgentsProvider,
@@ -18,51 +23,28 @@ import type {
 	Ledger,
 	LedgerPersistence,
 	Probe,
-	Rule,
 	SubAgent,
 } from "../../domain/index.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
 import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import type { ProbesFile } from "../../generated/domain/domain.g.ts";
 import { MainController } from "./main-controller.ts";
 
 const url = TargetUrl.of("https://github.com/org/repo/pull/7");
 const workDir = Effect.runSync(DirectoryPath.from("/work"));
 const sessionDir = Effect.runSync(DirectoryPath.from("/work/session-1"));
-const sampleRule: Rule = {
-	id: "No silent catch",
-	marker: "MUST NOT",
-	group: "Failure Handling",
-	parent: "Fail fast",
-	body: "Never swallow exceptions.",
-};
-const probesFile: ProbesFile = {
-	workflow: ["Read"],
-	acknowledgementRequest: "Ack",
-	acknowledgementSentence:
-		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
-	maxTimeSeconds: 300,
-	probes: [
-		{
-			id: "Failure Handling",
-			surface: "diff",
-			tier: "fast",
-			permissions: ["review-tool"],
-			workflow: ["Check"],
-			task: "Inspect",
-		},
-		{
-			id: "Reuse",
-			surface: "repo",
-			tier: "reasoning",
-			permissions: ["review-tool", "repo-read"],
-			workflow: ["Read repo"],
-			task: "Inspect",
-		},
-	],
-};
+const probesFile = probesFileWith([
+	defaultProbe,
+	{
+		id: "Reuse",
+		surface: "repo",
+		tier: "reasoning",
+		permissions: ["review-tool", "repo-read"],
+		workflow: ["Read repo"],
+		task: "Inspect",
+	},
+]);
 const governance = Governance.of(
 	{ rules: [sampleRule] },
 	ProbeCatalog.from(probesFile),

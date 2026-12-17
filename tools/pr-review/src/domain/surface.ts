@@ -1,13 +1,12 @@
 import { Effect } from "effect";
 import type {
 	LedgerAnchor,
-	LineAnchor,
 	SurfaceFile,
 	Verdict,
-	Violation,
 } from "../generated/domain/domain.g.ts";
 import { NoPage, NotValid } from "./errors.ts";
 import { Forward } from "./forward.ts";
+import { isLineAnchor, isViolation } from "./review-verdicts.ts";
 
 type PageStanding = readonly [
 	readonly Forward[],
@@ -16,12 +15,6 @@ type PageStanding = readonly [
 ];
 
 const COLON_CODE = 58;
-
-const isLineAnchor = (anchor: LedgerAnchor): anchor is LineAnchor =>
-	Object.keys(anchor).length > 1;
-
-const isViolation = (verdict: Verdict): verdict is Violation =>
-	Object.keys(verdict).length > 2;
 
 const isSurfaceLine = (
 	line: string | { readonly idToReportViolationOn: string },

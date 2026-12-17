@@ -9,7 +9,10 @@ import {
 import type { NotReviewable } from "../../domain/host.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
-import type { PullRequest } from "../../generated/adapters/github/client.g.ts";
+import {
+	type PullRequest,
+	PullRequestState,
+} from "../../generated/adapters/github/client.g.ts";
 
 const GITHUB_PR =
 	/^https?:\/\/github\.com\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pull\/(?<num>[1-9]\d*)(?:\/.*)?$/iu;
@@ -28,9 +31,7 @@ const encode = (
 		catch: () => UnknownFormat,
 	}).pipe(
 		Effect.flatMap((parsed) => {
-			const groups = GITHUB_PR.exec(
-				`${parsed.origin}${parsed.pathname}`,
-			)?.groups;
+			const groups = GITHUB_PR.exec(parsed.origin + parsed.pathname)?.groups;
 			if (groups === undefined) {
 				return Effect.fail(UnknownFormat);
 			}
@@ -52,7 +53,7 @@ const checkReviewable = (
 	readonly [PullRequest["base"]["sha"], PullRequest["head"]["sha"]],
 	NotReviewable
 > => {
-	if (pr.state !== "open" || pr.mergeable_state === "dirty") {
+	if (pr.state !== PullRequestState.open || pr.mergeable_state === "dirty") {
 		return Effect.fail(Refused);
 	}
 	const changed = pr.additions + pr.deletions;

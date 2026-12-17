@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { DirectoryPath } from "../../domain/directory-path.ts";
 import { HostError, NotValid, UnknownFormat } from "../../domain/errors.ts";
+import {
+	probesFileWith,
+	testWorkDir as workDir,
+} from "../../domain/governance.test-support.ts";
 import { Governance } from "../../domain/governance.ts";
 import type {
 	Host,
@@ -18,10 +21,8 @@ import { ProbeCatalog } from "../../domain/probes.ts";
 import { Session } from "../../domain/session.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl as TargetUrlValue } from "../../domain/target-url.ts";
-import type { ProbesFile } from "../../generated/domain/domain.g.ts";
 import { ProgressController } from "./progress-controller.ts";
 
-const workDir = Effect.runSync(DirectoryPath.from("/work/session"));
 const rule = (id: Rule["id"], group: Rule["group"]): Rule => ({
 	id,
 	marker: "MUST",
@@ -34,23 +35,7 @@ const ruleB = rule("No default on failure", "Failure Handling");
 const otherRule = rule("Stated purpose", "Purpose");
 const verdictA: Verdict = { ruleId: ruleA.id, type: "clean" };
 const verdictB: Verdict = { ruleId: ruleB.id, type: "clean" };
-const probesFile: ProbesFile = {
-	workflow: ["Read"],
-	acknowledgementRequest: "Ack",
-	acknowledgementSentence:
-		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
-	maxTimeSeconds: 300,
-	probes: [
-		{
-			id: "Failure Handling",
-			surface: "diff",
-			tier: "fast",
-			permissions: ["review-tool"],
-			workflow: ["Check"],
-			task: "Inspect",
-		},
-	],
-};
+const probesFile = probesFileWith();
 
 const ackedLedger = (): Ledger =>
 	Ledger.prepared(TargetUrlValue.of("/repo@a..b"));

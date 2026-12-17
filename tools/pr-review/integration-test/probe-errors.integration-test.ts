@@ -9,6 +9,7 @@ import {
 	ackedProbe,
 	ackSentence,
 	FailureOutput,
+	InstructionsOutput,
 	mainBin,
 	preparePayload,
 	prepareSession,
@@ -28,13 +29,6 @@ const StatusOutput = z.object({
 	session: z.string(),
 	remaining: z.array(z.string()),
 	posting: z.enum(["pending", "posted", "failed"]),
-});
-
-const InstructionsOutput = z.object({
-	workflow: z.array(z.string()),
-	context: z.string(),
-	usage: z.array(z.string()),
-	request: z.string(),
 });
 
 it("prepare fails with workdirFailed without creating a nonexistent workdir", () => {

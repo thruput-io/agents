@@ -4,7 +4,11 @@ import { HostError, Refused, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
-import type { GitPullRequest } from "../../generated/adapters/azure/client.g.ts";
+import {
+	type GitPullRequest,
+	GitPullRequestMergeStatus,
+	GitPullRequestStatus,
+} from "../../generated/adapters/azure/client.g.ts";
 
 const DEV_AZURE_HOST = "dev.azure.com";
 const PR_PATH =
@@ -73,7 +77,10 @@ const checkReviewable = (
 			HostError.fromCause(new Error("pull request missing commit SHAs")),
 		);
 	}
-	if (pr.status !== "active" || pr.mergeStatus === "conflicts") {
+	if (
+		pr.status !== GitPullRequestStatus.active ||
+		pr.mergeStatus === GitPullRequestMergeStatus.conflicts
+	) {
 		return Effect.fail(Refused);
 	}
 	return Effect.succeed([baseSha, headSha] as const);

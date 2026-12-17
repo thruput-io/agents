@@ -4,17 +4,12 @@ import { test as it } from "node:test";
 import { z } from "zod";
 import {
 	ackedProbe,
+	InstructionsOutput,
 	prepareSession,
 	probeHandleFor,
 	runProbe,
 } from "./harness.integration-test.ts";
 
-const InstructionsOutput = z.object({
-	workflow: z.array(z.string()),
-	context: z.string(),
-	usage: z.array(z.string()),
-	request: z.string(),
-});
 const RulesOutput = z.object({
 	rules: z.array(
 		z.object({

@@ -9,6 +9,7 @@ import { TargetUrl } from "../../domain/target-url.ts";
 import type { Verdict } from "../../generated/domain/domain.g.ts";
 
 const RANGE = /^(?<repo>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
+const FILE_URL = /^file:\/\//u;
 
 const unknownFormat = (): UnknownFormat => UnknownFormat;
 const hostError = (err: Error | HostError | UnknownFormat): HostError =>
@@ -20,7 +21,7 @@ const localPathOf = (
 	Parameters<typeof git.findRoot>[0]["filepath"],
 	UnknownFormat
 > => {
-	if (raw.startsWith("file://")) {
+	if (FILE_URL.test(raw)) {
 		return Effect.try({
 			try: () => fileURLToPath(raw),
 			catch: unknownFormat,

@@ -1,26 +1,19 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { DirectoryPath } from "../../domain/directory-path.ts";
 import { NotDefined, NotValid } from "../../domain/errors.ts";
-import { Governance } from "../../domain/governance.ts";
+import {
+	governanceOf,
+	failureRule as ruleA,
+	testWorkDir as workDir,
+} from "../../domain/governance.test-support.ts";
 import type { LedgerPersistence, Rule } from "../../domain/index.ts";
 import { Ledger } from "../../domain/ledger.ts";
-import { ProbeCatalog } from "../../domain/probes.ts";
 import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { Term } from "../../domain/term.ts";
-import type { ProbesFile } from "../../generated/domain/domain.g.ts";
 import { BriefingController } from "./briefing-controller.ts";
 
-const workDir = Effect.runSync(DirectoryPath.from("/work/session"));
-const ruleA: Rule = {
-	id: "No silent catch",
-	marker: "MUST NOT",
-	group: "Failure Handling",
-	parent: "Fail fast",
-	body: "Never swallow exceptions.",
-};
 const ruleB: Rule = {
 	id: "Reuse before writing",
 	marker: "MUST",
@@ -28,28 +21,7 @@ const ruleB: Rule = {
 	parent: "Simplicity",
 	body: "Prefer existing code.",
 };
-const probesFile: ProbesFile = {
-	workflow: ["Read"],
-	acknowledgementRequest: "Ack",
-	acknowledgementSentence:
-		"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool",
-	maxTimeSeconds: 300,
-	probes: [
-		{
-			id: "Failure Handling",
-			surface: "diff",
-			tier: "fast",
-			permissions: ["review-tool"],
-			workflow: ["Check"],
-			task: "Inspect",
-		},
-	],
-};
-const governance = Governance.of(
-	{ rules: [ruleA, ruleB] },
-	ProbeCatalog.from(probesFile),
-	[ruleA, ruleB],
-);
+const governance = governanceOf([ruleA, ruleB]);
 
 const controllerFor = (read: LedgerPersistence["read"]): BriefingController =>
 	BriefingController.over({
