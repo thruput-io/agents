@@ -11,16 +11,18 @@ import type { Verdict } from "../../generated/domain/domain.g.ts";
 const RANGE = /^(?<repo>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
 const FILE_URL = /^file:\/\//u;
 
+type RepoPath = Parameters<typeof git.findRoot>[0] extends { filepath: infer F }
+	? F
+	: never;
+type GitRef = Parameters<typeof git.resolveRef>[0] extends { ref: infer R }
+	? R
+	: never;
+
 const unknownFormat = (): UnknownFormat => UnknownFormat;
 const hostError = (err: Error | HostError | UnknownFormat): HostError =>
 	HostError.adopt(err);
 
-const localPathOf = (
-	raw: string,
-): Effect.Effect<
-	Parameters<typeof git.findRoot>[0]["filepath"],
-	UnknownFormat
-> => {
+const localPathOf = (raw: string): Effect.Effect<RepoPath, UnknownFormat> => {
 	if (FILE_URL.test(raw)) {
 		return Effect.try({
 			try: () => fileURLToPath(raw),
@@ -38,13 +40,7 @@ const localPathOf = (
 const encode = (
 	url: TargetUrl,
 ): Effect.Effect<
-	readonly [
-		Parameters<typeof git.findRoot>[0]["filepath"],
-		readonly [
-			Parameters<typeof git.resolveRef>[0]["ref"],
-			Parameters<typeof git.resolveRef>[0]["ref"],
-		],
-	],
+	readonly [RepoPath, readonly [GitRef, GitRef]],
 	UnknownFormat
 > =>
 	Effect.fromNullishOr(RANGE.exec(url.address())?.groups).pipe(
@@ -59,14 +55,11 @@ const encode = (
 			return localPathOf(repo).pipe(
 				Effect.map(
 					(
-						repoPath: Parameters<typeof git.findRoot>[0]["filepath"],
-					): readonly [
-						Parameters<typeof git.findRoot>[0]["filepath"],
-						readonly [
-							Parameters<typeof git.resolveRef>[0]["ref"],
-							Parameters<typeof git.resolveRef>[0]["ref"],
-						],
-					] => [repoPath, [base, head]],
+						repoPath: RepoPath,
+					): readonly [RepoPath, readonly [GitRef, GitRef]] => [
+						repoPath,
+						[base, head],
+					],
 				),
 			);
 		}),

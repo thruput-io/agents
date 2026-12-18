@@ -63,7 +63,7 @@ class AzureHost implements Host {
 				this.client.downloadZipball(coords, baseSha),
 				this.client.downloadZipball(coords, headSha),
 			],
-			{ concurrency: "unbounded" },
+			{ concurrency: Number.POSITIVE_INFINITY },
 		);
 	}
 
@@ -86,7 +86,7 @@ class AzureHost implements Host {
 	): Effect.Effect<readonly GitPullRequestCommentThread[], Error> {
 		return Effect.all(
 			threads.map((thread) => this.client.createThread(coords, thread)),
-			{ concurrency: "unbounded" },
+			{ concurrency: Number.POSITIVE_INFINITY },
 		).pipe(
 			Effect.flatMap((created) =>
 				this.client.castVote(coords, reviewerId, vote).pipe(Effect.as(created)),

@@ -10,7 +10,7 @@ import {
 	GitPullRequestStatus,
 } from "../../generated/adapters/azure/client.g.ts";
 
-const DEV_AZURE_HOST = "dev.azure.com";
+const DEV_AZURE_ORIGIN = /^https?:\/\/dev\.azure\.com$/iu;
 const PR_PATH =
 	/^\/(?<org>[^/]+)\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<pr>[1-9]\d*)(?:\/.*)?$/u;
 const DECIMAL_RADIX = 10;
@@ -54,9 +54,7 @@ const encode = (
 		catch: unknownFormat,
 	}).pipe(
 		Effect.filterOrFail(
-			(parsed) =>
-				(parsed.protocol === "https:" || parsed.protocol === "http:") &&
-				parsed.hostname.toLowerCase() === DEV_AZURE_HOST,
+			(parsed) => DEV_AZURE_ORIGIN.test(parsed.origin),
 			unknownFormat,
 		),
 		Effect.flatMap((parsed) =>

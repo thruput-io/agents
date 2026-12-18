@@ -1,5 +1,5 @@
+import slugify from "@sindresorhus/slugify";
 import { Effect } from "effect";
-import { Anchor } from "../../domain/anchor.ts";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
 import {
 	type FileFinding,
@@ -27,7 +27,8 @@ const findingText = ([ruleId, v]: readonly [
 	LineFinding[1],
 ]): string =>
 	ruleId.format(
-		(label, slug) => `**[${label}](${RULES_URL}#${slug})**\n\n${v.description}`,
+		(label) =>
+			`**[${label}](${RULES_URL}#${slugify(label.replaceAll("'", ""))})**\n\n${v.description}`,
 	);
 
 const toComment = ([
@@ -65,24 +66,11 @@ const summaryFor = (
 	});
 };
 
-const toState = (verdict: Verdict): VerdictState => {
-	if (verdict.type === "violation") {
-		if ("line" in verdict.anchor && typeof verdict.anchor.line === "number") {
-			return VerdictState.violation(verdict, Anchor.line(verdict.anchor));
-		}
-		return VerdictState.violation(verdict, Anchor.file(verdict.anchor));
-	}
-	if (verdict.type === "clean") {
-		return VerdictState.clean(verdict);
-	}
-	return VerdictState.notApplicable(verdict);
-};
-
 const buildBody = (
 	sha: PullRequest["head"]["sha"],
 	verdicts: readonly Verdict[],
 ): PullsCreateReviewBody => {
-	const reviewed = ReviewVerdicts.of(verdicts.map(toState));
+	const reviewed = ReviewVerdicts.of(verdicts.map(VerdictState.from));
 	return {
 		[COMMIT_ID_KEY]: sha,
 		event: reviewed.outcome({

@@ -14,6 +14,9 @@ import {
 	PullRequestState,
 } from "../../generated/adapters/github/client.g.ts";
 
+type BaseSha = PullRequest extends { base: { sha: infer S } } ? S : never;
+type HeadSha = PullRequest extends { head: { sha: infer S } } ? S : never;
+
 const GITHUB_PR =
 	/^https?:\/\/github\.com\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pull\/(?<num>[1-9]\d*)(?:\/.*)?$/iu;
 const DECIMAL_RADIX = 10;
@@ -49,10 +52,7 @@ const encode = (
 
 const checkReviewable = (
 	pr: PullRequest,
-): Effect.Effect<
-	readonly [PullRequest["base"]["sha"], PullRequest["head"]["sha"]],
-	NotReviewable
-> => {
+): Effect.Effect<readonly [BaseSha, HeadSha], NotReviewable> => {
 	if (pr.state !== PullRequestState.open || pr.mergeable_state === "dirty") {
 		return Effect.fail(Refused);
 	}
@@ -71,7 +71,7 @@ const decode = (
 	url: TargetUrl,
 	fetched: Effect.Effect<PullRequest, Error>,
 	load: (
-		refs: readonly [PullRequest["base"]["sha"], PullRequest["head"]["sha"]],
+		refs: readonly [BaseSha, HeadSha],
 	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
 ): Effect.Effect<PackagedChange, NotReviewable> =>
 	fetched.pipe(

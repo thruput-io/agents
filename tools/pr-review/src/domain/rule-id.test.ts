@@ -2,19 +2,15 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { RuleId } from "./rule-id.ts";
 
-const toLink = (id: RuleId): string =>
-	id.format((label, slug) => `[${label}](https://thruput.se/agents/#${slug})`);
+it("RuleId compares equality and passes its label to a renderer", () => {
+	const id = RuleId.of("Tell, don't ask");
 
-it("RuleId.format renders the unslugged label and apostrophe-stripped slug", () => {
-	const formatted = [
-		RuleId.of("No silent catch"),
-		RuleId.of("Tell, don't ask"),
-		RuleId.of("Integration Tests Are Black-Box"),
-	].map(toLink);
-
-	assert.deepEqual(formatted, [
-		"[No silent catch](https://thruput.se/agents/#no-silent-catch)",
-		"[Tell, don't ask](https://thruput.se/agents/#tell-dont-ask)",
-		"[Integration Tests Are Black-Box](https://thruput.se/agents/#integration-tests-are-black-box)",
-	]);
+	assert.deepEqual(
+		[
+			id.sameAs(RuleId.of("Tell, don't ask")),
+			id.sameAs(RuleId.of("No silent catch")),
+			id.format((label) => label),
+		],
+		[true, false, "Tell, don't ask"],
+	);
 });

@@ -7,7 +7,9 @@ import { PageBody } from "../../generated/client/review-tool-probe.g.ts";
 import type { ProbeId } from "../../generated/domain/domain.g.ts";
 import { decode as decodeProbe } from "./instructions-request.ts";
 
-const stepsTo = (page: z.output<typeof PageBody>["page"]): readonly Forward[] =>
+const stepsTo = (
+	page: z.output<typeof PageBody.shape.page>,
+): readonly Forward[] =>
 	Array.from({ length: Number(page) }, (): Forward => Forward.create());
 
 const decode = (

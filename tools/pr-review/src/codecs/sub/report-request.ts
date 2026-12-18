@@ -26,8 +26,20 @@ const anchorFrom = (raw: string): readonly [LedgerAnchor, Anchor] => {
 	return [data, Anchor.file(data)];
 };
 
+const isViolationReport = (
+	raw: z.output<typeof ReportBody>,
+): raw is z.output<(typeof ReportBody.options)[0]> =>
+	Object.hasOwn(raw, ReportBody.options[0].keyof().enum.anchor);
+
+const isCleanReport = (
+	raw:
+		| z.output<(typeof ReportBody.options)[1]>
+		| z.output<(typeof ReportBody.options)[2]>,
+): raw is z.output<(typeof ReportBody.options)[1]> =>
+	raw.verdict === ReportBody.options[1].shape.verdict.value;
+
 const verdictFromReport = (raw: z.output<typeof ReportBody>): VerdictState => {
-	if ("anchor" in raw) {
+	if (isViolationReport(raw)) {
 		const [anchorData, anchor] = anchorFrom(raw.anchor);
 		return VerdictState.violation(
 			Violation.decode({
@@ -40,7 +52,7 @@ const verdictFromReport = (raw: z.output<typeof ReportBody>): VerdictState => {
 		);
 	}
 
-	if (raw.verdict === ReportBody.options[1].shape.verdict.value) {
+	if (isCleanReport(raw)) {
 		return VerdictState.clean(
 			Clean.decode({
 				ruleId: raw.rule,
