@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import type { z } from "zod";
 import { NotValid } from "../../domain/errors.ts";
 import { Session } from "../../domain/session.ts";
-import { InstructionsBody } from "../../generated/client/review-tool-probe.g.ts";
+import type { InstructionsBody } from "../../generated/client/review-tool-probe.g.ts";
 import { ProbeId } from "../../generated/domain/domain.g.ts";
 
 const decode = (
@@ -12,7 +12,7 @@ const decode = (
 	raw.pipe(
 		Effect.mapError((): NotValid => NotValid),
 		Effect.flatMap((parsed: z.output<typeof InstructionsBody>) => {
-			const handle = InstructionsBody.decode(parsed).probe;
+			const handle = parsed.probe;
 			const [name = "", directory = ""] = Buffer.from(handle, "base64url")
 				.toString()
 				.split("\n");

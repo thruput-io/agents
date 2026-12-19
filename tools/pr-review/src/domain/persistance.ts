@@ -1,6 +1,5 @@
 import type { Effect } from "effect";
 import type { HostError, NotValid } from "./errors.ts";
-import type { Ledger } from "./ledger.ts";
 import type { PackagedChange } from "./packaged-change.ts";
 import type { Session } from "./session.ts";
 import type { Surface } from "./surface.ts";
@@ -19,7 +18,6 @@ interface Persistence<
 	) => Effect.Effect<Written, WriteErr>;
 }
 
-type LedgerPersistence = Persistence<Ledger>;
 type ChangePersistence = Persistence<
 	Surface,
 	PackagedChange,
@@ -28,4 +26,4 @@ type ChangePersistence = Persistence<
 	HostError
 >;
 
-export type { ChangePersistence, LedgerPersistence };
+export type { ChangePersistence };

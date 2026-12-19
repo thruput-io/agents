@@ -88,13 +88,4 @@ const encode = (
 ): Effect.Effect<PullsCreateReviewBody, HostError> =>
 	Effect.succeed(buildBody(rawPull.head.sha, verdicts));
 
-const decode = (
-	posted: Effect.Effect<PullRequestReview, Error | HostError | UnknownFormat>,
-	verdicts: readonly Verdict[],
-): Effect.Effect<readonly Verdict[], HostError> =>
-	posted.pipe(
-		Effect.mapError(hostError),
-		Effect.map((): readonly Verdict[] => verdicts),
-	);
-
-export { decode, encode };
+export { encode };

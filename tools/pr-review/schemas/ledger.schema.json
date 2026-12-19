@@ -5,6 +5,10 @@
 	"type": "object",
 	"additionalProperties": false,
 	"properties": {
+		"group": {
+			"description": "The rule group this ledger belongs to",
+			"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/Group"
+		},
 		"verdicts": {
 			"description": "The judged rules, in the order they were judged",
 			"type": "array",
@@ -13,7 +17,7 @@
 			}
 		}
 	},
-	"required": ["verdicts"],
+	"required": ["group", "verdicts"],
 	"$defs": {
 		"LedgerRuleId": {
 			"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/RuleId"

@@ -162,16 +162,4 @@ const encode = (
 	] as const);
 };
 
-const decode = (
-	posted: Effect.Effect<
-		readonly GitPullRequestCommentThread[],
-		Error | HostError | UnknownFormat
-	>,
-	verdicts: readonly Verdict[],
-): Effect.Effect<readonly Verdict[], HostError> =>
-	posted.pipe(
-		Effect.mapError(hostError),
-		Effect.map((): readonly Verdict[] => verdicts),
-	);
-
-export { decode, encode };
+export { encode };

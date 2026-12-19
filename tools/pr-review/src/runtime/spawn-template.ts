@@ -51,7 +51,10 @@ class SpawnTemplate {
 
 	static from(spec: SpawnInput): SpawnTemplate {
 		const [bin, ...args] = spec.template;
-		const binary = bin ?? String();
+		let binary = String();
+		if (bin !== undefined) {
+			binary = bin;
+		}
 		let envVars: Readonly<Record<string, string>> = {};
 		if (spec.env !== undefined) {
 			envVars = spec.env;
@@ -85,10 +88,13 @@ class SpawnTemplate {
 	permissionsFor(requested: DomainPermissions): readonly string[] {
 		return requested
 			.all()
-			.flatMap(
-				(permission: ProbePermission): readonly string[] =>
-					this.permissions.get(permission) ?? [],
-			);
+			.flatMap((permission: ProbePermission): readonly string[] => {
+				const found = this.permissions.get(permission);
+				if (found === undefined) {
+					return [];
+				}
+				return found;
+			});
 	}
 }
 

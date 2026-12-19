@@ -1,21 +1,11 @@
 import { Effect } from "effect";
-import { Archive } from "../../domain/archive.ts";
-import {
-	HostError,
-	Refused,
-	TooLarge,
-	UnknownFormat,
-} from "../../domain/errors.ts";
+import { Refused, TooLarge, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
-import { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 import {
 	type PullRequest,
 	PullRequestState,
 } from "../../generated/adapters/github/client.g.ts";
-
-type BaseSha = PullRequest extends { base: { sha: infer S } } ? S : never;
-type HeadSha = PullRequest extends { head: { sha: infer S } } ? S : never;
 
 const GITHUB_PR =
 	/^https?:\/\/github\.com\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pull\/(?<num>[1-9]\d*)(?:\/.*)?$/iu;
@@ -23,8 +13,6 @@ const DECIMAL_RADIX = 10;
 const MAX_FILES = 100;
 const MAX_ADDED = 2000;
 const MAX_DIFF = 4000;
-
-const hostError = (err: Error): HostError => HostError.fromCause(err);
 
 const encode = (
 	url: TargetUrl,
@@ -50,9 +38,9 @@ const encode = (
 		}),
 	);
 
-const checkReviewable = (
+const decode = (
 	pr: PullRequest,
-): Effect.Effect<readonly [BaseSha, HeadSha], NotReviewable> => {
+): Effect.Effect<readonly [string, string], NotReviewable> => {
 	if (pr.state !== PullRequestState.open || pr.mergeable_state === "dirty") {
 		return Effect.fail(Refused);
 	}
@@ -66,19 +54,5 @@ const checkReviewable = (
 	}
 	return Effect.succeed([pr.base.sha, pr.head.sha] as const);
 };
-
-const decode = (
-	url: TargetUrl,
-	fetched: Effect.Effect<PullRequest, Error>,
-	load: (
-		refs: readonly [BaseSha, HeadSha],
-	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
-): Effect.Effect<PackagedChange, NotReviewable> =>
-	fetched.pipe(
-		Effect.mapError(hostError),
-		Effect.flatMap(checkReviewable),
-		Effect.flatMap((refs) => Archive.loadPair(url, () => load(refs))),
-		Effect.map(PackagedChange.fromPair),
-	);
 
 export { decode, encode };

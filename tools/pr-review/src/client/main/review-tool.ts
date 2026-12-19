@@ -7,7 +7,6 @@ import { MainController } from "../../controller/main/main-controller.ts";
 import type { Governance } from "../../domain/index.ts";
 import { surfaceStore } from "../../persistence/disk/surface-store.ts";
 import { loadGovernance } from "../../persistence/governance.ts";
-import { ledgerPersistence } from "../../persistence/ledger.ts";
 import { AgentFactory } from "../../runtime/agent-factory.ts";
 import { readEnv } from "../common/env.ts";
 import { type Printed, run } from "../common/runner.ts";
@@ -33,7 +32,6 @@ const printed: Printed = await Effect.runPromise(
 			MainController.over({
 				host: Hosts.create(gh, ado),
 				changes: surfaceStore,
-				ledgers: ledgerPersistence,
 				governance,
 				reconciler: AgentFactory.reconciler({ ackSeconds, maxSeconds }),
 			}),

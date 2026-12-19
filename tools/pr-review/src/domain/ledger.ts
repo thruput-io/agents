@@ -1,113 +1,63 @@
 import { Effect } from "effect";
-import type {
-	Ledger as LedgerData,
-	ProbeId,
-	Rule,
-	Rules,
-	Verdict,
-} from "../generated/domain/domain.g.ts";
+import type { Group } from "../generated/domain/domain.g.ts";
+import { AllRules } from "./all-rules.ts";
 import { NotAssigned } from "./errors.ts";
-import { isAssigned, unjudgedIn, verdictsOf } from "./ledger-rules.ts";
-import { Posting } from "./posting.ts";
-import { ProbeStanding } from "./probe-standing.ts";
-import type { TargetUrl } from "./target-url.ts";
+import type { RuleId } from "./rule-id.ts";
+import type { ValidAnchor } from "./surface.ts";
+import {
+	Clean,
+	type Description,
+	NotApplicable,
+	type Verdict,
+	Violation,
+} from "./verdict.ts";
 
-class Ledger {
-	private readonly targetUrl: TargetUrl;
-	private readonly postingState: Posting;
-	private readonly byProbe: Readonly<Record<string, readonly Verdict[]>>;
+interface Reporter {
+	clean(): Ledger;
+	notApplicable(): Ledger;
+	violation(anchor: ValidAnchor, description: Description): Ledger;
+}
 
-	private constructor(
-		[targetUrl, postingState]: readonly [TargetUrl, Posting],
-		byProbe: Readonly<Record<string, readonly Verdict[]>>,
-	) {
-		this.targetUrl = targetUrl;
-		this.postingState = postingState;
-		this.byProbe = Object.freeze({ ...byProbe });
+interface Ledger {
+	report(ruleId: RuleId): Effect.Effect<Reporter, NotAssigned>;
+}
+
+class LedgerImpl implements Ledger {
+	private readonly group: Group;
+	private readonly verdicts: readonly Verdict[];
+
+	private constructor(group: Group, verdicts: readonly Verdict[]) {
+		this.group = group;
+		this.verdicts = Object.freeze([...verdicts]);
 		Object.freeze(this);
 	}
 
-	static prepared(targetUrl: TargetUrl): Ledger {
-		return new Ledger([targetUrl, Posting.pending], {});
+	static of(group: Group): LedgerImpl {
+		return new LedgerImpl(group, []);
 	}
 
-	static assemble(
-		state: readonly [TargetUrl, Posting],
-		byProbe: Readonly<Record<string, readonly Verdict[]>>,
-	): Ledger {
-		return new Ledger(state, byProbe);
-	}
-
-	probeLedgers(): readonly (readonly [string, LedgerData])[] {
-		return Object.entries(this.byProbe).map(([probe, verdicts]) => [
-			probe,
-			{ verdicts: [...verdicts] },
-		]);
-	}
-
-	target(): TargetUrl {
-		return this.targetUrl;
-	}
-
-	posting(): Posting {
-		return this.postingState;
-	}
-
-	verdicts(): readonly Verdict[] {
-		return Object.values(this.byProbe).flat();
-	}
-
-	unjudged(rules: Rules): readonly Rule[] {
-		return unjudgedIn(rules.rules, this.verdicts());
-	}
-
-	private withProbe(probe: ProbeId, verdicts: readonly Verdict[]): Ledger {
-		return new Ledger([this.targetUrl, this.postingState], {
-			...this.byProbe,
-			[probe]: verdicts,
-		});
-	}
-
-	private withPosting(posting: Posting): Ledger {
-		return new Ledger([this.targetUrl, posting], this.byProbe);
-	}
-
-	report(
-		probe: ProbeId,
-		verdict: Verdict,
-		rules: Rules,
-	): Effect.Effect<Ledger, NotAssigned> {
-		if (!isAssigned(probe, verdict, rules)) {
+	report(ruleId: RuleId): Effect.Effect<Reporter, NotAssigned> {
+		const isAssigned = AllRules.isAssigned(this.group, ruleId);
+		const isReported = this.verdicts.some((verdict) => verdict.isFor(ruleId));
+		if (!isAssigned || isReported) {
 			return Effect.fail(NotAssigned);
 		}
-		return Effect.succeed(
-			this.withProbe(probe, [...verdictsOf(this.byProbe, probe), verdict]),
-		);
-	}
-
-	posted(): Ledger {
-		return this.withPosting(Posting.posted);
-	}
-
-	failed(): Ledger {
-		return this.withPosting(Posting.failed);
-	}
-
-	whenNotPosted<E>(
-		action: () => Effect.Effect<void, E>,
-	): Effect.Effect<void, E> {
-		return this.postingState.whenNotPosted(action);
-	}
-
-	status(probe: ProbeId, rules: Rules, maxTimeSeconds: number): ProbeStanding {
-		const owned = rules.rules.filter((rule) => rule.group === probe);
-		const left = unjudgedIn(owned, verdictsOf(this.byProbe, probe));
-		return ProbeStanding.of(
-			left,
-			[Math.max(0, owned.length - left.length), owned.length],
-			maxTimeSeconds,
-		);
+		return Effect.succeed<Reporter>({
+			clean: (): Ledger =>
+				new LedgerImpl(this.group, this.verdicts.concat(Clean.of(ruleId))),
+			notApplicable: (): Ledger =>
+				new LedgerImpl(
+					this.group,
+					this.verdicts.concat(NotApplicable.of(ruleId)),
+				),
+			violation: (anchor: ValidAnchor, description: Description): Ledger =>
+				new LedgerImpl(
+					this.group,
+					this.verdicts.concat(Violation.of(ruleId, anchor, description)),
+				),
+		});
 	}
 }
 
-export { Ledger };
+export type { Ledger, Reporter };
+export { LedgerImpl };

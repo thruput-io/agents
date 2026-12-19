@@ -24,13 +24,6 @@ import { loadGovernance } from "./governance.ts";
 import { ledgerPersistence } from "./ledger.ts";
 import { readType, writeType } from "./persistance.ts";
 
-const zipOf = (files: Record<string, string>): Uint8Array =>
-	zipSync(
-		Object.fromEntries(
-			Object.entries(files).map(([name, text]) => [name, strToU8(text)]),
-		),
-	);
-
 const lineVerdict = {
 	ruleId: "R1",
 	type: "violation" as const,
@@ -83,8 +76,8 @@ const prepareSession = async (
 	const url = TargetUrl.of("/repos/change.git@main..feature");
 	const change = PackagedChange.of(
 		url,
-		Archive.of(zipOf({ "a.ts": "old\n" })),
-		Archive.of(zipOf({ "a.ts": "new\n" })),
+		Archive.of(zipSync({ "a.ts": strToU8("old\n") })),
+		Archive.of(zipSync({ "a.ts": strToU8("new\n") })),
 	);
 	const session = await Effect.runPromise(
 		surfaceStore.write(workspace.sessionDir(url), change),

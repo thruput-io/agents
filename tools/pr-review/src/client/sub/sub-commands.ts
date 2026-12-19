@@ -28,6 +28,7 @@ import {
 	reportCommandOf,
 	rulesCommandOf,
 } from "../common/command-line.ts";
+import type { ProbeHandle } from "../common/probe-handle.ts";
 import type { Commands } from "../common/runner.ts";
 
 type Answered = Effect.Effect<Answer, Answer>;
@@ -54,7 +55,7 @@ const probeUsage: readonly string[] = Object.values(document.paths)
 	.map((entry) => entry.put.description);
 
 const briefingCommands = (
-	probeHandle: string,
+	probeHandle: ProbeHandle,
 	briefing: BriefingActions,
 ): Commands => ({
 	instructions: (): Answered =>
@@ -82,7 +83,7 @@ const briefingCommands = (
 });
 
 const pagingCommands = (
-	probeHandle: string,
+	probeHandle: ProbeHandle,
 	paging: PagingActions,
 ): Commands => ({
 	page: (commandArguments: Arguments): Answered =>
@@ -94,7 +95,7 @@ const pagingCommands = (
 });
 
 const progressCommands = (
-	probeHandle: string,
+	probeHandle: ProbeHandle,
 	{ briefing, progress }: Pick<SubControllers, "briefing" | "progress">,
 ): Commands => ({
 	ack: (commandArguments: Arguments): Answered =>
@@ -123,7 +124,7 @@ const progressCommands = (
 });
 
 const subTool = (
-	probeHandle: string,
+	probeHandle: ProbeHandle,
 	controllers: SubControllers,
 ): Commands => ({
 	...briefingCommands(probeHandle, controllers.briefing),

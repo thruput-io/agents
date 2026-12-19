@@ -1,8 +1,6 @@
 import { Effect } from "effect";
-import { Archive } from "../../domain/archive.ts";
 import { HostError, Refused, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
-import { PackagedChange } from "../../domain/packaged-change.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
 import {
 	type GitPullRequest,
@@ -16,7 +14,6 @@ const PR_PATH =
 const DECIMAL_RADIX = 10;
 
 const unknownFormat = (): UnknownFormat => UnknownFormat;
-const hostError = (err: Error): HostError => HostError.fromCause(err);
 
 const decodeSegment = (raw: string): Effect.Effect<string, UnknownFormat> =>
 	Effect.try({
@@ -65,7 +62,7 @@ const encode = (
 		Effect.flatMap(decodeGroups),
 	);
 
-const checkReviewable = (
+const decode = (
 	pr: GitPullRequest,
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
 	const headSha = pr.lastMergeSourceCommit?.commitId;
@@ -83,19 +80,5 @@ const checkReviewable = (
 	}
 	return Effect.succeed([baseSha, headSha] as const);
 };
-
-const decode = (
-	url: TargetUrl,
-	fetched: Effect.Effect<GitPullRequest, Error>,
-	load: (
-		refs: readonly [string, string],
-	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
-): Effect.Effect<PackagedChange, NotReviewable> =>
-	fetched.pipe(
-		Effect.mapError(hostError),
-		Effect.flatMap(checkReviewable),
-		Effect.flatMap((refs) => Archive.loadPair(url, () => load(refs))),
-		Effect.map(PackagedChange.fromPair),
-	);
 
 export { decode, encode };

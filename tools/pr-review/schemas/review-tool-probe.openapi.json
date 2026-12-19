@@ -68,16 +68,6 @@
 								}
 							}
 						}
-					},
-					"default": {
-						"description": "Why rules failed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/GatedFailure"
-								}
-							}
-						}
 					}
 				}
 			}
@@ -270,9 +260,7 @@
 				"minLength": 1
 			},
 			"Anchor": {
-				"description": "Where on the surface a violation is reported, as filename:line-number",
-				"type": "string",
-				"pattern": "^[^:\\r\\n]+:[1-9][0-9]*$"
+				"$ref": "./ledger.schema.json#/$defs/LedgerAnchor"
 			},
 			"AskedPage": {
 				"description": "The 1-based page number asked for, as written on the command line",
@@ -297,6 +285,9 @@
 							"rule": {
 								"$ref": "#/components/schemas/RuleId"
 							},
+							"verdict": {
+								"const": "violation"
+							},
 							"anchor": {
 								"$ref": "#/components/schemas/Anchor"
 							},
@@ -304,7 +295,7 @@
 								"$ref": "#/components/schemas/ViolationDescription"
 							}
 						},
-						"required": ["rule", "anchor", "description"],
+						"required": ["rule", "verdict", "anchor", "description"],
 						"additionalProperties": false
 					},
 					{
@@ -370,22 +361,6 @@
 				"description": "What a term means",
 				"type": "string",
 				"minLength": 1
-			},
-			"GatedFailure": {
-				"description": "Why an acknowledgement-gated command failed",
-				"type": "object",
-				"properties": {
-					"failure": {
-						"type": "string",
-						"enum": ["notValid", "notAcknowledged"]
-					},
-					"details": {
-						"type": "string",
-						"minLength": 1
-					}
-				},
-				"required": ["failure"],
-				"additionalProperties": false
 			},
 			"Instructions": {
 				"description": "What a sub agent is told to do",
