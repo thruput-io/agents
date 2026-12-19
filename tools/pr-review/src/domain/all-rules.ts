@@ -1,14 +1,27 @@
 import type { Group, Rule, Rules } from "../generated/domain/domain.g.ts";
 import { RuleId } from "./rule-id.ts";
 
-class AllRules {
-	private static readonly entries: readonly Rule[] = [];
+let entries: readonly Rule[] = [];
 
-	static isAssigned(group: Group, ruleId: RuleId): boolean {
-		return AllRules.entries.some(
-			(rule) => rule.group === group && RuleId.of(rule.id).sameAs(ruleId),
+const AllRules = {
+	use(rules: Rules): void {
+		entries = rules.rules;
+	},
+
+	forGroup(group: Group): readonly Rule[] {
+		return entries.filter((rule: Rule) => rule.group === group);
+	},
+
+	groups(): readonly Group[] {
+		return [...new Set(entries.map((rule: Rule) => rule.group))];
+	},
+
+	isAssigned(group: Group, ruleId: RuleId): boolean {
+		return entries.some(
+			(rule: Rule) =>
+				rule.group === group && RuleId.of(rule.id).sameAs(ruleId),
 		);
-	}
-}
+	},
+};
 
 export { AllRules };

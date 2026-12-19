@@ -16,7 +16,6 @@ import type {
 	PageDefaultResponse,
 	ReportDefaultResponse,
 	Rules200Response,
-	RulesDefaultResponse,
 	UsageLine,
 } from "../../generated/client/review-tool-probe.g.ts";
 
@@ -46,7 +45,6 @@ type Answer =
 	| Ack200Response
 	| AckDefaultResponse
 	| Rules200Response
-	| RulesDefaultResponse
 	| Define200Response
 	| DefineDefaultResponse
 	| Page200Response

@@ -13,9 +13,9 @@ import type { PagingController } from "../../controller/sub/paging-controller.ts
 import type { ProgressController } from "../../controller/sub/progress-controller.ts";
 import type {
 	Instructions,
+	Ledger,
 	NotValid,
 	Probe,
-	ProbeStanding,
 	Session,
 } from "../../domain/index.ts";
 import { type Answer, helpAnswer } from "../common/answer.ts";
@@ -32,7 +32,7 @@ import type { ProbeHandle } from "../common/probe-handle.ts";
 import type { Commands } from "../common/runner.ts";
 
 type Answered = Effect.Effect<Answer, Answer>;
-type Standing = Effect.Effect<ProbeStanding, Instructions | NotValid>;
+type Standing = Effect.Effect<readonly [Ledger, number], Instructions | NotValid>;
 
 type BriefingActions = Pick<
 	BriefingController,

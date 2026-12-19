@@ -28,7 +28,6 @@ const failureOf = (printed: string): string =>
 const StatusOutput = z.object({
 	session: z.string(),
 	remaining: z.array(z.string()),
-	posting: z.enum(["pending", "posted", "failed"]),
 });
 
 it("prepare fails with workdirFailed without creating a nonexistent workdir", () => {

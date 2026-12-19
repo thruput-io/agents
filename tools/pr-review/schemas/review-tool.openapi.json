@@ -178,11 +178,6 @@
 				"type": "string",
 				"minLength": 1
 			},
-			"PostingState": {
-				"description": "Whether posting the review is pending, posted, or failed",
-				"type": "string",
-				"enum": ["pending", "posted", "failed"]
-			},
 			"PrepareArguments": {
 				"description": "JSON payload given to prepare: target URL, workdir path, and spawn template with model and permission mappings",
 				"type": "object",
@@ -233,12 +228,9 @@
 						"items": {
 							"$ref": "#/components/schemas/RuleId"
 						}
-					},
-					"posting": {
-						"$ref": "#/components/schemas/PostingState"
 					}
 				},
-				"required": ["session", "remaining", "posting"]
+				"required": ["session", "remaining"]
 			},
 			"Session": {
 				"description": "What prepare answers for a review, and what status takes to find it again",

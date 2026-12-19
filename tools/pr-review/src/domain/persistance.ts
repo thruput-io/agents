@@ -1,21 +1,38 @@
 import type { Effect } from "effect";
+import type { Group, Rule } from "../generated/domain/domain.g.ts";
 import type { HostError, NotValid } from "./errors.ts";
+import type { Ledger } from "./ledger.ts";
 import type { PackagedChange } from "./packaged-change.ts";
+import type { Review } from "./review.ts";
 import type { Session } from "./session.ts";
 import type { Surface } from "./surface.ts";
 
 interface Persistence<
-	ReadValue,
-	WriteValue = ReadValue,
-	Written = ReadValue,
+	Read,
+	Write = Read,
+	Written = Write,
 	ReadErr = NotValid,
 	WriteErr = NotValid,
 > {
-	readonly read: (session: Session) => Effect.Effect<ReadValue, ReadErr>;
+	readonly read: (session: Session) => Effect.Effect<Read, ReadErr>;
 	readonly write: (
 		session: Session,
-		value: WriteValue,
+		value: Write,
 	) => Effect.Effect<Written, WriteErr>;
+}
+
+interface LedgerPersistence {
+	readonly readProbe: (
+		session: Session,
+		group: Group,
+	) => Effect.Effect<Ledger, NotValid>;
+	readonly writeProbe: (
+		session: Session,
+		ledger: Ledger,
+	) => Effect.Effect<Ledger, NotValid>;
+	readonly readAll: (
+		session: Session,
+	) => Effect.Effect<readonly [readonly Rule[], Review], NotValid>;
 }
 
 type ChangePersistence = Persistence<
@@ -26,4 +43,4 @@ type ChangePersistence = Persistence<
 	HostError
 >;
 
-export type { ChangePersistence };
+export type { ChangePersistence, LedgerPersistence };

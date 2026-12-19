@@ -5,16 +5,14 @@ import { decode as decodeAck } from "../../codecs/sub/ack-request.ts";
 import { decode as decodeDefine } from "../../codecs/sub/define-request.ts";
 import { decode as decodeInstructions } from "../../codecs/sub/instructions-request.ts";
 import { decode as decodePage } from "../../codecs/sub/page-request.ts";
-import {
-	type ReportRequest,
-	decode as decodeReport,
-} from "../../codecs/sub/report-request.ts";
+import { decode as decodeReport } from "../../codecs/sub/report-request.ts";
 import { decode as decodeRules } from "../../codecs/sub/rules-request.ts";
 import type {
 	AcknowledgementSentence,
 	Forward,
 	NotValid,
 	Probe,
+	ReportRequest,
 	Session,
 	Term,
 	WorkdirFailed,

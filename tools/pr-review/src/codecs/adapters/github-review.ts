@@ -1,91 +1,40 @@
-import slugify from "@sindresorhus/slugify";
 import { Effect } from "effect";
-import { HostError, type UnknownFormat } from "../../domain/errors.ts";
-import {
-	type FileFinding,
-	type LineFinding,
-	ReviewVerdicts,
-} from "../../domain/review-verdicts.ts";
-import { VerdictState } from "../../domain/verdict.ts";
+import { ReviewTemplates } from "../../adapters/shared/review-templates.ts";
+import type { HostError } from "../../domain/errors.ts";
+import type { LineViolation, Review } from "../../domain/review.ts";
 import {
 	type PullRequest,
-	type PullRequestReview,
 	type PullsCreateReviewBody,
 	type PullsCreateReviewBodyCommentsItem,
 	PullsCreateReviewBodyEvent,
 } from "../../generated/adapters/github/client.g.ts";
-import type { Verdict } from "../../generated/domain/domain.g.ts";
 
-const RULES_URL = "https://thruput.se/agents/";
 const COMMIT_ID_KEY = "commit_id";
-
-const hostError = (err: Error | HostError | UnknownFormat): HostError =>
-	HostError.adopt(err);
-
-const findingText = ([ruleId, v]: readonly [
-	LineFinding[0],
-	LineFinding[1],
-]): string =>
-	ruleId.format(
-		(label) =>
-			`**[${label}](${RULES_URL}#${slugify(label.replaceAll("'", ""))})**\n\n${v.description}`,
-	);
 
 const toComment = ([
 	ruleId,
-	v,
 	anchor,
-]: LineFinding): PullsCreateReviewBodyCommentsItem => ({
-	path: anchor.file,
-	line: anchor.line,
-	side: "RIGHT",
-	body: findingText([ruleId, v]),
-});
-
-const fileLine = ([ruleId, v, anchor]: FileFinding): string =>
-	`- \`${anchor.file}\`: ${findingText([ruleId, v])}`;
-
-const summaryFor = (
-	sha: PullRequest["head"]["sha"],
-	reviewed: ReviewVerdicts,
-): string => {
-	const total = reviewed.all().length;
-	const violations =
-		reviewed.lineViolations().length + reviewed.fileViolations().length;
-	return reviewed.outcome({
-		approve: () =>
-			`**Verdict: approve**\n\n${total} rules checked at ${sha} against [the rules](${RULES_URL}): 0 violations.`,
-		requestChanges: () => {
-			const header = `**Verdict: request-changes**\n\n${total} rules checked at ${sha} against [the rules](${RULES_URL}): ${violations} violations.`;
-			const fileLines = reviewed.fileViolations().map(fileLine);
-			if (fileLines.length === 0) {
-				return header;
-			}
-			return `${header}\n\n${fileLines.join("\n")}`;
-		},
-	});
-};
-
-const buildBody = (
-	sha: PullRequest["head"]["sha"],
-	verdicts: readonly Verdict[],
-): PullsCreateReviewBody => {
-	const reviewed = ReviewVerdicts.of(verdicts.map(VerdictState.from));
-	return {
-		[COMMIT_ID_KEY]: sha,
-		event: reviewed.outcome({
-			approve: () => PullsCreateReviewBodyEvent.APPROVE,
-			requestChanges: () => PullsCreateReviewBodyEvent.REQUEST_CHANGES,
-		}),
-		body: summaryFor(sha, reviewed),
-		comments: reviewed.lineViolations().map(toComment),
-	};
-};
+	description,
+]: LineViolation): PullsCreateReviewBodyCommentsItem =>
+	anchor.format(({ file, line }) => ({
+		path: file,
+		line,
+		side: "RIGHT",
+		body: ReviewTemplates.finding(ruleId, description),
+	}));
 
 const encode = (
 	rawPull: PullRequest,
-	verdicts: readonly Verdict[],
+	review: Review,
 ): Effect.Effect<PullsCreateReviewBody, HostError> =>
-	Effect.succeed(buildBody(rawPull.head.sha, verdicts));
+	Effect.succeed({
+		[COMMIT_ID_KEY]: rawPull.head.sha,
+		event: review.outcome({
+			approve: () => PullsCreateReviewBodyEvent.APPROVE,
+			requestChanges: () => PullsCreateReviewBodyEvent.REQUEST_CHANGES,
+		}),
+		body: ReviewTemplates.githubSummary(rawPull.head.sha, review),
+		comments: review.lineViolations().map(toComment),
+	});
 
 export { encode };

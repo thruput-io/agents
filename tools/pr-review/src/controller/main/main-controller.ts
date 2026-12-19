@@ -11,7 +11,6 @@ import type {
 	NotStarted,
 	NotValid,
 	PackagedChange,
-	Posting,
 	Rule,
 	Session,
 } from "../../domain/index.ts";
@@ -66,15 +65,10 @@ class MainController {
 
 	status(
 		session: Session,
-	): Effect.Effect<
-		readonly [DirectoryPath, readonly Rule[], Posting],
-		NotValid
-	> {
-		const rules = this.ports.governance.rules();
+	): Effect.Effect<readonly [DirectoryPath, readonly Rule[]], NotValid> {
 		const probes = this.ports.governance.probes();
-		return this.ports.ledgers.read(session).pipe(
-			Effect.flatMap((ledger) => {
-				const unjudged = ledger.unjudged(rules);
+		return this.ports.ledgers.readAll(session).pipe(
+			Effect.flatMap(([unjudged]) => {
 				const pendingGroups = new Set(unjudged.map((r) => r.group));
 				const pendingProbes = probes
 					.launchTargets()
@@ -86,13 +80,7 @@ class MainController {
 						pendingProbes,
 						probes.maxTimeSeconds(),
 					)
-					.pipe(
-						Effect.as([
-							session.directory(),
-							unjudged,
-							ledger.posting(),
-						] as const),
-					);
+					.pipe(Effect.as([session.directory(), unjudged] as const));
 			}),
 		);
 	}

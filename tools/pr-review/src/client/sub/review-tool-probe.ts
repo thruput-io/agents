@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { resolve } from "node:path";
 import process from "node:process";
 import { Effect } from "effect";
 import { Hosts } from "../../adapters/hosts.ts";
@@ -6,9 +7,11 @@ import { AccessToken } from "../../adapters/hosts-auth.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
 import { ProgressController } from "../../controller/sub/progress-controller.ts";
+import { DirectoryPath } from "../../domain/directory-path.ts";
 import type { Governance } from "../../domain/index.ts";
 import { surfaceStore } from "../../persistence/disk/surface-store.ts";
 import { loadGovernance } from "../../persistence/governance.ts";
+import { ledgerPersistence } from "../../persistence/ledger.ts";
 import { AgentFactory } from "../../runtime/agent-factory.ts";
 import { readEnv } from "../common/env.ts";
 import { ProbeHandle } from "../common/probe-handle.ts";
@@ -22,7 +25,10 @@ const host: Hosts = Hosts.create(
 const probeHandle: ProbeHandle = ProbeHandle.from(
 	await Effect.runPromise(readEnv("REVIEW_PROBE")),
 );
-const governance: Governance = await loadGovernance();
+const rootDir = Effect.runSync(
+	DirectoryPath.from(resolve(import.meta.dirname, "../..")),
+);
+const governance: Governance = await loadGovernance(rootDir);
 
 const printed: Printed = await Effect.runPromise(
 	run(
@@ -33,6 +39,7 @@ const printed: Printed = await Effect.runPromise(
 			}),
 			paging: PagingController.over(surfaceStore),
 			progress: ProgressController.over({
+				ledgers: ledgerPersistence,
 				surfaces: surfaceStore,
 				governance,
 				host,

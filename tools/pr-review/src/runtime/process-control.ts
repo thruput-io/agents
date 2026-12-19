@@ -7,12 +7,12 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
 import process from "node:process";
 import { Effect } from "effect";
 import { x } from "tinyexec";
 import treeKill from "tree-kill";
 import { stringify } from "yaml";
+import type { DirectoryPath } from "../domain/directory-path.ts";
 import type { ProbeId } from "../generated/domain/domain.g.ts";
 import type { LaunchPlan } from "./launch-plan.ts";
 
@@ -20,23 +20,21 @@ const DECIMAL_RADIX = 10;
 const STARTUP_CHECK_MS = 250;
 
 const openDetached = (plan: LaunchPlan): ReturnType<typeof x>["process"] => {
-	mkdirSync(plan.isolatedDir, { recursive: true });
-	mkdirSync(plan.cwd, { recursive: true });
-	writeFileSync(
-		join(dirname(plan.pidFile), "plan.yaml"),
-		stringify(plan),
-		"utf8",
-	);
-	writeFileSync(plan.promptFile, plan.prompt, "utf8");
+	plan.isolatedDir.format((raw) => mkdirSync(raw, { recursive: true }));
+	plan.cwd.format((raw) => mkdirSync(raw, { recursive: true }));
+	plan.probeDir
+		.child("plan.yaml")
+		.format((raw) => writeFileSync(raw, stringify(plan), "utf8"));
+	plan.promptFile.format((raw) => writeFileSync(raw, plan.prompt, "utf8"));
 	const fds = [
-		openSync(plan.promptFile, "r"),
-		openSync(plan.logFile, "a"),
-		openSync(plan.errFile, "a"),
+		plan.promptFile.format((raw) => openSync(raw, "r")),
+		plan.logFile.format((raw) => openSync(raw, "a")),
+		plan.errFile.format((raw) => openSync(raw, "a")),
 	] as const;
 	const proc = x(plan.bin, [...plan.args], {
 		persist: true,
 		nodeOptions: {
-			cwd: plan.cwd,
+			cwd: plan.cwd.format((raw) => raw),
 			env: Object.fromEntries(plan.envEntries),
 			stdio: [...fds],
 		},
@@ -48,9 +46,9 @@ const openDetached = (plan: LaunchPlan): ReturnType<typeof x>["process"] => {
 	return child;
 };
 
-const readErrDetails = (errFile: string, code: number): string => {
-	if (existsSync(errFile)) {
-		const text = readFileSync(errFile, "utf8").trim();
+const readErrDetails = (errFile: DirectoryPath, code: number): string => {
+	if (errFile.format(existsSync)) {
+		const text = errFile.format((raw) => readFileSync(raw, "utf8")).trim();
 		if (text.length > 0) {
 			return text;
 		}
@@ -96,7 +94,8 @@ const spawnProbe = (plan: LaunchPlan, id: ProbeId): Promise<ProbeId> =>
 		child.once("error", (err: Error) => rejectPromise(err));
 		child.once("spawn", () => {
 			if (child.pid !== undefined) {
-				writeFileSync(plan.pidFile, String(child.pid), "utf8");
+				const pidText = String(child.pid);
+				plan.pidFile.format((raw) => writeFileSync(raw, pidText, "utf8"));
 			}
 			awaitStartup(child, plan, id).then(resolvePromise, rejectPromise);
 		});
@@ -119,9 +118,12 @@ const killTree = (pid: number): Promise<void> =>
 		});
 	});
 
-const readPid = (pidFile: string): Effect.Effect<number, Error> =>
+const readPid = (pidFile: DirectoryPath): Effect.Effect<number, Error> =>
 	Effect.try((): number =>
-		Number.parseInt(readFileSync(pidFile, "utf8").trim(), DECIMAL_RADIX),
+		Number.parseInt(
+			pidFile.format((raw) => readFileSync(raw, "utf8")).trim(),
+			DECIMAL_RADIX,
+		),
 	).pipe(
 		Effect.filterOrFail(
 			(pid: number): boolean => Number.isInteger(pid) && pid > 0,
@@ -129,12 +131,15 @@ const readPid = (pidFile: string): Effect.Effect<number, Error> =>
 		),
 	);
 
-const unlinkPid = (pidFile: string): Effect.Effect<void> =>
-	Effect.try((): void => unlinkSync(pidFile)).pipe(
+const unlinkPid = (pidFile: DirectoryPath): Effect.Effect<void> =>
+	Effect.try((): void => pidFile.format(unlinkSync)).pipe(
 		Effect.catch(() => Effect.void),
 	);
 
-const stopPid = (pidFile: string, id: ProbeId): Effect.Effect<ProbeId> =>
+const stopPid = (
+	pidFile: DirectoryPath,
+	id: ProbeId,
+): Effect.Effect<ProbeId> =>
 	readPid(pidFile).pipe(
 		Effect.flatMap((pid: number) =>
 			Effect.tryPromise((): Promise<void> => killTree(pid)).pipe(

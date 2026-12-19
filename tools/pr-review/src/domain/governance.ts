@@ -1,5 +1,6 @@
 import type { Effect } from "effect";
 import type { ProbeId, Rule, Rules } from "../generated/domain/domain.g.ts";
+import { AllRules } from "./all-rules.ts";
 import type { NotDefined } from "./errors.ts";
 import type { ProbeCatalog } from "./probes.ts";
 import type { GovernanceEntry, Term } from "./term.ts";
@@ -25,15 +26,12 @@ class Governance {
 		probeCatalog: ProbeCatalog,
 		entries: readonly GovernanceEntry[],
 	): Governance {
+		AllRules.use(allRules);
 		return new Governance(allRules, probeCatalog, entries);
 	}
 
-	rules(): Rules {
-		return this.allRules;
-	}
-
 	rulesFor(probe: ProbeId): readonly Rule[] {
-		return this.allRules.rules.filter((rule) => rule.group === probe);
+		return AllRules.forGroup(probe);
 	}
 
 	probes(): ProbeCatalog {

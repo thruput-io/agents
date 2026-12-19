@@ -6,9 +6,10 @@ import type {
 	HostError,
 	NotReviewable,
 	PackagedChange,
+	Review,
+	Session,
 	TargetUrl,
 	UnknownFormat,
-	Verdict,
 } from "../../domain/index.ts";
 import type { RefName, RepoDir } from "./git-tree.ts";
 
@@ -57,14 +58,18 @@ class GitHost implements Host {
 	}
 
 	postReport(
-		url: TargetUrl,
-		verdicts: readonly Verdict[],
-	): Effect.Effect<readonly Verdict[], HostError> {
+		session: Session,
+		review: Review,
+	): Effect.Effect<Review, HostError> {
 		return decode(
-			encode(url).pipe(
-				Effect.map((): readonly Verdict[] => {
-					this.output.write(JSON.stringify(verdicts) + EOL);
-					return verdicts;
+			encode(session.targetUrl()).pipe(
+				Effect.map((): Review => {
+					const serialized: object[] = [];
+					for (const verdict of review.verdicts()) {
+						serialized.push(verdict.format((data) => data));
+					}
+					this.output.write(JSON.stringify(serialized) + EOL);
+					return review;
 				}),
 			),
 		);

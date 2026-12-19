@@ -1,0 +1,12 @@
+{
+	"finding": "**[{{{label}}}](https://thruput.se/agents/#{{{slug}}})**\n\n{{{description}}}",
+	"fileFinding": "- `{{{file}}}`: **[{{{label}}}](https://thruput.se/agents/#{{{slug}}})**\n\n{{{description}}}",
+	"githubApprove": "**Verdict: approve**\n\n{{{total}}} rules checked at {{{sha}}} against [the rules](https://thruput.se/agents/): 0 violations.",
+	"githubRequestChanges": "**Verdict: request-changes**\n\n{{{total}}} rules checked at {{{sha}}} against [the rules](https://thruput.se/agents/): {{{violations}}} violations.{{#files}}\n\n{{{files}}}{{/files}}",
+	"azureApprove": "**Verdict: approve**\n\n{{{total}}} rules checked at {{{sha}}} against [the rules](https://thruput.se/agents/): 0 violations.\n\nLedger: [{{{displayName}}}]({{{url}}})",
+	"azureRequestChanges": "**Verdict: request-changes**\n\n{{{total}}} rules checked at {{{sha}}} against [the rules](https://thruput.se/agents/): {{{violations}}} violations.{{#files}}\n\n{{{files}}}{{/files}}\n\nLedger: [{{{displayName}}}]({{{url}}})",
+	"azureLedgerName": "review-ledger-{{{sha}}}.txt",
+	"azureLedgerBody": "Review Ledger ({{{sha}}})\nrule\tverdict\tanchor\tdescription{{#rows}}\n{{{ruleId}}}\t{{{type}}}{{#location}}\t{{{location}}}\t{{{description}}}{{/location}}{{/rows}}",
+	"lineLocation": "{{{file}}}:{{{line}}}",
+	"adoPath": "/{{{path}}}"
+}

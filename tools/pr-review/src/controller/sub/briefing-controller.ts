@@ -3,7 +3,6 @@ import type {
 	Governance,
 	GovernanceEntry,
 	Instructions,
-	LedgerPersistence,
 	NotDefined,
 	NotValid,
 	Probe,
@@ -13,7 +12,6 @@ import type {
 } from "../../domain/index.ts";
 
 interface BriefingPorts {
-	readonly ledgers: LedgerPersistence;
 	readonly governance: Governance;
 	readonly usage: readonly string[];
 }

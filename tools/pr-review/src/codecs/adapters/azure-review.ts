@@ -1,12 +1,7 @@
-import slugify from "@sindresorhus/slugify";
 import { Effect } from "effect";
-import { HostError, type UnknownFormat } from "../../domain/errors.ts";
-import {
-	type FileFinding,
-	type LineFinding,
-	ReviewVerdicts,
-} from "../../domain/review-verdicts.ts";
-import { VerdictState } from "../../domain/verdict.ts";
+import { ReviewTemplates } from "../../adapters/shared/review-templates.ts";
+import { HostError } from "../../domain/errors.ts";
+import type { LineViolation, Review } from "../../domain/review.ts";
 import {
 	type Attachment,
 	CommentCommentType,
@@ -15,97 +10,48 @@ import {
 	type GitPullRequestCommentThread,
 	type IdentityRefWithVote,
 } from "../../generated/adapters/azure/client.g.ts";
-import type { Verdict } from "../../generated/domain/domain.g.ts";
 
-const RULES_URL = "https://thruput.se/agents/";
 const VOTE_APPROVE = 10;
 const VOTE_REJECT = -10;
 const LINE_OFFSET = 1;
-
-const hostError = (err: Error | HostError | UnknownFormat): HostError =>
-	HostError.adopt(err);
-
-const toAdoPath = (path: string): string => {
-	if (path.startsWith("/")) {
-		return path;
-	}
-	return `/${path}`;
-};
 
 const encodeThread = (
 	content: string,
 	threadContext: GitPullRequestCommentThread["threadContext"],
 ): GitPullRequestCommentThread => {
-	const base: GitPullRequestCommentThread = {
-		comments: [
-			{ parentCommentId: 0, commentType: CommentCommentType.text, content },
-		],
-		status: CommentThreadStatus.active,
-	};
-	let thread = base;
-	if (threadContext !== undefined) {
-		thread = { ...base, threadContext };
+	const comments = [
+		{ parentCommentId: 0, commentType: CommentCommentType.text, content },
+	];
+	const status = CommentThreadStatus.active;
+	if (threadContext === undefined) {
+		return { comments, status };
 	}
-	return thread;
+	return { comments, status, threadContext };
 };
-
-const formatRuleFinding = ([ruleId, v]: readonly [
-	LineFinding[0],
-	LineFinding[1],
-]): string =>
-	ruleId.format(
-		(label) =>
-			`**[${label}](${RULES_URL}#${slugify(label.replaceAll("'", ""))})**\n\n${v.description}`,
-	);
 
 const toInlineThread = ([
 	ruleId,
-	v,
 	anchor,
-]: LineFinding): GitPullRequestCommentThread => {
-	const pos = { line: anchor.line, offset: LINE_OFFSET };
-	return encodeThread(formatRuleFinding([ruleId, v]), {
-		filePath: toAdoPath(anchor.file),
-		rightFileStart: pos,
-		rightFileEnd: pos,
+	description,
+]: LineViolation): GitPullRequestCommentThread =>
+	anchor.format(({ file, line }) => {
+		const pos = { line, offset: LINE_OFFSET };
+		return encodeThread(ReviewTemplates.finding(ruleId, description), {
+			filePath: ReviewTemplates.adoPath(file),
+			rightFileStart: pos,
+			rightFileEnd: pos,
+		});
 	});
-};
 
-const fileFinding = ([ruleId, v, anchor]: FileFinding): string =>
-	`- \`${anchor.file}\`: ${formatRuleFinding([ruleId, v])}`;
-
-const summaryBody = (
-	headSha: string,
-	reviewed: ReviewVerdicts,
-	[displayName, url]: readonly [string, string],
-): string => {
-	const link = `Ledger: [${displayName}](${url})`;
-	const total = reviewed.all().length;
-	const violations =
-		reviewed.lineViolations().length + reviewed.fileViolations().length;
-	return reviewed.outcome({
-		approve: () =>
-			`**Verdict: approve**\n\n${total} rules checked at ${headSha} against [the rules](${RULES_URL}): 0 violations.\n\n${link}`,
-		requestChanges: () => {
-			const header = `**Verdict: request-changes**\n\n${total} rules checked at ${headSha} against [the rules](${RULES_URL}): ${violations} violations.`;
-			const files = reviewed.fileViolations().map(fileFinding);
-			if (files.length === 0) {
-				return `${header}\n\n${link}`;
-			}
-			return `${header}\n\n${files.join("\n")}\n\n${link}`;
-		},
-	});
-};
-
-const voteFor = (reviewed: ReviewVerdicts): IdentityRefWithVote => ({
-	vote: reviewed.outcome({
+const voteFor = (review: Review): IdentityRefWithVote => ({
+	vote: review.outcome({
 		approve: () => VOTE_APPROVE,
 		requestChanges: () => VOTE_REJECT,
 	}),
 });
 
 const summaryFinalizer =
-	(headSha: string, reviewed: ReviewVerdicts) =>
+	(headSha: string, review: Review) =>
 	(
 		att: Attachment,
 	): Effect.Effect<
@@ -124,7 +70,7 @@ const summaryFinalizer =
 		return Effect.succeed([
 			reviewerId,
 			encodeThread(
-				summaryBody(headSha, reviewed, [displayName, url]),
+				ReviewTemplates.azureSummary(headSha, review, [displayName, url]),
 				undefined,
 			),
 		] as const);
@@ -132,7 +78,7 @@ const summaryFinalizer =
 
 const encode = (
 	rawPull: GitPullRequest,
-	verdicts: readonly Verdict[],
+	review: Review,
 ): Effect.Effect<
 	readonly [
 		string,
@@ -153,12 +99,11 @@ const encode = (
 			HostError.fromCause(new Error("pull request missing head SHA")),
 		);
 	}
-	const reviewed = ReviewVerdicts.of(verdicts.map(VerdictState.from));
 	return Effect.succeed([
 		headSha,
-		reviewed.lineViolations().map(toInlineThread),
-		summaryFinalizer(headSha, reviewed),
-		voteFor(reviewed),
+		review.lineViolations().map(toInlineThread),
+		summaryFinalizer(headSha, review),
+		voteFor(review),
 	] as const);
 };
 

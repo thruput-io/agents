@@ -1,8 +1,8 @@
 import { Buffer } from "node:buffer";
-import { join } from "node:path";
+import type { DirectoryPath } from "../domain/directory-path.ts";
 import type { DomainModel } from "../domain/domain-model.ts";
 import type { DomainPermissions } from "../domain/domain-permissions.ts";
-import { type ProbeId, ProbePermission } from "../generated/domain/domain.g.ts";
+import type { ProbeId } from "../generated/domain/domain.g.ts";
 import type { SpawnTemplate } from "./spawn-template.ts";
 
 interface LaunchPlan {
@@ -10,19 +10,19 @@ interface LaunchPlan {
 	readonly args: readonly string[];
 	readonly envEntries: readonly (readonly [string, string])[];
 	readonly prompt: string;
-	readonly promptFile: string;
-	readonly cwd: string;
-	readonly probeDir: string;
-	readonly isolatedDir: string;
-	readonly pidFile: string;
-	readonly logFile: string;
-	readonly errFile: string;
+	readonly promptFile: DirectoryPath;
+	readonly cwd: DirectoryPath;
+	readonly probeDir: DirectoryPath;
+	readonly isolatedDir: DirectoryPath;
+	readonly pidFile: DirectoryPath;
+	readonly logFile: DirectoryPath;
+	readonly errFile: DirectoryPath;
 }
 
 interface PlanContext {
-	readonly sessionDir: string;
+	readonly sessionDir: DirectoryPath;
 	readonly maxTimeSeconds: number;
-	readonly probeBin: string;
+	readonly probeBin: DirectoryPath;
 }
 
 const expand = (
@@ -59,29 +59,22 @@ const expandEnv = (
 		],
 	);
 
-const startDirFor = (
-	permissions: DomainPermissions,
-	probeDir: string,
-	repoDir: string,
-): string => {
-	if (permissions.all().includes(ProbePermission.enum["repo-read"])) {
-		return repoDir;
-	}
-	return probeDir;
-};
-
 const replacementsFor = (
 	[model, permissionArgs]: readonly [string, readonly string[]],
-	[probeDir, isolatedDir, repoDir]: readonly [string, string, string],
+	[probeDir, isolatedDir, repoDir]: readonly [
+		DirectoryPath,
+		DirectoryPath,
+		DirectoryPath,
+	],
 	ctx: PlanContext,
 ): readonly (readonly [string, string])[] => [
 	["<model>", model],
 	["<permission>", permissionArgs.join(",")],
 	["<max-time>", String(ctx.maxTimeSeconds)],
-	["<probe-bin>", ctx.probeBin],
-	["<isolated-dir>", isolatedDir],
-	["<repo-dir>", repoDir],
-	["<probe-dir>", probeDir],
+	["<probe-bin>", ctx.probeBin.format((raw) => raw)],
+	["<isolated-dir>", isolatedDir.format((raw) => raw)],
+	["<repo-dir>", repoDir.format((raw) => raw)],
+	["<probe-dir>", probeDir.format((raw) => raw)],
 ];
 
 const buildPlan = (
@@ -93,12 +86,12 @@ const buildPlan = (
 	spawn: SpawnTemplate,
 	ctx: PlanContext,
 ): LaunchPlan => {
-	const handle = Buffer.from(`${probe}\n${ctx.sessionDir}`).toString(
-		"base64url",
-	);
-	const probeDir = join(ctx.sessionDir, probe);
-	const isolatedDir = join(probeDir, "isolated");
-	const repoDir = join(ctx.sessionDir, "repo");
+	const handle = Buffer.from(
+		`${probe}\n${ctx.sessionDir.format((raw) => raw)}`,
+	).toString("base64url");
+	const probeDir = ctx.sessionDir.child(probe);
+	const isolatedDir = probeDir.child("isolated");
+	const repoDir = ctx.sessionDir.child("repo");
 	const permissionArgs = spawn.permissionsFor(permissions);
 	const replacements = replacementsFor(
 		[spawn.modelFor(model), permissionArgs],
@@ -112,14 +105,14 @@ const buildPlan = (
 			...expandEnv(spawn.env(), replacements),
 			["REVIEW_PROBE", handle],
 		],
-		prompt: `Run node ${ctx.probeBin} instructions and follow every instruction it returns.`,
-		promptFile: join(probeDir, "prompt.txt"),
-		cwd: startDirFor(permissions, probeDir, repoDir),
+		prompt: `Run node ${ctx.probeBin.format((raw) => raw)} instructions and follow every instruction it returns.`,
+		promptFile: probeDir.child("prompt.txt"),
+		cwd: permissions.selectDir(probeDir, repoDir),
 		probeDir,
 		isolatedDir,
-		pidFile: join(probeDir, "pid"),
-		logFile: join(probeDir, "agent.log"),
-		errFile: join(probeDir, "agent.err"),
+		pidFile: probeDir.child("pid"),
+		logFile: probeDir.child("agent.log"),
+		errFile: probeDir.child("agent.err"),
 	};
 };
 

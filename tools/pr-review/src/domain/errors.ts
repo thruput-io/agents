@@ -121,14 +121,12 @@ type PrepareErrorResponse =
 	| NotStarted;
 type StatusErrorResponse = NotValid;
 type LookupErrorResponse = NotValid;
-type GatedErrorResponse = NotValid;
 type DefineErrorResponse = NotValid | NotDefined;
 type PageErrorResponse = NotValid | NoPage;
-type ReportErrorResponse = NotValid | NotAssigned;
+type ReportErrorResponse = NotValid | NotAssigned | HostError;
 
 export type {
 	DefineErrorResponse,
-	GatedErrorResponse,
 	LookupErrorResponse,
 	PageErrorResponse,
 	PrepareErrorResponse,

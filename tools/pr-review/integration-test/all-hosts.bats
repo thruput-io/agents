@@ -44,19 +44,16 @@ prepare_payload() {
 wait_for_posted() {
 	local session="$1"
 	local remaining=88
-	local posting="pending"
 	for _ in $(seq 1 60); do
 		local status
 		status="$(GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" status "$session")"
 		remaining="$(printf '%s' "$status" | jq '.remaining | length')"
-		posting="$(printf '%s' "$status" | jq -r '.posting')"
-		if [ "$remaining" -eq 0 ] && [ "$posting" = "posted" ]; then
+		if [ "$remaining" -eq 0 ]; then
 			break
 		fi
 		sleep 0.5
 	done
 	[ "$remaining" -eq 0 ]
-	[ "$posting" = "posted" ]
 }
 
 @test "prepare, 12 parallel probes, and status complete end-to-end" {
