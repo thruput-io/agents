@@ -100,6 +100,7 @@ export class SnapshotDirectory implements SnapshotPort {
 				for (const item of readdirSync(sourceRoot)) {
 					cpSync(join(sourceRoot, item), join(this.#path, item), {
 						recursive: true,
+						verbatimSymlinks: true,
 					});
 				}
 			} finally {

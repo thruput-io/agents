@@ -1,0 +1,93 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "pr-review domain",
+		"version": "0.0.0"
+	},
+	"paths": {},
+	"components": {
+		"schemas": {
+			"References": {
+				"$ref": "https://thruput.se/agents/schemas/governance/definitions.schema.json#/$defs/References"
+			},
+			"CitedDefinition": {
+				"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/CitedDefinition"
+			},
+			"Rules": {
+				"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json"
+			},
+			"Rule": {
+				"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/Rule"
+			},
+			"Group": {
+				"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/Group"
+			},
+			"RuleId": {
+				"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/RuleId"
+			},
+			"Principles": {
+				"$ref": "https://thruput.se/agents/schemas/governance/principles.schema.json"
+			},
+			"Rationales": {
+				"$ref": "https://thruput.se/agents/schemas/governance/rationales.schema.json"
+			},
+			"Axioms": {
+				"$ref": "https://thruput.se/agents/schemas/governance/axioms.schema.json"
+			},
+			"Values": {
+				"$ref": "https://thruput.se/agents/schemas/governance/values.schema.json"
+			},
+			"Standards": {
+				"$ref": "https://thruput.se/agents/schemas/governance/standards.schema.json"
+			},
+			"Taxonomy": {
+				"$ref": "https://thruput.se/agents/schemas/governance/taxonomy.schema.json"
+			},
+			"ProbesFile": { "$ref": "./probes-file.schema.json" },
+			"ProbeEntry": { "$ref": "./probes-file.schema.json#/$defs/ProbeEntry" },
+			"ProbeId": { "$ref": "./probes-file.schema.json#/$defs/ProbeId" },
+			"ProbeSurface": {
+				"$ref": "./probes-file.schema.json#/$defs/ProbeSurface"
+			},
+			"ProbeTier": {
+				"$ref": "./probes-file.schema.json#/$defs/ProbeTier"
+			},
+			"ProbePermission": {
+				"$ref": "./probes-file.schema.json#/$defs/ProbePermission"
+			},
+			"AcknowledgementSentence": {
+				"$ref": "./probes-file.schema.json#/$defs/AcknowledgementSentence"
+			},
+			"AcknowledgementRequestText": {
+				"$ref": "./probes-file.schema.json#/$defs/AcknowledgementRequestText"
+			},
+			"WorkflowStep": {
+				"$ref": "./probes-file.schema.json#/$defs/WorkflowStep"
+			},
+			"ProbeTask": { "$ref": "./probes-file.schema.json#/$defs/ProbeTask" },
+			"Ledger": { "$ref": "./ledger.schema.json" },
+			"ReviewRecord": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["targetUrl", "posting"],
+				"properties": {
+					"targetUrl": { "type": "string", "minLength": 1 },
+					"posting": {
+						"type": "string",
+						"enum": ["pending", "posted", "failed"]
+					}
+				}
+			},
+			"Verdict": { "$ref": "./ledger.schema.json#/$defs/Verdict" },
+			"Violation": { "$ref": "./ledger.schema.json#/$defs/Violation" },
+			"Clean": { "$ref": "./ledger.schema.json#/$defs/Clean" },
+			"NotApplicable": { "$ref": "./ledger.schema.json#/$defs/NotApplicable" },
+			"LedgerAnchor": { "$ref": "./ledger.schema.json#/$defs/LedgerAnchor" },
+			"LineAnchor": { "$ref": "./ledger.schema.json#/$defs/LineAnchor" },
+			"FileAnchor": { "$ref": "./ledger.schema.json#/$defs/FileAnchor" },
+			"SurfaceFile": {
+				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/SurfaceFile"
+			}
+		}
+	}
+}

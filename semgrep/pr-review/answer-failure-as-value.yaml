@@ -1,0 +1,20 @@
+rules:
+  - id: answer-failure-as-value
+    languages: [typescript]
+    severity: ERROR
+    message: "A failure is answered as a value; never throw or abort the program."
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/src/generated/**"
+    pattern-either:
+      - pattern: "throw $E"
+      - pattern: "Effect.die(...)"
+      - pattern: "Effect.dieMessage(...)"
+      - pattern: "Effect.orDie"
+      - pattern: "Effect.orDieWith(...)"
+      - pattern: "Promise.reject(...)"

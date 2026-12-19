@@ -1,4 +1,11 @@
-# ADR 0007: Only build.sh Changes the Working Directory
+---
+uql: 0.4.0
+sha256: aa408e004f940ea87ad3a9ef909faad103ced2652a7fa471c95ffbbffb6b6f72
+references:
+  - Definitions: ../../rules/Definitions.yaml
+---
+
+# ADR 0007: Only `build.sh` Changes the [Working Directory]
 
 ## Date
 
@@ -6,8 +13,24 @@
 
 ## Context
 
-Version managers and build tools resolve project configuration by walking upward from the current working directory, while changing directory across child scripts mutates process state and makes relative paths fragile. Normalizing the working directory once in the top-level entry point gives every tool and child script a predictable root.
+[Automation] tools resolve project configuration by walking upward from the [Working Directory]. Changing the [Working Directory] inside child [Shell Scripts][Shell Script] mutates process state and breaks relative paths.
 
 ## Decision
 
-`build.sh` changes the working directory to the repository root, and no other shell script in the repository changes the working directory.
+`build.sh` sets the [Working Directory] to the repository root. No other [Shell Script] in the repository changes the [Working Directory].
+
+## Glossary
+
+### Working Directory
+
+The current directory of a running process from which relative paths resolve.
+
+### Shell Script
+
+An executable script run by a shell interpreter in the repository.
+
+Forms: Shell Scripts
+
+[Working Directory]: #working-directory
+[Automation]: ../../rules/Definitions.yaml#automation
+[Shell Script]: #shell-script

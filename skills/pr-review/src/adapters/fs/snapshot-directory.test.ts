@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
@@ -13,6 +20,18 @@ const BINARY_BYTES = [0, 1, 2] as const;
 const LINE_WIDTH = 80;
 const LARGE_LINE_COUNT = 20_000;
 const ONE_MIB = 1_048_576;
+
+const gitArchiveZip = (repoDir: string, prefix: string): Blob =>
+	new Blob([
+		execFileSync("git", [
+			"-C",
+			repoDir,
+			"archive",
+			"--format=zip",
+			`--prefix=${prefix}`,
+			"HEAD",
+		]),
+	]);
 
 it("SnapshotDirectory parses a non-empty path, compares by value, and reads text files while ignoring missing or binary files", () => {
 	const dir = SnapshotDirectory.from("/tmp/work/snapshot");
@@ -107,4 +126,45 @@ it("CodeUnderReviewSnapshot wraps a CodeUnderReview and exposes its SnapshotDire
 	assert.equal(snapshot.surface().length, 1);
 	assert.equal(snapshot.fragments().length, 1);
 	assert.deepEqual(snapshot.threads(), { threads: [] });
+});
+
+it("SnapshotDirectory.loadCommitZips preserves unchanged relative symlinks verbatim without polluting git diff", async () => {
+	const tempRoot = mkdtempSync(join(tmpdir(), "snapshot-symlink-zip-"));
+	const sourceDir = join(tempRoot, "source");
+	const snapDir = join(tempRoot, "snap");
+	mkdirSync(join(sourceDir, "rules"), { recursive: true });
+	mkdirSync(join(sourceDir, "skills"), { recursive: true });
+	try {
+		const source = nonnull(SnapshotDirectory.from(sourceDir).data);
+		source.git(["init", "--quiet"]);
+		source.git(["config", "user.email", "test@local"]);
+		source.git(["config", "user.name", "test"]);
+		writeFileSync(join(sourceDir, "rules/Rules.yaml"), "rules: []\n", "utf8");
+		symlinkSync("../rules/Rules.yaml", join(sourceDir, "skills/Rules.yaml"));
+		writeFileSync(join(sourceDir, "service.ts"), "const x = 1;\n", "utf8");
+		source.git(["add", "--all"]);
+		source.git(["commit", "--quiet", "-m", "base"]);
+		const baseSha = source.git(["rev-parse", "HEAD"]);
+		const baseZip = gitArchiveZip(sourceDir, "repo-base/");
+		writeFileSync(join(sourceDir, "service.ts"), "const x = 2;\n", "utf8");
+		source.git(["add", "service.ts"]);
+		source.git(["commit", "--quiet", "-m", "head"]);
+		const headSha = source.git(["rev-parse", "HEAD"]);
+		const headZip = gitArchiveZip(sourceDir, "repo-head/");
+
+		const snap = nonnull(SnapshotDirectory.from(snapDir).data);
+		await snap.loadCommitZips(
+			[
+				{ sha: baseSha, zip: baseZip },
+				{ sha: headSha, zip: headZip },
+			],
+			true,
+		);
+		assert.deepEqual(parseNumstat(snap.numstat(baseSha, headSha)), [
+			{ path: "service.ts", added: 1, deleted: 1 },
+		]);
+		assert.equal(snap.readTextFile("skills/Rules.yaml"), "rules: []\n");
+	} finally {
+		rmSync(tempRoot, { recursive: true, force: true });
+	}
 });

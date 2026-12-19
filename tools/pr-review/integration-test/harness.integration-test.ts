@@ -1,0 +1,121 @@
+import { Buffer } from "node:buffer";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+
+interface Ran {
+	readonly exitCode: number | null;
+	readonly printed: string;
+	readonly complained: string;
+}
+
+interface PreparedSession {
+	readonly sessionId: string;
+	readonly sessionDir: string;
+	readonly sessionToken: string;
+}
+
+const FailureOutput = z.object({ failure: z.string() });
+const RemainingOutput = z.object({
+	remaining: z.array(z.string()),
+	status: z.string().regex(/^\d+\/\d+ verdicts, time left : \d+ seconds$/u),
+});
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const mainBin = join(root, "skills/pr-review/dist/bin/review-tool.mjs");
+const probeBin = join(root, "skills/pr-review/dist/bin/review-tool-probe.mjs");
+const served = `${join(root, "build/pr-review-fixture/served/first-review.git")}@main..first-review`;
+const ackSentence =
+	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
+
+const EXECUTABLE_MODE = 0o755;
+
+const stubAgentBin = (): string => {
+	const dir = mkdtempSync(join(tmpdir(), "integration-stub-agent-"));
+	const bin = join(dir, "stub-agent");
+	writeFileSync(bin, "#!/bin/sh\ncat >/dev/null\n", "utf8");
+	chmodSync(bin, EXECUTABLE_MODE);
+	return bin;
+};
+
+const preparePayload = (url: string, workdir: string, bin: string): string =>
+	JSON.stringify({
+		url,
+		workdir,
+		spawn: {
+			template: [bin, "<model>", "<max-time>", "<permission>"],
+			models: { fast: "sonnet", reasoning: "opus" },
+			permissions: {
+				"review-tool": ["<probe-bin>"],
+				"repo-read": ["<repo-dir>"],
+				web: ["web"],
+			},
+		},
+	});
+
+const runBin = (bin: string, args: readonly string[]): Ran => {
+	const { status, stdout, stderr } = spawnSync(
+		process.execPath,
+		[bin, ...args],
+		{ encoding: "utf8" },
+	);
+
+	return { exitCode: status, printed: stdout, complained: stderr };
+};
+
+const runProbe = (probe: string, args: readonly string[]): Ran => {
+	const { status, stdout, stderr } = spawnSync(
+		"env",
+		[`REVIEW_PROBE=${probe}`, process.execPath, probeBin, ...args],
+		{ encoding: "utf8" },
+	);
+
+	return { exitCode: status, printed: stdout, complained: stderr };
+};
+
+const prepareSession = (): PreparedSession => {
+	const workdir = mkdtempSync(join(tmpdir(), "integration-lifecycle-"));
+	runBin(mainBin, ["prepare", preparePayload(served, workdir, stubAgentBin())]);
+	const sessionId = z.string().parse(readdirSync(workdir)[0]);
+
+	const sessionDir = join(workdir, sessionId);
+	const sessionToken = sessionDir;
+
+	return { sessionId, sessionDir, sessionToken };
+};
+
+const probeHandleFor = (
+	name: string,
+	{ sessionDir }: PreparedSession,
+): string => Buffer.from(`${name}\n${sessionDir}`).toString("base64url");
+
+const ackedProbe = (
+	name: string,
+): { readonly session: PreparedSession; readonly probe: string } => {
+	const session = prepareSession();
+	const probe = probeHandleFor(name, session);
+	RemainingOutput.parse(
+		JSON.parse(runProbe(probe, ["ack", ackSentence]).printed),
+	);
+
+	return { session, probe };
+};
+
+export {
+	ackedProbe,
+	ackSentence,
+	FailureOutput,
+	mainBin,
+	preparePayload,
+	prepareSession,
+	probeBin,
+	probeHandleFor,
+	RemainingOutput,
+	runBin,
+	runProbe,
+	stubAgentBin,
+};

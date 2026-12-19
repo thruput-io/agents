@@ -1,0 +1,293 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "review-tool",
+		"version": "0.0.0",
+		"description": "The commands of the main agent. Each answers one line of JSON and exits with 0 for an answer and 1 for a failure."
+	},
+	"paths": {
+		"/prepare": {
+			"put": {
+				"operationId": "prepare",
+				"description": "prepare <json>: starts the review of the change at the URL, keeps it in the workdir, spawns each boxed probe from the supplied spawn template (<model>, <permission>, <max-time>) and mappings, and answers how the review stands and the session to ask for its status with.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PrepareArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How the review that was started stands",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Status"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why prepare failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PrepareFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/status": {
+			"put": {
+				"operationId": "status",
+				"description": "status <session>: answers how the review of the session stands.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StatusArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How the review stands",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Status"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why status failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"schemas": {
+			"TargetAddress": {
+				"description": "The address of the change to review",
+				"type": "string",
+				"minLength": 1
+			},
+			"WorkdirPath": {
+				"description": "The path of the directory a review is kept in",
+				"type": "string",
+				"minLength": 1
+			},
+			"ModelMap": {
+				"description": "Closed mapping from probe model tier (fast or reasoning) to CLI model string",
+				"type": "object",
+				"properties": {
+					"fast": {
+						"type": "string",
+						"minLength": 1
+					},
+					"reasoning": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["fast", "reasoning"],
+				"additionalProperties": false
+			},
+			"PermissionMap": {
+				"description": "Closed mapping from each probe permission to CLI argv fragments",
+				"type": "object",
+				"properties": {
+					"review-tool": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"type": "string",
+							"minLength": 1
+						}
+					},
+					"repo-read": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"type": "string",
+							"minLength": 1
+						}
+					},
+					"web": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"type": "string",
+							"minLength": 1
+						}
+					}
+				},
+				"required": ["review-tool", "repo-read", "web"],
+				"additionalProperties": false
+			},
+			"SpawnSpec": {
+				"description": "Direct execve spawn template (no shell) with closed mappings for <model> and <permission>. Also expands <max-time>, <probe-bin>, <isolated-dir>, <repo-dir>, and <probe-dir>.",
+				"type": "object",
+				"properties": {
+					"template": {
+						"description": "argv template [executable, ...args]. A standalone \"<permission>\" element splices mapped fragments; embedded \"<permission>\" comma-joins them.",
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"type": "string"
+						}
+					},
+					"env": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"models": {
+						"$ref": "#/components/schemas/ModelMap"
+					},
+					"permissions": {
+						"$ref": "#/components/schemas/PermissionMap"
+					}
+				},
+				"required": ["template", "models", "permissions"],
+				"additionalProperties": false
+			},
+			"RuleId": {
+				"description": "One rule a change is judged against, by its id",
+				"type": "string",
+				"minLength": 1
+			},
+			"PostingState": {
+				"description": "Whether posting the review is pending, posted, or failed",
+				"type": "string",
+				"enum": ["pending", "posted", "failed"]
+			},
+			"PrepareArguments": {
+				"description": "JSON payload given to prepare: target URL, workdir path, and spawn template with model and permission mappings",
+				"type": "object",
+				"properties": {
+					"url": {
+						"$ref": "#/components/schemas/TargetAddress"
+					},
+					"workdir": {
+						"$ref": "#/components/schemas/WorkdirPath"
+					},
+					"spawn": {
+						"$ref": "#/components/schemas/SpawnSpec"
+					}
+				},
+				"required": ["url", "workdir", "spawn"],
+				"additionalProperties": false
+			},
+			"StatusArguments": {
+				"description": "What status is given",
+				"type": "object",
+				"properties": {
+					"session": {
+						"$ref": "#/components/schemas/Session"
+					}
+				},
+				"required": ["session"]
+			},
+			"Status": {
+				"description": "How a review stands",
+				"type": "object",
+				"properties": {
+					"session": {
+						"$ref": "#/components/schemas/Session"
+					},
+					"remaining": {
+						"description": "The rules not yet judged, by their ids",
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RuleId"
+						}
+					},
+					"posting": {
+						"$ref": "#/components/schemas/PostingState"
+					}
+				},
+				"required": ["session", "remaining", "posting"]
+			},
+			"Session": {
+				"description": "What prepare answers for a review, and what status takes to find it again",
+				"type": "string",
+				"minLength": 1
+			},
+			"PrepareFailure": {
+				"description": "Why prepare failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": [
+							"notValid",
+							"unknownFormat",
+							"tooLarge",
+							"refused",
+							"hostError",
+							"notStarted",
+							"workdirFailed"
+						]
+					},
+					"details": {
+						"description": "Diagnostic error output (such as stderr or spawn error message) when available",
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["failure"]
+			},
+			"StatusFailure": {
+				"description": "Why status failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid"]
+					},
+					"details": {
+						"description": "Diagnostic error output when available",
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["failure"]
+			},
+			"PrintedLine": {
+				"description": "One JSON line printed by a CLI command",
+				"type": "string",
+				"minLength": 1
+			},
+			"CommandName": {
+				"description": "The name of a CLI command",
+				"type": "string",
+				"minLength": 1
+			},
+			"CommandArgument": {
+				"description": "One positional argument passed to a CLI command",
+				"type": "string",
+				"minLength": 1
+			}
+		}
+	}
+}

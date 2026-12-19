@@ -1,4 +1,13 @@
-# ADR 0005: Structure Is Described in JSON Schema
+---
+uql: 0.4.0
+sha256: 117675ffd293a12bd03ef62348c56c49857eda2f30637748cd70df8e1b130382
+references:
+  - Definitions: ../../rules/Definitions.yaml
+  - JSON Schema: https://json-schema.org/draft/2020-12/schema
+  - Repository: ../../schemas/repository/repository.schema.json
+---
+
+# ADR 0005: [Structure] Described in [JSON Schema]
 
 ## Date
 
@@ -6,8 +15,26 @@
 
 ## Context
 
-Contract First puts the contract above both sides of a boundary. A structure described in a format invented here, a directory structure, a document, or a prose description of a shape, is a contract no tool can check and every reader must learn. JSON Schema is a published standard that validates, documents, and generates from one definition.
+A [Contract] sits above both sides of a [Perimeter]. A [Structure] described in a repository-invented format prevents [Automation] from validating the [Contract]. [JSON Schema] is a [Published convention] that validates, documents, and generates code from one definition.
 
 ## Decision
 
-Every structure is described in JSON Schema, a directory structure or a document included, rather than in a format invented here.
+[JSON Schema] describes every [Structure] in the [Repository], including directory layouts and documents.
+
+## Glossary
+
+### Structure
+
+The shape of a data payload, document, or directory layout.
+
+### Contract
+
+The agreed schema governing both sides of a [Perimeter].
+
+[Structure]: #structure
+[JSON Schema]: https://json-schema.org/draft/2020-12/schema
+[Contract]: #contract
+[Perimeter]: ../../rules/Definitions.yaml#perimeter
+[Automation]: ../../rules/Definitions.yaml#automation
+[Published convention]: ../../rules/Definitions.yaml#published-convention
+[Repository]: ../../schemas/repository/repository.schema.json

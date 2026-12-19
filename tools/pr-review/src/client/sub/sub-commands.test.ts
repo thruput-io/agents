@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
+import { test as it } from "node:test";
+import { Effect } from "effect";
+import { Forward } from "../../domain/forward.ts";
+import type {
+	GovernanceEntry,
+	PageStanding,
+	Rule,
+} from "../../domain/index.ts";
+import { Instructions } from "../../domain/instructions.ts";
+import { ProbeStanding } from "../../domain/probe-standing.ts";
+import { run } from "../common/runner.ts";
+import { probeUsage, subTool } from "./sub-commands.ts";
+
+const sampleRule: Rule = {
+	id: "No silent catch",
+	marker: "MUST NOT",
+	group: "Failure Handling",
+	parent: "Fail fast",
+	body: "Never swallow [[Exception]]s.",
+};
+
+const handle = Buffer.from("Failure Handling\n/work/s").toString("base64url");
+const ackSentence =
+	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
+
+const told = Instructions.of([["Step 1"], "Inspect errors", ["rules"], "Ack"]);
+
+const step = Forward.create();
+const pageStanding: PageStanding = [
+	[step],
+	[step],
+	{
+		path: "src/a.ts",
+		fragments: [
+			{
+				kind: "surface",
+				side: "head",
+				lines: [{ idToReportViolationOn: "src/a.ts:1", text: "const x = 1;" }],
+			},
+		],
+	},
+];
+
+const MAX_TIME = 300;
+const commands = subTool(handle, {
+	briefing: {
+		instructions: (): Effect.Effect<Instructions> => Effect.succeed(told),
+		rules: (): Effect.Effect<readonly Rule[]> => Effect.succeed([sampleRule]),
+		define: (): Effect.Effect<GovernanceEntry> =>
+			Effect.succeed({ id: "Primitive", specification: "A scalar." }),
+	},
+	paging: {
+		page: (): Effect.Effect<PageStanding> => Effect.succeed(pageStanding),
+	},
+	progress: {
+		ack: (): Effect.Effect<ProbeStanding> =>
+			Effect.succeed(ProbeStanding.of([sampleRule], [0, 1], MAX_TIME)),
+		report: (): Effect.Effect<ProbeStanding> =>
+			Effect.succeed(ProbeStanding.of([], [1, 1], MAX_TIME)),
+	},
+});
+
+it("subTool routes -h, instructions, rules, define, and page without exposing handle", async () => {
+	const help = await Effect.runPromise(run(commands, ["-h"]));
+	const instr = await Effect.runPromise(run(commands, ["instructions"]));
+	const rules = await Effect.runPromise(run(commands, ["rules"]));
+	const def = await Effect.runPromise(run(commands, ["define", "primitive"]));
+	const page = await Effect.runPromise(run(commands, ["page", "1"]));
+
+	assert.deepEqual(
+		[
+			probeUsage.length > 0,
+			help.exitCode,
+			instr.exitCode,
+			rules.exitCode,
+			def.exitCode,
+			page.exitCode,
+			page.line.includes('"path":"src/a.ts"'),
+		],
+		[true, 0, 0, 0, 0, 0, true],
+	);
+});
+
+it("subTool routes ack (valid and invalid sentence) and report", async () => {
+	const ackOk = await Effect.runPromise(run(commands, ["ack", ackSentence]));
+	const ackBad = await Effect.runPromise(run(commands, ["ack", "no"]));
+	const reported = await Effect.runPromise(
+		run(commands, ["report", `{"rule":"${sampleRule.id}","verdict":"clean"}`]),
+	);
+
+	assert.deepEqual(
+		[
+			ackOk.exitCode,
+			ackBad.exitCode,
+			ackBad.line.includes('"workflow":'),
+			reported.exitCode,
+			reported.line.includes('"remaining":[]'),
+		],
+		[0, 1, true, 0, true],
+	);
+});

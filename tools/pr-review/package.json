@@ -1,0 +1,46 @@
+{
+	"name": "@thruput-io/review-tool",
+	"version": "0.0.0",
+	"type": "module",
+	"scripts": {
+		"clean:generated": "rm -rf src/generated mock-server/generated",
+		"clean:dist": "rm -rf \"${PROJECT_ROOT:?}/skills/pr-review/dist/bin\"",
+		"generate": "npm run clean:generated && orval --config orval.local.ts && orval --config orval.client.ts && orval --config orval.mock.ts",
+		"build": "npm run generate && npm run clean:dist && esbuild src/client/main/review-tool.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool.mjs\" && esbuild src/client/sub/review-tool-probe.ts --bundle --platform=node --format=esm --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\" --outfile=\"${PROJECT_ROOT:?}/skills/pr-review/dist/bin/review-tool-probe.mjs\"",
+		"unused:anywhere": "knip",
+		"unused:production": "knip --strict",
+		"lint": "biome check --error-on-warnings --vcs-root=\"${PROJECT_ROOT:?}\"",
+		"typecheck": "tsc --noEmit",
+		"test": "c8 --temp-directory \"${PROJECT_ROOT:?}/build/coverage/tmp\" --reports-dir \"${PROJECT_ROOT:?}/build/coverage\" --all --src src --include 'src/**/*.ts' --exclude 'src/**/*.test.ts' --exclude 'src/**/*.narrow-test.ts' --exclude 'src/**/*.test-support.ts' --exclude 'src/generated/**' --check-coverage --lines 90 --branches 90 --reporter text node --test 'src/**/*.test.ts'",
+		"test:narrow": "scripts/narrow.sh",
+		"ceilings": "scripts/ceilings.sh",
+		"verify": "npm run build && npm run ceilings && npm run unused:anywhere && npm run unused:production && npm run lint && npm run typecheck && npm test && npm run test:narrow"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.4",
+		"@faker-js/faker": "10.6.0",
+		"@tsconfig/node24": "24.0.6",
+		"@tsconfig/strictest": "2.0.8",
+		"@types/node": "24.19.2",
+		"archunit": "2.5.5",
+		"c8": "12.0.0",
+		"esbuild": "0.28.2",
+		"knip": "6.43.0",
+		"orval": "8.53.0",
+		"typescript": "7.0.2"
+	},
+	"dependencies": {
+		"@sindresorhus/slugify": "^4.0.1",
+		"diff": "9.0.0",
+		"effect": "4.1.5",
+		"fflate": "0.8.3",
+		"isomorphic-git": "1.45.1",
+		"tinyexec": "1.5.1",
+		"tree-kill": "1.2.2",
+		"yaml": "2.9.1",
+		"zod": "4.6.7"
+	},
+	"allowScripts": {
+		"esbuild": true
+	}
+}

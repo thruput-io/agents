@@ -1,0 +1,49 @@
+import { Effect } from "effect";
+import document from "../../../schemas/review-tool.openapi.json" with {
+	type: "json",
+};
+import { encode as encodePrepare } from "../../codecs/main/prepare-response.ts";
+import { encode as encodeStatus } from "../../codecs/main/status-response.ts";
+import type { MainController } from "../../controller/main/main-controller.ts";
+import type { AgentsProvider } from "../../domain/index.ts";
+import type { SpawnSpec } from "../../generated/client/review-tool.g.ts";
+import { type Answer, helpAnswer } from "../common/answer.ts";
+import {
+	type Arguments,
+	prepareCommandOf,
+	statusCommandOf,
+} from "../common/command-line.ts";
+import type { Commands } from "../common/runner.ts";
+
+type MainActions = Pick<MainController, "prepare" | "status">;
+
+const mainCommands = (
+	controller: MainActions,
+	agentsFor: (spawn: SpawnSpec) => AgentsProvider,
+): Commands => ({
+	prepare: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>
+		encodePrepare(
+			prepareCommandOf(commandArguments).pipe(
+				Effect.flatMap(([url, directory, spawn]) =>
+					controller.prepare(url, directory, agentsFor(spawn)),
+				),
+			),
+		),
+	status: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>
+		encodeStatus(
+			statusCommandOf(commandArguments).pipe(
+				Effect.flatMap((directory) => controller.status(directory)),
+			),
+		),
+});
+
+const mainTool = (
+	controller: MainActions,
+	agentsFor: (spawn: SpawnSpec) => AgentsProvider,
+): Commands => ({
+	...mainCommands(controller, agentsFor),
+	"-h": (): Effect.Effect<Answer, Answer> =>
+		Effect.succeed(helpAnswer(document)),
+});
+
+export { mainTool };

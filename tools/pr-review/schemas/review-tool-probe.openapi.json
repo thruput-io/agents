@@ -1,0 +1,586 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "review-tool-probe",
+		"version": "0.0.0",
+		"description": "The commands of a sub agent. Each answers one line of JSON and exits with 0 for an answer and 1 for a failure."
+	},
+	"paths": {
+		"/instructions": {
+			"put": {
+				"operationId": "instructions",
+				"description": "instructions: answers the instructions of the probe.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProbeArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The instructions of the probe",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Instructions"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why instructions failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LookupFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/rules": {
+			"put": {
+				"operationId": "rules",
+				"description": "rules: answers the rules of the probe as defined by the governance schema.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProbeArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The rules of the probe",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rules"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why rules failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GatedFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/define": {
+			"put": {
+				"operationId": "define",
+				"description": "define <term>: answers the governance entry for the term.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DefineArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "What the term means",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DefinitionText"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why define failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DefineFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/ack": {
+			"put": {
+				"operationId": "ack",
+				"description": "ack <acknowledgement>: acknowledges the instructions and answers the progress, or answers more detailed instructions when the acknowledgement is not the one asked for.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AckArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "What is left to judge",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Standing"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "The detailed instructions when the sub agent has not acknowledged them, or why ack failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"oneOf": [
+										{
+											"$ref": "#/components/schemas/Instructions"
+										},
+										{
+											"$ref": "#/components/schemas/LookupFailure"
+										}
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/page": {
+			"put": {
+				"operationId": "page",
+				"description": "page <page>: answers that page of the surface as { page, total, path, fragments }, where total is the last page.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PageArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The asked page of the surface with its 1-based page number and total page count",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageView"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why page failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/report": {
+			"put": {
+				"operationId": "report",
+				"description": "report '<json>': records one rule verdict and answers remaining rule ids. Pass one JSON object matching one of: {\"rule\":\"<rule-id>\",\"anchor\":\"<path:line>\",\"description\":\"<what is wrong>\"} | {\"rule\":\"<rule-id>\",\"verdict\":\"clean\"} | {\"rule\":\"<rule-id>\",\"verdict\":\"N/A\"}.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CommandReport"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "What is left to judge",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Standing"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "The detailed instructions when the sub agent has not acknowledged them, or why report failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"oneOf": [
+										{
+											"$ref": "#/components/schemas/Instructions"
+										},
+										{
+											"$ref": "#/components/schemas/ReportFailure"
+										}
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"schemas": {
+			"AckArguments": {
+				"description": "What ack is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "#/components/schemas/ProbeHandle"
+					},
+					"acknowledgement": {
+						"$ref": "#/components/schemas/SentAcknowledgement"
+					}
+				},
+				"required": ["probe", "acknowledgement"]
+			},
+			"AcknowledgementRequestText": {
+				"description": "What a sub agent sends back to show it read its instructions",
+				"type": "string",
+				"minLength": 1
+			},
+			"Anchor": {
+				"description": "Where on the surface a violation is reported, as filename:line-number",
+				"type": "string",
+				"pattern": "^[^:\\r\\n]+:[1-9][0-9]*$"
+			},
+			"AskedPage": {
+				"description": "The 1-based page number asked for, as written on the command line",
+				"type": "string",
+				"pattern": "^[1-9][0-9]*$"
+			},
+			"AskedTerm": {
+				"description": "The term a sub agent asked to define, as written on the command line",
+				"type": "string",
+				"minLength": 1
+			},
+			"CitedDefinition": {
+				"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/CitedDefinition"
+			},
+			"CommandReport": {
+				"description": "What report is given: a violation (rule, anchor, description), clean, or N/A",
+				"oneOf": [
+					{
+						"description": "Report a violation on a rule",
+						"type": "object",
+						"properties": {
+							"rule": {
+								"$ref": "#/components/schemas/RuleId"
+							},
+							"anchor": {
+								"$ref": "#/components/schemas/Anchor"
+							},
+							"description": {
+								"$ref": "#/components/schemas/ViolationDescription"
+							}
+						},
+						"required": ["rule", "anchor", "description"],
+						"additionalProperties": false
+					},
+					{
+						"description": "Report that a rule passed with no violation",
+						"type": "object",
+						"properties": {
+							"rule": {
+								"$ref": "#/components/schemas/RuleId"
+							},
+							"verdict": {
+								"const": "clean"
+							}
+						},
+						"required": ["rule", "verdict"],
+						"additionalProperties": false
+					},
+					{
+						"description": "Report that a rule is not applicable",
+						"type": "object",
+						"properties": {
+							"rule": {
+								"$ref": "#/components/schemas/RuleId"
+							},
+							"verdict": {
+								"const": "N/A"
+							}
+						},
+						"required": ["rule", "verdict"],
+						"additionalProperties": false
+					}
+				]
+			},
+			"DefineArguments": {
+				"description": "What define is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "#/components/schemas/ProbeHandle"
+					},
+					"term": {
+						"$ref": "#/components/schemas/AskedTerm"
+					}
+				},
+				"required": ["probe", "term"]
+			},
+			"DefineFailure": {
+				"description": "Why define failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "notDefined"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"DefinitionText": {
+				"description": "What a term means",
+				"type": "string",
+				"minLength": 1
+			},
+			"GatedFailure": {
+				"description": "Why an acknowledgement-gated command failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "notAcknowledged"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"Instructions": {
+				"description": "What a sub agent is told to do",
+				"type": "object",
+				"properties": {
+					"workflow": {
+						"description": "The steps to follow, in order",
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/WorkflowStep"
+						}
+					},
+					"context": {
+						"$ref": "#/components/schemas/ProbeTask"
+					},
+					"usage": {
+						"description": "How each command is called",
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/UsageLine"
+						}
+					},
+					"request": {
+						"$ref": "#/components/schemas/AcknowledgementRequestText"
+					}
+				},
+				"required": ["workflow", "context", "usage", "request"],
+				"additionalProperties": false
+			},
+			"LookupFailure": {
+				"description": "Why a probe lookup failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"PageArguments": {
+				"description": "What page is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "#/components/schemas/ProbeHandle"
+					},
+					"page": {
+						"$ref": "#/components/schemas/AskedPage"
+					}
+				},
+				"required": ["probe", "page"]
+			},
+			"PageFailure": {
+				"description": "Why paging failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "notAcknowledged", "noPage"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"PageView": {
+				"description": "One page of the surface together with its 1-based page number, total page count, file path, and whole-file surface/context fragments",
+				"type": "object",
+				"properties": {
+					"page": {
+						"description": "1-based index of this page",
+						"type": "integer",
+						"minimum": 1
+					},
+					"total": {
+						"description": "Total number of pages in the surface",
+						"type": "integer",
+						"minimum": 1
+					},
+					"path": {
+						"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/Path"
+					},
+					"fragments": {
+						"type": "array",
+						"minItems": 1,
+						"items": {
+							"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/Fragment"
+						}
+					}
+				},
+				"required": ["page", "total", "path", "fragments"],
+				"additionalProperties": false
+			},
+			"ProbeArguments": {
+				"description": "What a command that takes only the probe is given",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "#/components/schemas/ProbeHandle"
+					}
+				},
+				"required": ["probe"]
+			},
+			"ProbeHandle": {
+				"description": "What a sub agent holds for its part of a review",
+				"type": "string",
+				"minLength": 1
+			},
+			"ProbeTask": {
+				"description": "What a probe does, said to the probe itself",
+				"type": "string",
+				"minLength": 1
+			},
+			"References": {
+				"$ref": "https://thruput.se/agents/schemas/governance/definitions.schema.json#/$defs/References"
+			},
+			"ReportFailure": {
+				"description": "Why report failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "notAcknowledged", "notAssigned"]
+					},
+					"details": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"RuleId": {
+				"description": "One rule a change is judged against, by its id",
+				"type": "string",
+				"minLength": 1
+			},
+			"Rules": {
+				"description": "The rules of a probe, using the governance rule shape as-is",
+				"type": "object",
+				"properties": {
+					"rules": {
+						"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/properties/rules"
+					}
+				},
+				"required": ["rules"]
+			},
+			"SentAcknowledgement": {
+				"description": "The text a sub agent sent to acknowledge its instructions",
+				"type": "string",
+				"minLength": 1
+			},
+			"Standing": {
+				"description": "What a probe has left to judge",
+				"type": "object",
+				"properties": {
+					"remaining": {
+						"description": "The rules not yet judged, by their ids",
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RuleId"
+						}
+					},
+					"status": {
+						"description": "Compact progress line: <completed>/<total> verdicts, time left : <seconds> seconds",
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["remaining", "status"]
+			},
+			"UsageLine": {
+				"description": "How one command of the review tool is called and what it answers",
+				"type": "string",
+				"minLength": 1
+			},
+			"ViolationDescription": {
+				"description": "What the code does wrong for a reported violation",
+				"type": "string",
+				"minLength": 1
+			},
+			"WorkflowStep": {
+				"description": "One step a sub agent follows",
+				"type": "string",
+				"minLength": 1
+			}
+		}
+	}
+}

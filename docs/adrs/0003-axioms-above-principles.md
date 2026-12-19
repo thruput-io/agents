@@ -1,4 +1,16 @@
-# ADR 0003: Axioms Above Principles
+---
+uql: 0.4.0
+sha256: e757678b1b26e1af4766076a30eb3c7ba1f73e01d08ddcced50e60554a158ed7
+references:
+  - Definitions: ../../rules/Definitions.yaml
+  - Axiom: ../../schemas/governance/axioms.schema.json
+  - Principle: ../../schemas/governance/principles.schema.json
+  - Rule: ../../schemas/governance/rules.schema.json
+  - ADR 0001: ./0001-separating-principles-rules-and-standards.md
+  - ADR 0002: ./0002-schema-validated-yaml-governance-documents.md
+---
+
+# ADR 0003: [Axioms][Axiom] Above [Principles][Principle]
 
 ## Date
 
@@ -6,47 +18,21 @@
 
 ## Context
 
-[ADR 0001](./0001-separating-principles-rules-and-standards.md) established three tiers: Principles say why, Rules say what, Standards say how. In practice several principles rest on the same unstated premise, and when two principles pull in different directions there is nothing above them to settle the question. The premise was being restated, slightly differently, in each principle that needed it.
+[ADR 0001] establishes three governance tiers. Several [Principles][Principle] share unstated premises, and conflicting [Principles][Principle] lack a higher tier to settle the conflict.
 
 ## Decision
 
-Add a fourth tier, **Axioms**, above Principles.
+The repository adds [Axiom] above [Principle] as tier 0.
 
-An axiom is a statement accepted without argument. It is not derived from anything in this repository; the principles are reasoned from it. Axioms are few, short, and stable. An axiom carries no RFC 2119 marker and is never cited as the direct justification for a code change; a rule or principle is.
+An [Axiom] states a premise accepted without argument. [Principles][Principle] derive from [Axioms][Axiom]. An [Axiom] carries no [Marker], and code changes cite a [Rule] or [Principle] rather than an [Axiom].
 
-```
-+-------------------------------------------------------------------+
-|  0. AXIOMS (The ground)                                           |
-|  - Statements accepted without argument                           |
-|  - Principles are reasoned from them                              |
-+---------------------------------+---------------------------------+
-                                  |
-                                  v
-+-------------------------------------------------------------------+
-|  1. PRINCIPLES (The "Why")                                        |
-+---------------------------------+---------------------------------+
-                                  |
-                                  v
-+-------------------------------------------------------------------+
-|  2. RULES (The "What")                                            |
-+---------------------------------+---------------------------------+
-                                  |
-                                  v
-+-------------------------------------------------------------------+
-|  3. STANDARDS (The "How")                                         |
-+-------------------------------------------------------------------+
-```
+`axioms.yaml` stores [Axioms][Axiom] and validates against [Axiom] schema per [ADR 0002]. Every [Principle] names the [Axiom] it interprets in `interprets`.
 
-Axioms live in `axioms.yaml`, validated by `schemas/axioms.schema.json`, with the same entry shape and identity rules as principles per [ADR 0002](./0002-schema-validated-yaml-governance-documents.md). `axiom-key` is a closed enum in `schemas/common.schema.json`. Every principle names the axiom it interprets in `interprets`, mirroring `guards` on rules, as recorded in ADR 0002.
+The initial [Axioms][Axiom] are **Single Source of Truth**, **Shift Left**, and **Simplicity**.
 
-The first axioms are **Single Source of Truth**, every piece of information is defined exactly once and every other place it appears is a source of confusion; **Shift Left**, every activity is done at the earliest point where it can be done; and **Simplicity**, simple solutions are better than complex. The former principle named Shift Left is one interpretation of that axiom, applied to verification, and is renamed **Shift Test Left**.
-
-## Consequences
-
-### Positive
-- A shared premise is stated once and referenced, rather than restated in each principle.
-- A conflict between principles has a tier above it to appeal to.
-
-### Negative
-- A fourth tier is one more place to look.
-- Two principles (Quality Uncompromised, Code Only for User Value) interpret the `orphans` axiom until their ground is stated.
+[Axiom]: ../../schemas/governance/axioms.schema.json
+[Principle]: ../../schemas/governance/principles.schema.json
+[ADR 0001]: ./0001-separating-principles-rules-and-standards.md
+[Marker]: ../../rules/Definitions.yaml#marker
+[Rule]: ../../schemas/governance/rules.schema.json
+[ADR 0002]: ./0002-schema-validated-yaml-governance-documents.md
