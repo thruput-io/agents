@@ -15,3 +15,10 @@ rules:
     pattern-either:
       - pattern: "class $C { ... $F = \"...\"; ... }"
       - pattern: "class $C { ... $F: string = \"...\"; ... }"
+      - pattern: "$X.kind === \"...\""
+      - pattern: "$X.kind !== \"...\""
+      - pattern: "$X.type === \"...\""
+      - pattern: "$X.type !== \"...\""
+      - pattern: "{ ..., kind: \"...\", ... }"
+      - pattern: "{ ..., type: \"...\", ... }"
+      - pattern: "new $C(\"...\")"

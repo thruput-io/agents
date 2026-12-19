@@ -1,0 +1,41 @@
+rules:
+  - id: domain-no-properties
+    languages: [typescript]
+    severity: ERROR
+    message: "Domain interfaces must not declare data properties; expose methods only."
+    paths:
+      include:
+        - "**/src/domain/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+    patterns:
+      - pattern: |
+          interface $I {
+            readonly $PROP: $TYPE;
+          }
+      - pattern-not: |
+          interface $I {
+            readonly $PROP: (...) => $RET;
+          }
+
+  - id: domain-exports-interfaces-only
+    languages: [typescript]
+    severity: ERROR
+    message: "The domain package entry point (src/domain/index.ts) may only export interfaces/types (export type / export interface), never runtime values or classes."
+    paths:
+      include:
+        - "**/src/domain/index.ts"
+    pattern-regex: '^export\s+(?!type\b|interface\b)'
+
+  - id: no-domain-creation-in-controller
+    languages: [typescript]
+    severity: ERROR
+    message: "Controllers must never import runtime values from domain or codecs or instantiate domain objects."
+    paths:
+      include:
+        - "**/src/controller/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+    pattern-regex: '^import\s+(?!type\b)[^;]*?from\s+["''](?:\.\.\/)+(?:domain|codecs)\/'

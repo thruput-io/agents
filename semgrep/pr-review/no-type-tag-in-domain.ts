@@ -7,6 +7,14 @@ class Tagged {
 	}
 }
 
+const checkTag = (item: { readonly kind: string }): boolean =>
+	// ruleid: no-type-tag-in-domain
+	item.kind === "tagged";
+
+const makeTaggedObject = (): { readonly kind: string } =>
+	// ruleid: no-type-tag-in-domain
+	({ kind: "tagged" });
+
 // ok: no-type-tag-in-domain
 class Holding {
 	private readonly held: string;
@@ -24,4 +32,4 @@ class Holding {
 	}
 }
 
-export { Holding, Tagged };
+export { checkTag, Holding, makeTaggedObject, Tagged };

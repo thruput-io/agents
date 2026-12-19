@@ -41,6 +41,7 @@ const PRODUCTION_LAYERS = {
 	},
 	adapters: {
 		all: "src/adapters/**",
+		shared: "src/adapters/*.ts",
 		hosts: "src/adapters/hosts*.ts",
 		github: "src/adapters/github/**",
 		azure: "src/adapters/azure/**",
@@ -79,6 +80,7 @@ const ACTORS = {
 const COMPOSITION_ROOTS = globOf(ACTORS.main.entryPoint, ACTORS.sub.entryPoint);
 const ISOLATED_WORLDS = {
 	mockServer: "mock-server/**",
+	mockServerGenerated: "mock-server/generated/**",
 	integrationTest: "integration-test/**",
 } as const;
 const GUARDRAILS = [
@@ -110,6 +112,7 @@ const SRC_LAYOUT = globOf(
 	PRODUCTION_LAYERS.client.main,
 	PRODUCTION_LAYERS.client.sub,
 	PRODUCTION_LAYERS.client.generated,
+	PRODUCTION_LAYERS.adapters.shared,
 	PRODUCTION_LAYERS.adapters.hosts,
 	PRODUCTION_LAYERS.adapters.github,
 	PRODUCTION_LAYERS.adapters.azure,

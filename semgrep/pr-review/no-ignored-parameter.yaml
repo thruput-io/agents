@@ -11,4 +11,7 @@ rules:
         - "**/*.test-support.ts"
         - "**/*.narrow-test.ts"
         - "**/src/generated/**"
-    pattern-regex: '[(,]\s*_[A-Za-z][A-Za-z0-9]*\s*[:,)]'
+    pattern-either:
+      - pattern-regex: '[(,\[]\s*_[A-Za-z0-9_]*\s*[:,)\]]'
+      - pattern-regex: '\[\s*,|,\s*,'
+      - pattern: "void $X;"

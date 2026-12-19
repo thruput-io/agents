@@ -13,7 +13,8 @@
 		"typecheck": "tsc --noEmit",
 		"test": "c8 --temp-directory \"${PROJECT_ROOT:?}/build/coverage/tmp\" --reports-dir \"${PROJECT_ROOT:?}/build/coverage\" --all --src src --include 'src/**/*.ts' --exclude 'src/**/*.test.ts' --exclude 'src/**/*.narrow-test.ts' --exclude 'src/**/*.test-support.ts' --exclude 'src/generated/**' --check-coverage --lines 90 --branches 90 --reporter text node --test 'src/**/*.test.ts'",
 		"test:narrow": "scripts/narrow.sh",
-		"verify": "npm run build && npm run unused:anywhere && npm run unused:production && npm run lint && npm run typecheck && npm test && npm run test:narrow"
+		"ceilings": "scripts/ceilings.sh",
+		"verify": "npm run build && npm run ceilings && npm run unused:anywhere && npm run unused:production && npm run lint && npm run typecheck && npm test && npm run test:narrow"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.4",

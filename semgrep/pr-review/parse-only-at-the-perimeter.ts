@@ -31,7 +31,10 @@ const replaced = (text: string): string => text.replace("a", "b");
 // ruleid: parse-only-at-the-perimeter
 const pieces = (text: string): readonly string[] => text.split("\n");
 
+// ruleid: parse-only-at-the-perimeter
+const trimmed = (text: string): string => text.trim();
+
 // ok: parse-only-at-the-perimeter
 const passed = (already: string): string => already;
 
-export { created, decoded, encoded, matched, passed, pieces, replaced, searched, tested };
+export { created, decoded, encoded, matched, passed, pieces, replaced, searched, tested, trimmed };

@@ -8,6 +8,7 @@ import {
 	globOf,
 	ISOLATED_WORLDS,
 	PRODUCTION_LAYERS as LAYERS,
+	neverDependsOn,
 	SRC_LAYOUT,
 	TSCONFIG_PATH,
 } from "./architecture.ts";
@@ -51,7 +52,10 @@ it("no file uses the type unknown", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
 		.inPath(ALL_SOURCE_FILES, {
 			except: {
-				inPath: globOf(LAYERS.adapters.generated, "mock-server/generated/**"),
+				inPath: globOf(
+					LAYERS.adapters.generated,
+					ISOLATED_WORLDS.mockServerGenerated,
+				),
 			},
 		})
 		.should()
@@ -110,9 +114,9 @@ it("the client depends only on itself, its generated contracts, the controller, 
 	assert.deepEqual(violations, []);
 });
 
-it("the delegating host depends only on itself, implementing hosts, adapter codecs and the domain", async () => {
+it("the delegating host depends only on shared adapters, implementing hosts, adapter codecs and the domain", async () => {
 	const allowed = globOf(
-		LAYERS.adapters.hosts,
+		LAYERS.adapters.shared,
 		LAYERS.adapters.github,
 		LAYERS.adapters.azure,
 		LAYERS.adapters.git,
@@ -121,27 +125,59 @@ it("the delegating host depends only on itself, implementing hosts, adapter code
 	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.hosts, allowed), []);
 });
 
-it("the github adapter depends only on itself, its generated client and adapter codecs", async () => {
+it("shared files in src/adapters depend only on shared adapters, adapter codecs and the domain", async () => {
+	const allowed = globOf(LAYERS.adapters.shared, ...ADAPTER_CODECS);
+	const violations = await projectFiles(TSCONFIG_PATH)
+		.inPath(LAYERS.adapters.shared, {
+			except: { inPath: LAYERS.adapters.hosts },
+		})
+		.shouldNot()
+		.dependOnFiles()
+		.inPath("**", { except: { inPath: allowed } })
+		.check({ allowEmptyTests: true });
+
+	assert.deepEqual(violations, []);
+});
+
+it("the github adapter depends only on itself, shared adapters, its generated client and adapter codecs", async () => {
 	const allowed = globOf(
 		LAYERS.adapters.github,
+		LAYERS.adapters.shared,
 		LAYERS.adapters.generatedGithub,
 		...ADAPTER_CODECS,
 	);
-	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.github, allowed), []);
+	const checks = await Promise.all([
+		dependsOnlyOn(LAYERS.adapters.github, allowed),
+		neverDependsOn(LAYERS.adapters.github, LAYERS.adapters.hosts),
+	]);
+	assert.deepEqual(checks.flat(), []);
 });
 
-it("the azure adapter depends only on itself, its generated client and adapter codecs", async () => {
+it("the azure adapter depends only on itself, shared adapters, its generated client and adapter codecs", async () => {
 	const allowed = globOf(
 		LAYERS.adapters.azure,
+		LAYERS.adapters.shared,
 		LAYERS.adapters.generatedAzure,
 		...ADAPTER_CODECS,
 	);
-	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.azure, allowed), []);
+	const checks = await Promise.all([
+		dependsOnlyOn(LAYERS.adapters.azure, allowed),
+		neverDependsOn(LAYERS.adapters.azure, LAYERS.adapters.hosts),
+	]);
+	assert.deepEqual(checks.flat(), []);
 });
 
-it("the git adapter depends only on itself and adapter codecs", async () => {
-	const allowed = globOf(LAYERS.adapters.git, ...ADAPTER_CODECS);
-	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.git, allowed), []);
+it("the git adapter depends only on itself, shared adapters and adapter codecs", async () => {
+	const allowed = globOf(
+		LAYERS.adapters.git,
+		LAYERS.adapters.shared,
+		...ADAPTER_CODECS,
+	);
+	const checks = await Promise.all([
+		dependsOnlyOn(LAYERS.adapters.git, allowed),
+		neverDependsOn(LAYERS.adapters.git, LAYERS.adapters.hosts),
+	]);
+	assert.deepEqual(checks.flat(), []);
 });
 
 it("persistence depends only on itself, schemas and the domain", async () => {

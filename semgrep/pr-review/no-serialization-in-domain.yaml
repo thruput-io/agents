@@ -12,3 +12,7 @@ rules:
       - pattern: "class $C { ... toJSON(...) { ... } ... }"
       - pattern: "JSON.stringify(...)"
       - pattern: "JSON.parse(...)"
+      - pattern: "YAML.stringify(...)"
+      - pattern: "YAML.parse(...)"
+      - pattern: "new TextEncoder()"
+      - pattern: "new TextDecoder()"

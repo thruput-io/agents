@@ -1,8 +1,8 @@
 rules:
-  - id: stop-only-where-not-yet-implemented
+  - id: answer-failure-as-value
     languages: [typescript]
     severity: ERROR
-    message: "A failure is answered as a value. Only the not-yet-implemented adapter stops the program."
+    message: "A failure is answered as a value; never throw or abort the program."
     paths:
       include:
         - "**/src/**"
@@ -11,7 +11,10 @@ rules:
         - "**/*.test-support.ts"
         - "**/*.narrow-test.ts"
         - "**/src/generated/**"
-        - "**/src/adapters/not-yet-implemented/**"
     pattern-either:
       - pattern: "throw $E"
       - pattern: "Effect.die(...)"
+      - pattern: "Effect.dieMessage(...)"
+      - pattern: "Effect.orDie"
+      - pattern: "Effect.orDieWith(...)"
+      - pattern: "Promise.reject(...)"
