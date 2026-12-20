@@ -41,7 +41,7 @@ const PRODUCTION_LAYERS = {
 	},
 	adapters: {
 		all: "src/adapters/**",
-		shared: "src/adapters/*.ts",
+		shared: "src/adapters/shared/**",
 		hosts: "src/adapters/hosts*.ts",
 		github: "src/adapters/github/**",
 		azure: "src/adapters/azure/**",

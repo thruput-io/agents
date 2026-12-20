@@ -1,7 +1,11 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.4/schema.json",
 	"files": {
-		"includes": ["**", "!references"]
+		"includes": [
+			"**",
+			"!references",
+			"!.dependency-cruiser-known-violations.json"
+		]
 	},
 	"vcs": {
 		"enabled": true,

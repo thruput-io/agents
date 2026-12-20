@@ -10,13 +10,22 @@ rules:
         - "**/*.test.ts"
         - "**/*.test-support.ts"
     patterns:
-      - pattern: |
-          interface $I {
-            readonly $PROP: $TYPE;
-          }
+      - pattern-either:
+          - pattern: |
+              interface $I {
+                readonly $PROP: $TYPE;
+              }
+          - pattern: |
+              interface $I {
+                $PROP: $TYPE;
+              }
       - pattern-not: |
           interface $I {
             readonly $PROP: (...) => $RET;
+          }
+      - pattern-not: |
+          interface $I {
+            $PROP: (...) => $RET;
           }
 
   - id: domain-exports-interfaces-only

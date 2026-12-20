@@ -8,4 +8,18 @@ rules:
         - "**/src/**"
       exclude:
         - "**/src/generated/**"
-    pattern-regex: 'generated/codecs/'
+    patterns:
+      - pattern-either:
+          - pattern: '"$MODULE"'
+          - pattern: import "$MODULE"
+          - pattern: import { ... } from "$MODULE"
+          - pattern: import type { ... } from "$MODULE"
+          - pattern: import $X from "$MODULE"
+          - pattern: import type $X from "$MODULE"
+          - pattern: import * as $X from "$MODULE"
+          - pattern: export { ... } from "$MODULE"
+          - pattern: export * from "$MODULE"
+          - pattern: export * as $X from "$MODULE"
+      - metavariable-regex:
+          metavariable: $MODULE
+          regex: '.*generated/codecs/.*'

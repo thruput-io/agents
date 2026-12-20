@@ -20,6 +20,7 @@ const FORBIDDEN_FOR_MAIN_CODECS = globOf(
 	ACTORS.sub.codecs,
 	LAYERS.codecs.adapters,
 	ACTORS.sub.contract,
+	LAYERS.adapters.all,
 	LAYERS.adapters.generated,
 );
 
@@ -27,6 +28,7 @@ const FORBIDDEN_FOR_SUB_CODECS = globOf(
 	ACTORS.main.codecs,
 	LAYERS.codecs.adapters,
 	ACTORS.main.contract,
+	LAYERS.adapters.all,
 	LAYERS.adapters.generated,
 );
 

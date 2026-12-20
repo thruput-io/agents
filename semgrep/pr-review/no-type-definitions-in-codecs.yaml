@@ -9,4 +9,6 @@ rules:
       exclude:
         - "**/*.test.ts"
         - "**/*.test-support.ts"
-    pattern-regex: '^\s*(?:export\s+)?(?:type\s+[A-Za-z0-9_]+(?:<[^>]+>)?\s*=|interface\s+[A-Za-z0-9_]+)'
+    pattern-either:
+      - pattern: type $T = $V
+      - pattern: interface $I {}

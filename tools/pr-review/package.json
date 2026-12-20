@@ -14,16 +14,19 @@
 		"test": "c8 --temp-directory \"${PROJECT_ROOT:?}/build/coverage/tmp\" --reports-dir \"${PROJECT_ROOT:?}/build/coverage\" --all --src src --include 'src/**/*.ts' --exclude 'src/**/*.test.ts' --exclude 'src/**/*.narrow-test.ts' --exclude 'src/**/*.test-support.ts' --exclude 'src/generated/**' --check-coverage --lines 90 --branches 90 --reporter text node --test 'src/**/*.test.ts'",
 		"test:narrow": "scripts/narrow.sh",
 		"ceilings": "scripts/ceilings.sh",
-		"verify": "npm run build && npm run ceilings && npm run unused:anywhere && npm run unused:production && npm run lint && npm run typecheck && npm test && npm run test:narrow"
+		"verify": "npm run build && npm run ceilings && npm run coupling && npm run unused:anywhere && npm run unused:production && npm run lint && npm run typecheck && npm test && npm run test:narrow",
+		"coupling": "depcruise --config .dependency-cruiser.json --ignore-known .dependency-cruiser-known-violations.json src"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.4",
 		"@faker-js/faker": "10.6.0",
+		"@swc/core": "1.16.31",
 		"@tsconfig/node24": "24.0.6",
 		"@tsconfig/strictest": "2.0.8",
 		"@types/node": "24.19.2",
 		"archunit": "2.5.5",
 		"c8": "12.0.0",
+		"dependency-cruiser": "18.9.1",
 		"esbuild": "0.28.2",
 		"knip": "6.43.0",
 		"orval": "8.53.0",
@@ -41,6 +44,7 @@
 		"zod": "4.6.7"
 	},
 	"allowScripts": {
+		"@swc/core": false,
 		"esbuild": true
 	}
 }

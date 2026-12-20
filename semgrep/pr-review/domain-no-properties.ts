@@ -12,6 +12,16 @@ interface BadMixedInterface {
 	readonly rule: Rule;
 }
 
+// ruleid: domain-no-properties
+interface BadMutableInterface {
+	rule: Rule;
+}
+
+// ruleid: domain-no-properties
+interface BadOptionalInterface {
+	readonly rule?: Rule;
+}
+
 interface GoodDomainInterface {
 	// ok: domain-no-properties
 	selectFrom(rules: readonly Rule[]): readonly Rule[];
@@ -26,6 +36,12 @@ class HiddenImpl {
 }
 
 // ok: domain-exports-interfaces-only
-export type { BadDomainInterface, GoodDomainInterface };
+export type {
+	BadDomainInterface,
+	BadMixedInterface,
+	BadMutableInterface,
+	BadOptionalInterface,
+	GoodDomainInterface,
+};
 // ruleid: domain-exports-interfaces-only
 export { HiddenImpl };

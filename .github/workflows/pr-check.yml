@@ -15,6 +15,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify guardrail manifest before running repository scripts
+        run: shasum --algorithm 256 --check --strict --quiet governance/guardrails.sha256
+      - name: Enforce guardrail PR isolation and reject bot actors
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_USER_TYPE: ${{ github.event.pull_request.user.type }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          changed=$(git diff --name-only "origin/$BASE_REF...HEAD" | LC_ALL=C sort -u)
+          guardrails=$({
+            echo governance/guardrails.sha256
+            awk '{ print $2 }' governance/guardrails.sha256
+            git diff -U0 "origin/$BASE_REF...HEAD" -- governance/guardrails.sha256 | awk '/^[+-][0-9a-f]+  / { print $2 }'
+          } | LC_ALL=C sort -u)
+          n_guard=$(LC_ALL=C comm -12 <(printf '%s\n' "$changed" | sed '/^$/d') <(printf '%s\n' "$guardrails") | wc -l)
+          n_other=$(LC_ALL=C comm -23 <(printf '%s\n' "$changed" | sed '/^$/d') <(printf '%s\n' "$guardrails") | wc -l)
+          awk -v ng="$n_guard" -v no="$n_other" -v pu="$PR_USER_TYPE" -v su="$SENDER_TYPE" -v ac="$ACTOR" -v ta="$TRIGGERING_ACTOR" '
+            BEGIN {
+              if (ng > 0 && no > 0) {
+                print "Guardrail changes cannot be mixed with other changes" > "/dev/stderr"
+                exit 1
+              }
+              if (ng > 0 && (pu != "User" || su != "User" || ac ~ /\[bot\]$/ || ta ~ /\[bot\]$/)) {
+                print "Guardrail changes cannot be authored or pushed by a GitHub App/Bot" > "/dev/stderr"
+                exit 1
+              }
+            }
+          '
       - uses: actions/setup-node@v4
         with:
           node-version: 24

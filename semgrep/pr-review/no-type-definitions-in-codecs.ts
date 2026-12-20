@@ -8,8 +8,16 @@ interface LocalShape {
 	readonly rule: Rule;
 }
 
+// ruleid: no-type-definitions-in-codecs
+interface LocalMethodShape {
+	encode(rule: Rule): Rule;
+}
+
+// ruleid: no-type-definitions-in-codecs
+interface LocalEmptyShape {}
+
 // ok: no-type-definitions-in-codecs
 const passThrough = (rule: Rule): Rule => rule;
 
-export type { LocalAlias, LocalShape };
+export type { LocalAlias, LocalEmptyShape, LocalMethodShape, LocalShape };
 export { passThrough };

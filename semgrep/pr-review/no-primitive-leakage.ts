@@ -28,6 +28,16 @@ interface RawInterface {
 }
 
 // ruleid: no-primitive-leakage
+const inlineExtracted = (param: NonNullable<Page | undefined>): Page => param;
+
+const castLeakage = (page: Page): readonly [unknown, unknown] => [
+	// ruleid: no-primitive-leakage
+	page as unknown as string | undefined,
+	// ruleid: no-primitive-leakage
+	page as unknown as readonly string[],
+];
+
+// ruleid: no-primitive-leakage
 const rawZod = (zod: typeof z): z.ZodString => zod.string();
 
 // ruleid: no-primitive-leakage
@@ -59,4 +69,12 @@ export type {
 	ParamExtracted,
 	RawInterface,
 };
-export { manualParse, promised, rawPath, rawZod, typed };
+export {
+	castLeakage,
+	inlineExtracted,
+	manualParse,
+	promised,
+	rawPath,
+	rawZod,
+	typed,
+};
