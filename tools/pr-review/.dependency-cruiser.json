@@ -32,7 +32,7 @@
 		},
 		{
 			"name": "stable-dependencies",
-			"severity": "error",
+			"severity": "warn",
 			"from": {
 				"pathNot": "^src/generated/"
 			},

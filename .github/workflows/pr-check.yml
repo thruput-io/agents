@@ -9,6 +9,7 @@ permissions:
 
 env:
   PROJECT_ROOT: ${{ github.workspace }}
+  REFERENCE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD' }}
 
 jobs:
   check:

@@ -15,7 +15,7 @@
 		"test:narrow": "scripts/narrow.sh",
 		"ceilings": "scripts/ceilings.sh",
 		"verify": "npm run build && npm run ceilings && npm run coupling && npm run unused:anywhere && npm run unused:production && npm run lint && npm run typecheck && npm test && npm run test:narrow",
-		"coupling": "depcruise --config .dependency-cruiser.json --ignore-known .dependency-cruiser-known-violations.json src"
+		"coupling": "scripts/coupling.sh"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.4",

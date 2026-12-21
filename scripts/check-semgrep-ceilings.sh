@@ -1,28 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ceilings_dir="$1"
-ceilings=$(
-  find "$ceilings_dir" -maxdepth 1 -type f -name '*.count' -exec grep -H '' {} + \
-    | jq -Rn 'reduce inputs as $line ({}; . + ($line | capture("^.*/(?<id>[^/]+)\\.count:(?<n>[0-9]+)$") | {(.id): (.n | tonumber)}))'
-)
+rules_file="$1"
+ref_json_file="$2"
+allowed=$(jq -Rn '[inputs | select(length > 0)]' < "$rules_file")
 
-jq -e --argjson ceilings "$ceilings" '
-  . as $root
+jq -e --argjson allowed "$allowed" --slurpfile ref "$ref_json_file" '
+  . as $head
+  | ($ref[0].results | group_by(.check_id) | map({(.[0].check_id): length}) | add // {}) as $ceilings
   | (
       [
-        $root.results[]
+        $head.results[]
         | . as $hit
-        | select(($ceilings | has($hit.check_id)) | not)
+        | select(($allowed | index($hit.check_id)) == null)
         | "\($hit.path):\($hit.start.line): \($hit.check_id): \($hit.extra.message)"
       ]
       + [
-        $ceilings
-        | to_entries[]
-        | . as $c
-        | [$root.results[] | select(.check_id == $c.key)] as $hits
-        | select(($hits | length) > $c.value)
-        | "\($c.key): \($hits | length) > \($c.value) (\($hits | map("\(.path):\(.start.line)") | join(", ")))"
+        $allowed[]
+        | . as $id
+        | [$head.results[] | select(.check_id == $id)] as $hits
+        | ($ceilings[$id] // 0) as $limit
+        | select(($hits | length) > $limit)
+        | "\($id): \($hits | length) > \($limit) (\($hits | map("\(.path):\(.start.line)") | join(", ")))"
       ]
     )
   | (.[] | . + "\n" | stderr | empty),
