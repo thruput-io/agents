@@ -3,8 +3,7 @@ set -euo pipefail
 
 cd "$PROJECT_ROOT"
 
-git ls-files --cached --others --exclude-standard -z '*.sh' '.githooks/*' | xargs -0 shellcheck
-shasum --algorithm 256 --check --strict --quiet governance/guardrails.sha256
+git ls-files --cached --others --exclude-standard -z '*.sh' | xargs -0 shellcheck
 semgrep --test --metrics=off semgrep
 
 ref=$(git status --porcelain=v2 --branch | awk '

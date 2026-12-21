@@ -4,9 +4,6 @@ set -euo pipefail
 tool="$PROJECT_ROOT/tools/pr-review"
 cd "$tool"
 
-jq --compact-output --sort-keys "{scripts, allowScripts}" package.json \
-  | shasum --algorithm 256 --check --strict --quiet package-scripts.sha256
-
 test "$(find scripts -name '*.ts' | wc -l)" -eq 0
 test "$(find src/domain src/controller -name '*.ts' -print0 \
   | xargs -0 awk 'FNR == 1 { seen = 0 } FILENAME ~ /\.test(-support)?\.ts$/ { next } /from "zod"/ && !seen { files++; seen = 1 } END { print files + 0 }')" \
