@@ -32,7 +32,8 @@ interface LedgerPersistence {
 	) => Effect.Effect<Ledger, NotValid>;
 	readonly readAll: (
 		session: Session,
-	) => Effect.Effect<readonly [readonly Rule[], Review], NotValid>;
+	) => Effect.Effect<readonly Rule[], NotValid>;
+	readonly readReview: (session: Session) => Effect.Effect<Review, NotValid>;
 }
 
 type ChangePersistence = Persistence<

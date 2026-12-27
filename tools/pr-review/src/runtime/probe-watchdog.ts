@@ -8,6 +8,7 @@ import {
 import { join } from "node:path";
 import { Effect } from "effect";
 import { parse } from "yaml";
+import { DirectoryPath } from "../domain/directory-path.ts";
 import type { ProbeId } from "../generated/domain/domain.g.ts";
 import type { LaunchPlan } from "./launch-plan.ts";
 import { launchProcess, stopPid } from "./process-control.ts";
@@ -51,7 +52,9 @@ const respawnProbe = (
 	probe: ProbeId,
 	plan: LaunchPlan,
 ): Effect.Effect<void> =>
-	stopPid(join(probeDir, PID_FILE), probe).pipe(
+	DirectoryPath.from(join(probeDir, PID_FILE)).pipe(
+		Effect.flatMap((pidFile) => stopPid(pidFile, probe)),
+		Effect.catch(() => Effect.void),
 		Effect.tap(() => Effect.sync(() => clearAcked(probeDir))),
 		Effect.flatMap(() =>
 			launchProcess(plan, probe).pipe(Effect.catch(() => Effect.void)),

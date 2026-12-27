@@ -71,10 +71,10 @@ const replacementsFor = (
 	["<model>", model],
 	["<permission>", permissionArgs.join(",")],
 	["<max-time>", String(ctx.maxTimeSeconds)],
-	["<probe-bin>", ctx.probeBin.format((raw) => raw)],
-	["<isolated-dir>", isolatedDir.format((raw) => raw)],
-	["<repo-dir>", repoDir.format((raw) => raw)],
-	["<probe-dir>", probeDir.format((raw) => raw)],
+	ctx.probeBin.format((bin) => ["<probe-bin>", bin] as const),
+	isolatedDir.format((dir) => ["<isolated-dir>", dir] as const),
+	repoDir.format((dir) => ["<repo-dir>", dir] as const),
+	probeDir.format((dir) => ["<probe-dir>", dir] as const),
 ];
 
 const buildPlan = (
@@ -86,9 +86,9 @@ const buildPlan = (
 	spawn: SpawnTemplate,
 	ctx: PlanContext,
 ): LaunchPlan => {
-	const handle = Buffer.from(
-		`${probe}\n${ctx.sessionDir.format((raw) => raw)}`,
-	).toString("base64url");
+	const handle = ctx.sessionDir.format((dir) =>
+		Buffer.from(`${probe}\n${dir}`).toString("base64url"),
+	);
 	const probeDir = ctx.sessionDir.child(probe);
 	const isolatedDir = probeDir.child("isolated");
 	const repoDir = ctx.sessionDir.child("repo");
@@ -105,7 +105,10 @@ const buildPlan = (
 			...expandEnv(spawn.env(), replacements),
 			["REVIEW_PROBE", handle],
 		],
-		prompt: `Run node ${ctx.probeBin.format((raw) => raw)} instructions and follow every instruction it returns.`,
+		prompt: ctx.probeBin.format(
+			(bin) =>
+				`Run node ${bin} instructions and follow every instruction it returns.`,
+		),
 		promptFile: probeDir.child("prompt.txt"),
 		cwd: permissions.selectDir(probeDir, repoDir),
 		probeDir,

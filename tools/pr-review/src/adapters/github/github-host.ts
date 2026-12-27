@@ -1,12 +1,15 @@
 import { Effect } from "effect";
 import {
-	decode as decodeChange,
+	decode as decodePull,
 	encode as encodeAddress,
 } from "../../codecs/adapters/github-address.ts";
-import { encode as encodeReview } from "../../codecs/adapters/github-review.ts";
-import { HostError } from "../../domain/errors.ts";
+import {
+	decode as decodeReviewResult,
+	encode as encodeReview,
+} from "../../codecs/adapters/github-review.ts";
 import type {
 	Host,
+	HostError,
 	NotReviewable,
 	PackagedChange,
 	Review,
@@ -14,7 +17,6 @@ import type {
 	TargetUrl,
 	UnknownFormat,
 } from "../../domain/index.ts";
-import { PackagedChange as PackagedChangeFactory } from "../../domain/packaged-change.ts";
 import {
 	pullsCreateReview,
 	pullsGet,
@@ -25,19 +27,45 @@ import { stripTopDirectory } from "./github-zip.ts";
 const HTTP_OK = 200;
 const HTTP_FOUND = 302;
 
-const checkOk = <T, R extends { readonly status: number; readonly data: T }>(
-	request: () => Promise<R>,
-): Effect.Effect<Extract<R, { readonly status: 200 }>["data"], Error> =>
-	Effect.tryPromise(request).pipe(
+const getPull = (
+	[owner, repo, num]: readonly [string, string, number],
+	init: RequestInit,
+): Effect.Effect<
+	Extract<
+		Awaited<ReturnType<typeof pullsGet>>,
+		{ readonly status: 200 }
+	>["data"],
+	Error
+> =>
+	Effect.tryPromise(() => pullsGet(owner, repo, num, init)).pipe(
 		Effect.flatMap((res) => {
 			if (res.status === HTTP_OK) {
-				return Effect.succeed(
-					res.data as Extract<R, { readonly status: 200 }>["data"],
-				);
+				return Effect.succeed(res.data);
 			}
 			return Effect.fail(new Error(`GitHub HTTP ${res.status}`));
 		}),
 	);
+
+const createReview = (
+	[owner, repo, num]: readonly [string, string, number],
+	body: Parameters<typeof pullsCreateReview>[3],
+	init: RequestInit,
+): Effect.Effect<void, Error> =>
+	Effect.tryPromise(() => pullsCreateReview(owner, repo, num, body, init)).pipe(
+		Effect.flatMap((res) => {
+			if (res.status === HTTP_OK) {
+				return Effect.void;
+			}
+			return Effect.fail(new Error(`GitHub HTTP ${res.status}`));
+		}),
+	);
+
+const readResponseBytes = (dl: Response): Effect.Effect<Uint8Array, Error> => {
+	if (!dl.ok) {
+		return Effect.fail(new Error(`GitHub zipball HTTP ${dl.status}`));
+	}
+	return Effect.tryPromise(async () => new Uint8Array(await dl.arrayBuffer()));
+};
 
 const checkGitHubUrl = (
 	url: TargetUrl,
@@ -72,14 +100,7 @@ class GitHubHost implements Host {
 				const location = res.headers.get("location");
 				if (res.status === HTTP_FOUND && location !== null) {
 					return Effect.tryPromise(() => fetch(location)).pipe(
-						Effect.flatMap((dl) => {
-							if (!dl.ok) {
-								return Effect.fail(new Error(`GitHub zipball HTTP ${dl.status}`));
-							}
-							return Effect.tryPromise(
-								async () => new Uint8Array(await dl.arrayBuffer()),
-							);
-						}),
+						Effect.flatMap(readResponseBytes),
 						Effect.map(stripTopDirectory),
 					);
 				}
@@ -90,21 +111,31 @@ class GitHubHost implements Host {
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
 		return encodeAddress(url).pipe(
-			Effect.flatMap(([owner, repo, num]) => {
-				const refs = checkOk(() => pullsGet(owner, repo, num, this.init)).pipe(
-					Effect.mapError((err: Error): HostError => HostError.adopt(err)),
-					Effect.flatMap(decodeChange),
-				);
-				return PackagedChangeFactory.fromRefs(url, refs, ([baseSha, headSha]) =>
-					Effect.all(
-						[
-							this.downloadZipball([owner, repo], baseSha),
-							this.downloadZipball([owner, repo], headSha),
-						],
-						{ concurrency: "unbounded" },
-					),
-				);
-			}),
+			Effect.flatMap(([owner, repo, num]) =>
+				decodePull(
+					url,
+					getPull([owner, repo, num], this.init),
+					([baseSha, headSha]) =>
+						Effect.all(
+							[
+								this.downloadZipball([owner, repo], baseSha),
+								this.downloadZipball([owner, repo], headSha),
+							],
+							{ concurrency: "unbounded" },
+						),
+				),
+			),
+		);
+	}
+
+	private postForCoords(
+		coords: readonly [string, string, number],
+		review: Review,
+	): Effect.Effect<Review, Error | HostError> {
+		return getPull(coords, this.init).pipe(
+			Effect.flatMap((pr) => encodeReview(pr, review)),
+			Effect.flatMap((body) => createReview(coords, body, this.init)),
+			Effect.as(review),
 		);
 	}
 
@@ -112,22 +143,10 @@ class GitHubHost implements Host {
 		session: Session,
 		review: Review,
 	): Effect.Effect<Review, HostError> {
-		return encodeAddress(session.targetUrl()).pipe(
-			Effect.flatMap(([owner, repo, num]) =>
-				checkOk(() => pullsGet(owner, repo, num, this.init)).pipe(
-					Effect.flatMap((pr) => encodeReview(pr, review)),
-					Effect.flatMap((body) =>
-						checkOk(() =>
-							pullsCreateReview(owner, repo, num, body, this.init),
-						),
-					),
-				),
+		return decodeReviewResult(
+			encodeAddress(session.targetUrl()).pipe(
+				Effect.flatMap((coords) => this.postForCoords(coords, review)),
 			),
-			Effect.mapError(
-				(err: Error | HostError | UnknownFormat): HostError =>
-					HostError.adopt(err),
-			),
-			Effect.as(review),
 		);
 	}
 }

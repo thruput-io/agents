@@ -2,14 +2,15 @@ import { Effect } from "effect";
 import type { z } from "zod";
 import { Anchor } from "../../domain/anchor.ts";
 import { NotValid } from "../../domain/errors.ts";
-import type {
-	Ledger,
-	ReportRequest,
-	Reporter,
-} from "../../domain/ledger.ts";
+import type { Ledger, ReportRequest } from "../../domain/ledger.ts";
 import { RuleId } from "../../domain/rule-id.ts";
 import type { Surface, ValidAnchor } from "../../domain/surface.ts";
-import { Description } from "../../domain/verdict.ts";
+import {
+	Clean,
+	Description,
+	NotApplicable,
+	Violation,
+} from "../../domain/verdict.ts";
 import { ReportBody } from "../../generated/client/review-tool-probe.g.ts";
 import type { LedgerAnchor } from "../../generated/domain/domain.g.ts";
 
@@ -38,22 +39,20 @@ const requestFromReport = (raw: z.output<typeof ReportBody>): ReportRequest => {
 		const candidate = anchorFrom(raw.anchor);
 		const description = Description.of(raw.description);
 		return (ledger: Ledger, surface: Surface) =>
-			Effect.all([surface.anchor(candidate), ledger.report(ruleId)]).pipe(
-				Effect.map(([validAnchor, reporter]: readonly [ValidAnchor, Reporter]) =>
-					reporter.violation(validAnchor, description),
-				),
-			);
+			surface
+				.anchor(candidate)
+				.pipe(
+					Effect.flatMap((validAnchor: ValidAnchor) =>
+						ledger.report(Violation.of(ruleId, validAnchor, description)),
+					),
+				);
 	}
 
 	if (isCleanReport(raw)) {
-		return (ledger: Ledger) =>
-			ledger.report(ruleId).pipe(Effect.map((reporter) => reporter.clean()));
+		return (ledger: Ledger) => ledger.report(Clean.of(ruleId));
 	}
 
-	return (ledger: Ledger) =>
-		ledger
-			.report(ruleId)
-			.pipe(Effect.map((reporter) => reporter.notApplicable()));
+	return (ledger: Ledger) => ledger.report(NotApplicable.of(ruleId));
 };
 
 const decode = (

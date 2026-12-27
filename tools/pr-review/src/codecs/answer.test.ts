@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { AllRules } from "../domain/all-rules.ts";
 import { DirectoryPath } from "../domain/directory-path.ts";
 import { Forward } from "../domain/forward.ts";
 import { Instructions } from "../domain/instructions.ts";
-import { ProbeStanding } from "../domain/probe-standing.ts";
+import { LedgerImpl } from "../domain/ledger.ts";
+import { RuleId } from "../domain/rule-id.ts";
+import { Clean } from "../domain/verdict.ts";
 import type { Rule, SurfaceFile } from "../generated/domain/domain.g.ts";
 import { encode as encodeAck } from "./sub/ack-response.ts";
 import { encode as encodeDefine } from "./sub/define-response.ts";
@@ -40,20 +43,22 @@ it("rules are answered using the governance rule shape as-is", () => {
 	});
 });
 
-const COMPLETED_COUNT = 4;
-const TOTAL_COUNT = 5;
 const SECONDS_LEFT = 240;
 
 it("a standing is answered by the ids of the rules left and status line", () => {
-	const standing = ProbeStanding.of(
-		[secondRule],
-		[COMPLETED_COUNT, TOTAL_COUNT],
-		SECONDS_LEFT,
-	);
-	assert.deepEqual(Effect.runSync(encodeAck(Effect.succeed(standing))), {
-		remaining: [secondRule.id],
-		status: "4/5 verdicts, time left : 240 seconds",
+	AllRules.use({
+		rules: [firstRule, { ...secondRule, group: "Purpose" }],
 	});
+	const ledger = Effect.runSync(
+		LedgerImpl.of("Purpose").report(Clean.of(RuleId.of(firstRule.id))),
+	);
+	assert.deepEqual(
+		Effect.runSync(encodeAck(Effect.succeed([ledger, SECONDS_LEFT] as const))),
+		{
+			remaining: [secondRule.id],
+			status: "1/2 verdicts, time left : 240 seconds",
+		},
+	);
 });
 
 it("a definition is answered as its formatted text across corpus entry shapes", () => {

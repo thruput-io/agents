@@ -4,7 +4,6 @@ import { Effect } from "effect";
 import { encode } from "../../codecs/adapters/github-address.ts";
 import { UnknownFormat } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import { createGitHubClient } from "./github-client.ts";
 import { GitHubHost } from "./github-host.ts";
 
 const PUBLIC_PR = 65;
@@ -20,7 +19,7 @@ it("parses a GitHub PR URL, strips trailing path/query/hash, and extracts coordi
 });
 
 it("rejects non-GitHub URLs, local git ranges, and non-PR paths", () => {
-	const host = GitHubHost.create(createGitHubClient({}));
+	const host = GitHubHost.create({});
 	const reject = (raw: string): UnknownFormat =>
 		Effect.runSync(Effect.flip(host.canHandle(TargetUrl.of(raw))));
 

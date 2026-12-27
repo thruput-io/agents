@@ -136,10 +136,7 @@ const unlinkPid = (pidFile: DirectoryPath): Effect.Effect<void> =>
 		Effect.catch(() => Effect.void),
 	);
 
-const stopPid = (
-	pidFile: DirectoryPath,
-	id: ProbeId,
-): Effect.Effect<ProbeId> =>
+const stopPid = (pidFile: DirectoryPath, id: ProbeId): Effect.Effect<ProbeId> =>
 	readPid(pidFile).pipe(
 		Effect.flatMap((pid: number) =>
 			Effect.tryPromise((): Promise<void> => killTree(pid)).pipe(

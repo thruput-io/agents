@@ -13,7 +13,6 @@ import type {
 	Rule,
 	SubAgent,
 } from "../../domain/index.ts";
-import { Posting } from "../../domain/posting.ts";
 import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { type Commands, run } from "../common/runner.ts";
@@ -52,12 +51,8 @@ const commandsFor = (seen: TargetUrl[]): Commands =>
 			},
 			status: (
 				session: Session,
-			): Effect.Effect<readonly [DirectoryPath, readonly Rule[], Posting]> =>
-				Effect.succeed([
-					session.directory(),
-					[sampleRule],
-					Posting.pending,
-				] as const),
+			): Effect.Effect<readonly [DirectoryPath, readonly Rule[]]> =>
+				Effect.succeed([session.directory(), [sampleRule]] as const),
 		},
 		(): AgentsProvider => ({ forSession: (): AgentsFactory => emptyAgents }),
 	);

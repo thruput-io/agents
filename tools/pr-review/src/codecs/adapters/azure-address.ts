@@ -1,7 +1,8 @@
 import { Effect } from "effect";
 import { HostError, Refused, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
+import { PackagedChange } from "../../domain/packaged-change.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import {
 	type GitPullRequest,
 	GitPullRequestMergeStatus,
@@ -62,7 +63,7 @@ const encode = (
 		Effect.flatMap(decodeGroups),
 	);
 
-const decode = (
+const decodePr = (
 	pr: GitPullRequest,
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
 	const headSha = pr.lastMergeSourceCommit?.commitId;
@@ -80,5 +81,35 @@ const decode = (
 	}
 	return Effect.succeed([baseSha, headSha] as const);
 };
+
+function decode(
+	pr: GitPullRequest,
+): Effect.Effect<readonly [string, string], NotReviewable>;
+function decode(
+	url: TargetUrl,
+	fetchPr: Effect.Effect<GitPullRequest, Error>,
+	fetchZips: (
+		shas: readonly [string, string],
+	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
+): Effect.Effect<PackagedChange, NotReviewable>;
+function decode(
+	first: GitPullRequest | TargetUrl,
+	fetchPr?: Effect.Effect<GitPullRequest, Error>,
+	fetchZips?: (
+		shas: readonly [string, string],
+	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
+): Effect.Effect<readonly [string, string] | PackagedChange, NotReviewable> {
+	if (
+		first instanceof TargetUrl &&
+		fetchPr !== undefined &&
+		fetchZips !== undefined
+	) {
+		return PackagedChange.fromPull([first, fetchPr], decodePr, fetchZips);
+	}
+	if (first instanceof TargetUrl) {
+		return Effect.fail(UnknownFormat);
+	}
+	return decodePr(first);
+}
 
 export { decode, encode };

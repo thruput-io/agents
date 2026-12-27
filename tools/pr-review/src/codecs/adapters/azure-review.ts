@@ -1,7 +1,10 @@
 import { Effect } from "effect";
-import { ReviewTemplates } from "../../adapters/shared/review-templates.ts";
-import { HostError } from "../../domain/errors.ts";
-import type { LineViolation, Review } from "../../domain/review.ts";
+import {
+	type LineTarget,
+	ReviewTemplates,
+} from "../../adapters/shared/review-templates.ts";
+import { HostError, type UnknownFormat } from "../../domain/errors.ts";
+import type { Review } from "../../domain/review.ts";
 import {
 	type Attachment,
 	CommentCommentType,
@@ -29,66 +32,65 @@ const encodeThread = (
 	return { comments, status, threadContext };
 };
 
-const toInlineThread = ([
-	ruleId,
-	anchor,
-	description,
-]: LineViolation): GitPullRequestCommentThread =>
-	anchor.format(({ file, line }) => {
-		const pos = { line, offset: LINE_OFFSET };
-		return encodeThread(ReviewTemplates.finding(ruleId, description), {
-			filePath: ReviewTemplates.adoPath(file),
-			rightFileStart: pos,
-			rightFileEnd: pos,
-		});
-	});
+const reviewerIdFrom = (att: Attachment): Effect.Effect<string, HostError> => {
+	const reviewerId = att.author?.id;
+	if (!reviewerId) {
+		return Effect.fail(
+			HostError.fromCause(new Error("attachment response missing author")),
+		);
+	}
+	return Effect.succeed(reviewerId);
+};
 
-const voteFor = (review: Review): IdentityRefWithVote => ({
-	vote: review.outcome({
-		approve: () => VOTE_APPROVE,
-		requestChanges: () => VOTE_REJECT,
-	}),
-});
+const voteFor = (violations: number): IdentityRefWithVote => {
+	if (violations === 0) {
+		return { vote: VOTE_APPROVE };
+	}
+	return { vote: VOTE_REJECT };
+};
 
-const summaryFinalizer =
-	(headSha: string, review: Review) =>
-	(
-		att: Attachment,
-	): Effect.Effect<
-		readonly [string, GitPullRequestCommentThread],
-		HostError
-	> => {
-		const reviewerId = att.author?.id;
-		const { displayName, url } = att;
-		if (!(reviewerId && displayName && url)) {
-			return Effect.fail(
-				HostError.fromCause(
-					new Error("attachment response missing author or url"),
-				),
+const scanThreadsAndRows = (
+	review: Review,
+): readonly [
+	readonly GitPullRequestCommentThread[],
+	readonly object[],
+	number,
+] => {
+	const threads: GitPullRequestCommentThread[] = [];
+	const rows: object[] = [];
+	const counts = ReviewTemplates.scan(review, [
+		(target: LineTarget, id: string, desc: string): void => {
+			const pos = { line: target.line, offset: LINE_OFFSET };
+			threads.push(
+				encodeThread(ReviewTemplates.finding(id, desc), {
+					filePath: ReviewTemplates.adoPath(target.file),
+					rightFileStart: pos,
+					rightFileEnd: pos,
+				}),
 			);
-		}
-		return Effect.succeed([
-			reviewerId,
-			encodeThread(
-				ReviewTemplates.azureSummary(headSha, review, [displayName, url]),
-				undefined,
-			),
-		] as const);
-	};
+		},
+		(file: string, id: string, desc: string): void => {
+			threads.push(
+				encodeThread(ReviewTemplates.finding(id, desc), {
+					filePath: ReviewTemplates.adoPath(file),
+				}),
+			);
+		},
+		(row: object): void => {
+			rows.push(row);
+		},
+	]);
+	return [threads, rows, counts[1]] as const;
+};
 
 const encode = (
 	rawPull: GitPullRequest,
 	review: Review,
 ): Effect.Effect<
 	readonly [
-		string,
 		readonly GitPullRequestCommentThread[],
-		(
-			attachment: Attachment,
-		) => Effect.Effect<
-			readonly [string, GitPullRequestCommentThread],
-			HostError
-		>,
+		readonly [string, string],
+		(attachment: Attachment) => Effect.Effect<string, HostError>,
 		IdentityRefWithVote,
 	],
 	HostError
@@ -99,12 +101,18 @@ const encode = (
 			HostError.fromCause(new Error("pull request missing head SHA")),
 		);
 	}
+	const [threads, rows, violations] = scanThreadsAndRows(review);
 	return Effect.succeed([
-		headSha,
-		review.lineViolations().map(toInlineThread),
-		summaryFinalizer(headSha, review),
-		voteFor(review),
+		threads,
+		ReviewTemplates.azureLedger(headSha, rows),
+		reviewerIdFrom,
+		voteFor(violations),
 	] as const);
 };
 
-export { encode };
+const decode = <A>(
+	effect: Effect.Effect<A, Error | HostError | UnknownFormat>,
+): Effect.Effect<A, HostError> =>
+	effect.pipe(Effect.mapError((err) => HostError.adopt(err)));
+
+export { decode, encode };

@@ -54,62 +54,83 @@ class DomainError<Dispatch extends <Result>(cases: never) => Result> {
 	}
 }
 
+interface UnknownFormatCases<Result> {
+	readonly unknownFormat: () => Result;
+}
 const UnknownFormat = DomainError.of(
-	<Result>(cases: { readonly unknownFormat: () => Result }): Result =>
-		cases.unknownFormat(),
+	<Result>(cases: UnknownFormatCases<Result>): Result => cases.unknownFormat(),
 );
 type UnknownFormat = typeof UnknownFormat;
 
+interface TooLargeCases<Result> {
+	readonly tooLarge: () => Result;
+}
 const TooLarge = DomainError.of(
-	<Result>(cases: { readonly tooLarge: () => Result }): Result =>
-		cases.tooLarge(),
+	<Result>(cases: TooLargeCases<Result>): Result => cases.tooLarge(),
 );
 type TooLarge = typeof TooLarge;
 
+interface RefusedCases<Result> {
+	readonly refused: () => Result;
+}
 const Refused = DomainError.of(
-	<Result>(cases: { readonly refused: () => Result }): Result =>
-		cases.refused(),
+	<Result>(cases: RefusedCases<Result>): Result => cases.refused(),
 );
 type Refused = typeof Refused;
 
+interface HostErrorCases<Result> {
+	readonly hostError: () => Result;
+}
 const HostError = DomainError.of(
-	<Result>(cases: { readonly hostError: () => Result }): Result =>
-		cases.hostError(),
+	<Result>(cases: HostErrorCases<Result>): Result => cases.hostError(),
 );
 type HostError = typeof HostError;
 
+interface NotValidCases<Result> {
+	readonly notValid: () => Result;
+}
 const NotValid = DomainError.of(
-	<Result>(cases: { readonly notValid: () => Result }): Result =>
-		cases.notValid(),
+	<Result>(cases: NotValidCases<Result>): Result => cases.notValid(),
 );
 type NotValid = typeof NotValid;
 
+interface WorkdirFailedCases<Result> {
+	readonly workdirFailed: () => Result;
+}
 const WorkdirFailed = DomainError.of(
-	<Result>(cases: { readonly workdirFailed: () => Result }): Result =>
-		cases.workdirFailed(),
+	<Result>(cases: WorkdirFailedCases<Result>): Result => cases.workdirFailed(),
 );
 type WorkdirFailed = typeof WorkdirFailed;
 
+interface NotStartedCases<Result> {
+	readonly notStarted: () => Result;
+}
 const NotStarted = DomainError.of(
-	<Result>(cases: { readonly notStarted: () => Result }): Result =>
-		cases.notStarted(),
+	<Result>(cases: NotStartedCases<Result>): Result => cases.notStarted(),
 );
 type NotStarted = typeof NotStarted;
 
+interface NotAssignedCases<Result> {
+	readonly notAssigned: () => Result;
+}
 const NotAssigned = DomainError.of(
-	<Result>(cases: { readonly notAssigned: () => Result }): Result =>
-		cases.notAssigned(),
+	<Result>(cases: NotAssignedCases<Result>): Result => cases.notAssigned(),
 );
 type NotAssigned = typeof NotAssigned;
 
+interface NotDefinedCases<Result> {
+	readonly notDefined: () => Result;
+}
 const NotDefined = DomainError.of(
-	<Result>(cases: { readonly notDefined: () => Result }): Result =>
-		cases.notDefined(),
+	<Result>(cases: NotDefinedCases<Result>): Result => cases.notDefined(),
 );
 type NotDefined = typeof NotDefined;
 
+interface NoPageCases<Result> {
+	readonly noPage: () => Result;
+}
 const NoPage = DomainError.of(
-	<Result>(cases: { readonly noPage: () => Result }): Result => cases.noPage(),
+	<Result>(cases: NoPageCases<Result>): Result => cases.noPage(),
 );
 type NoPage = typeof NoPage;
 

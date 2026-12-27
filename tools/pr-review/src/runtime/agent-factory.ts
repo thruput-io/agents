@@ -24,7 +24,10 @@ interface ProcessRuntime {
 		plan: LaunchPlan,
 		id: ProbeId,
 	) => Effect.Effect<ProbeId, Error>;
-	readonly stop: (pidFile: DirectoryPath, id: ProbeId) => Effect.Effect<ProbeId>;
+	readonly stop: (
+		pidFile: DirectoryPath,
+		id: ProbeId,
+	) => Effect.Effect<ProbeId>;
 }
 
 class AgentFactory implements AgentsFactory {
@@ -38,10 +41,9 @@ class AgentFactory implements AgentsFactory {
 	}
 
 	static create(
-		sessionDir: DirectoryPath,
+		[sessionDir, probeBin]: readonly [DirectoryPath, DirectoryPath],
 		template: SpawnTemplate,
 		maxTimeSeconds: number,
-		probeBin: DirectoryPath,
 	): AgentFactory {
 		return new AgentFactory(template, {
 			sessionDir,
@@ -52,14 +54,29 @@ class AgentFactory implements AgentsFactory {
 		});
 	}
 
-	static providerFor(spec: SpawnInput, probeBin: DirectoryPath): AgentsProvider {
+	static providerFor(spec: SpawnInput, rawProbeBin: string): AgentsProvider {
 		const template = SpawnTemplate.from(spec);
 		return {
 			forSession: (
 				sessionDir: DirectoryPath,
 				maxTimeSeconds: number,
-			): AgentsFactory =>
-				AgentFactory.create(sessionDir, template, maxTimeSeconds, probeBin),
+			): AgentsFactory => ({
+				spawn: (
+					probe: ProbeId,
+					permissions: DomainPermissions,
+					model: DomainModel,
+				): Effect.Effect<SubAgent, NotStarted> =>
+					DirectoryPath.from(rawProbeBin).pipe(
+						Effect.mapError(() => NotStarted),
+						Effect.flatMap((probeBin) =>
+							AgentFactory.create(
+								[sessionDir, probeBin],
+								template,
+								maxTimeSeconds,
+							).spawn(probe, permissions, model),
+						),
+					),
+			}),
 		};
 	}
 
@@ -110,7 +127,10 @@ class AgentFactory implements AgentsFactory {
 				(id: ProbeId): SubAgent => ({
 					terminate: (): Effect.Effect<ProbeId> => stop(pidFile, id),
 					acknowledge: (): Effect.Effect<void> =>
-						markAcked(sessionDir.format((raw) => raw), id),
+						markAcked(
+							sessionDir.format((raw) => raw),
+							id,
+						),
 				}),
 			),
 		);

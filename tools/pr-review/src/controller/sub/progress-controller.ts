@@ -53,35 +53,43 @@ class ProgressController {
 		ledger: Ledger,
 	): Effect.Effect<readonly [Ledger, number], NotValid | HostError> {
 		const maxTime = this.ports.governance.probes().maxTimeSeconds();
-		return ledger
-			.whenComplete(() =>
-				this.ports
-					.subAgentOf(probe, session.directory())
-					.terminate()
-					.pipe(
-						Effect.flatMap(() => this.ports.ledgers.readAll(session)),
-						Effect.flatMap(([unjudged, review]) => {
-							if (unjudged.length > 0) {
-								return Effect.void;
-							}
-							return this.ports.host
-								.postReport(session, review)
-								.pipe(Effect.asVoid);
-						}),
-					),
-			)
-			.pipe(Effect.as([ledger, maxTime] as const));
+		if (ledger.unjudged().length > 0) {
+			return Effect.succeed([ledger, maxTime] as const);
+		}
+		return this.ports
+			.subAgentOf(probe, session.directory())
+			.terminate()
+			.pipe(
+				Effect.flatMap(() => this.ports.ledgers.readAll(session)),
+				Effect.flatMap((unjudged) => {
+					if (unjudged.length > 0) {
+						return Effect.void;
+					}
+					return this.ports.ledgers.readReview(session).pipe(
+						Effect.flatMap((review) =>
+							this.ports.host.postReport(session, review),
+						),
+						Effect.asVoid,
+					);
+				}),
+				Effect.as([ledger, maxTime] as const),
+			);
 	}
 
 	report(
 		[probe, session]: readonly [Probe, Session],
 		applyReport: ReportRequest,
-	): Effect.Effect<readonly [Ledger, number], NotAssigned | NotValid | HostError> {
+	): Effect.Effect<
+		readonly [Ledger, number],
+		NotAssigned | NotValid | HostError
+	> {
 		return this.ports.ledgers.readProbe(session, probe).pipe(
 			Effect.flatMap((ledger) =>
 				this.ports.surfaces.read(session).pipe(
 					Effect.flatMap((surface) => applyReport(ledger, surface)),
-					Effect.flatMap((next) => this.ports.ledgers.writeProbe(session, next)),
+					Effect.flatMap((next) =>
+						this.ports.ledgers.writeProbe(session, next),
+					),
 					Effect.flatMap((saved) => this.finishProbe([probe, session], saved)),
 				),
 			),

@@ -9,7 +9,8 @@ import type {
 	Rule,
 } from "../../domain/index.ts";
 import { Instructions } from "../../domain/instructions.ts";
-import { ProbeStanding } from "../../domain/probe-standing.ts";
+import { type Ledger, LedgerImpl } from "../../domain/ledger.ts";
+import { ProbeHandle } from "../common/probe-handle.ts";
 import { run } from "../common/runner.ts";
 import { probeUsage, subTool } from "./sub-commands.ts";
 
@@ -21,9 +22,11 @@ const sampleRule: Rule = {
 	body: "Never swallow [[Exception]]s.",
 };
 
-const handle = Buffer.from(
-	"Failure Handling\n/work/s__%2Frepo%40a..b",
-).toString("base64url");
+const handle = ProbeHandle.from(
+	Buffer.from("Failure Handling\n/work/s__%2Frepo%40a..b").toString(
+		"base64url",
+	),
+);
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 
@@ -57,10 +60,10 @@ const commands = subTool(handle, {
 		page: (): Effect.Effect<PageStanding> => Effect.succeed(pageStanding),
 	},
 	progress: {
-		ack: (): Effect.Effect<ProbeStanding> =>
-			Effect.succeed(ProbeStanding.of([sampleRule], [0, 1], MAX_TIME)),
-		report: (): Effect.Effect<ProbeStanding> =>
-			Effect.succeed(ProbeStanding.of([], [1, 1], MAX_TIME)),
+		ack: (): Effect.Effect<readonly [Ledger, number]> =>
+			Effect.succeed([LedgerImpl.of("Failure Handling"), MAX_TIME] as const),
+		report: (): Effect.Effect<readonly [Ledger, number]> =>
+			Effect.succeed([LedgerImpl.of("Failure Handling"), MAX_TIME] as const),
 	},
 });
 

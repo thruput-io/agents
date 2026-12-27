@@ -1,17 +1,5 @@
-import {
-	Clean as CleanSchema,
-	type FileAnchor,
-	type LineAnchor,
-	NotApplicable as NotApplicableSchema,
-	type VerdictEnum,
-	Violation as ViolationSchema,
-} from "../generated/domain/domain.g.ts";
 import type { RuleId } from "./rule-id.ts";
-import type {
-	ValidAnchor,
-	ValidFileAnchor,
-	ValidLineAnchor,
-} from "./surface.ts";
+import type { ValidAnchor } from "./surface.ts";
 
 interface Description {
 	readonly format: <Result>(render: (text: string) => Result) => Result;
@@ -25,43 +13,32 @@ const Description = {
 	},
 };
 
-interface VerdictMatch<Result> {
-	readonly clean: (ruleId: RuleId) => Result;
-	readonly notApplicable: (ruleId: RuleId) => Result;
+interface VerdictTarget {
+	readonly clean: (ruleId: RuleId) => void;
+	readonly notApplicable: (ruleId: RuleId) => void;
 	readonly violation: (
 		ruleId: RuleId,
 		anchor: ValidAnchor,
 		description: Description,
-	) => Result;
+	) => void;
 }
 
 interface Verdict {
 	readonly isFor: (ruleId: RuleId) => boolean;
-	readonly classify: <Result>(cases: VerdictMatch<Result>) => Result;
-	readonly format: <Result>(render: (data: VerdictEnum) => Result) => Result;
+	readonly sameRuleAs: (other: Verdict) => boolean;
+	readonly deliverTo: (target: VerdictTarget) => void;
 }
 
-interface Violation extends Verdict {}
-interface Clean extends Verdict {}
-interface NotApplicable extends Verdict {}
-
-const serializeAnchor = (anchor: ValidAnchor): FileAnchor | LineAnchor =>
-	anchor.classify<FileAnchor | LineAnchor>({
-		file: (fileAnchor: ValidFileAnchor): FileAnchor =>
-			fileAnchor.format((data) => data),
-		line: (lineAnchor: ValidLineAnchor): LineAnchor =>
-			lineAnchor.format((data) => data),
-	});
-
-class ViolationImpl implements Violation {
+class VerdictImpl implements Verdict {
 	private readonly ruleId: RuleId;
-	private readonly anchor: ValidAnchor;
-	private readonly description: Description;
+	private readonly onDeliver: (target: VerdictTarget, ruleId: RuleId) => void;
 
-	constructor(ruleId: RuleId, anchor: ValidAnchor, description: Description) {
+	constructor(
+		ruleId: RuleId,
+		onDeliver: (target: VerdictTarget, ruleId: RuleId) => void,
+	) {
 		this.ruleId = ruleId;
-		this.anchor = anchor;
-		this.description = description;
+		this.onDeliver = onDeliver;
 		Object.freeze(this);
 	}
 
@@ -69,55 +46,35 @@ class ViolationImpl implements Violation {
 		return this.ruleId.sameAs(other);
 	}
 
-	classify<Result>(cases: VerdictMatch<Result>): Result {
-		return cases.violation(this.ruleId, this.anchor, this.description);
+	sameRuleAs(other: Verdict): boolean {
+		return other.isFor(this.ruleId);
 	}
 
-	format<Result>(render: (data: VerdictEnum) => Result): Result {
-		return render({
-			ruleId: this.ruleId.format((id) => id),
-			type: ViolationSchema.shape.type.value,
-			anchor: serializeAnchor(this.anchor),
-			description: this.description.format((text) => text),
-		});
+	deliverTo(target: VerdictTarget): void {
+		this.onDeliver(target, this.ruleId);
 	}
 }
 
-const Violation = {
-	of(ruleId: RuleId, anchor: ValidAnchor, description: Description): Violation {
-		return new ViolationImpl(ruleId, anchor, description);
-	},
-};
-
 const Clean = {
-	of(ruleId: RuleId): Clean {
-		return Object.freeze({
-			isFor: (other: RuleId): boolean => ruleId.sameAs(other),
-			classify: <Result>(cases: VerdictMatch<Result>): Result =>
-				cases.clean(ruleId),
-			format: <Result>(render: (data: VerdictEnum) => Result): Result =>
-				render({
-					ruleId: ruleId.format((id) => id),
-					type: CleanSchema.shape.type.value,
-				}),
-		});
-	},
+	of: (ruleId: RuleId): Verdict =>
+		new VerdictImpl(ruleId, (target, id) => target.clean(id)),
 };
 
 const NotApplicable = {
-	of(ruleId: RuleId): NotApplicable {
-		return Object.freeze({
-			isFor: (other: RuleId): boolean => ruleId.sameAs(other),
-			classify: <Result>(cases: VerdictMatch<Result>): Result =>
-				cases.notApplicable(ruleId),
-			format: <Result>(render: (data: VerdictEnum) => Result): Result =>
-				render({
-					ruleId: ruleId.format((id) => id),
-					type: NotApplicableSchema.shape.type.value,
-				}),
-		});
-	},
+	of: (ruleId: RuleId): Verdict =>
+		new VerdictImpl(ruleId, (target, id) => target.notApplicable(id)),
 };
 
-export type { Verdict };
+const Violation = {
+	of: (
+		ruleId: RuleId,
+		anchor: ValidAnchor,
+		description: Description,
+	): Verdict =>
+		new VerdictImpl(ruleId, (target, id) =>
+			target.violation(id, anchor, description),
+		),
+};
+
+export type { Verdict, VerdictTarget };
 export { Clean, Description, NotApplicable, Violation };

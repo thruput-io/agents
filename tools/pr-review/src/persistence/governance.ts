@@ -1,4 +1,6 @@
-import type { DirectoryPath } from "../domain/directory-path.ts";
+import { Effect } from "effect";
+import { DirectoryPath } from "../domain/directory-path.ts";
+import { NotValid } from "../domain/errors.ts";
 import { Governance } from "../domain/governance.ts";
 import { ProbeCatalog } from "../domain/probes.ts";
 import type { GovernanceEntry } from "../domain/term.ts";
@@ -46,16 +48,23 @@ const readExtras = async (
 	];
 };
 
-const loadGovernance = async (root: DirectoryPath): Promise<Governance> => {
-	const [rules, probes, extras] = await Promise.all([
-		readType(root.child("rules", "Rules.yaml"), Rules),
-		readType(root.child("probes", "probes.yaml"), ProbesFile),
-		readExtras(root),
-	]);
-	return Governance.of(rules, ProbeCatalog.from(probes), [
-		...rules.rules,
-		...extras,
-	]);
-};
+const loadGovernance = (rawRoot: string): Effect.Effect<Governance, NotValid> =>
+	DirectoryPath.from(rawRoot).pipe(
+		Effect.flatMap((root) =>
+			Effect.tryPromise(async () => {
+				const [rules, probes, extras] = await Promise.all([
+					readType(root.child("rules", "Rules.yaml"), Rules),
+					readType(root.child("probes", "probes.yaml"), ProbesFile),
+					readExtras(root),
+				]);
+				return Governance.of(rules, ProbeCatalog.from(probes), [
+					...rules.rules,
+					...extras,
+				]);
+			}).pipe(
+				Effect.mapError((err: Error): NotValid => NotValid.fromCause(err)),
+			),
+		),
+	);
 
 export { loadGovernance };

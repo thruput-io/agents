@@ -14,10 +14,10 @@ import {
 	commandLineOf,
 	defineCommandOf,
 	prepareCommandOf,
-	reportCommandOf,
 	rulesCommandOf,
 	statusCommandOf,
 } from "./command-line.ts";
+import { ProbeHandle } from "./probe-handle.ts";
 
 const sentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
@@ -107,7 +107,10 @@ it("a session that cannot be read is not valid", () => {
 	assert.equal(refused, NotValid);
 });
 
-const handle = Buffer.from(`Purpose\n${workPath}`).toString("base64url");
+const handle = ProbeHandle.from(
+	Buffer.from(`Purpose\n${workPath}`).toString("base64url"),
+);
+const emptyHandle = ProbeHandle.from("");
 
 it("the client probe handle gives the probe", () => {
 	assert.deepEqual(Effect.runSync(rulesCommandOf(handle)), [
@@ -117,7 +120,7 @@ it("the client probe handle gives the probe", () => {
 });
 
 it("an empty probe handle is not valid", () => {
-	const refused = Effect.runSync(Effect.flip(rulesCommandOf("")));
+	const refused = Effect.runSync(Effect.flip(rulesCommandOf(emptyHandle)));
 
 	assert.equal(refused, NotValid);
 });
@@ -143,51 +146,4 @@ it("any other text of ack is no acknowledgement", () => {
 	const refused = Effect.runSync(Effect.flip(sentEffect));
 
 	assert.equal(refused, NotValid);
-});
-
-it("report decodes violation CommandReport JSON into Probe and Verdict", () => {
-	const payload =
-		'{"rule":"Stated purpose","anchor":"a.ts:1","description":"Missing purpose"}';
-	const [probe, verdict] = Effect.runSync(reportCommandOf(handle, [payload]));
-
-	assert.deepEqual(
-		[probe, verdict.raw()],
-		[
-			["Purpose", workSession],
-			{
-				ruleId: "Stated purpose",
-				type: "violation",
-				description: "Missing purpose",
-				anchor: { file: "a.ts", line: 1 },
-			},
-		],
-	);
-});
-
-it("report decodes clean and N/A CommandReport JSON into Probe and Verdict", () => {
-	const [, clean] = Effect.runSync(
-		reportCommandOf(handle, ['{"rule":"Delete unused","verdict":"clean"}']),
-	);
-	const [, notApplicable] = Effect.runSync(
-		reportCommandOf(handle, ['{"rule":"Available","verdict":"N/A"}']),
-	);
-
-	assert.deepEqual(
-		[clean.raw(), notApplicable.raw()],
-		[
-			{ ruleId: "Delete unused", type: "clean" },
-			{ ruleId: "Available", type: "notApplicable" },
-		],
-	);
-});
-
-it("report with invalid JSON or wrong shape is not valid", () => {
-	assert.equal(
-		Effect.runSync(Effect.flip(reportCommandOf(handle, ["not-json"]))),
-		NotValid,
-	);
-	assert.equal(
-		Effect.runSync(Effect.flip(reportCommandOf(handle, []))),
-		NotValid,
-	);
 });

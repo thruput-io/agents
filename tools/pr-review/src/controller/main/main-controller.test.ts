@@ -64,9 +64,12 @@ const okSurfaces: ChangePersistence = {
 	write: () => Effect.succeed(Session.of(sessionDir, url)),
 };
 const okLedgers: LedgerPersistence = {
-	read: (): Effect.Effect<Ledger, NotValid> => Effect.fail(NotValid),
-	write: (_session: Session, ledger: Ledger): Effect.Effect<Ledger> =>
+	readProbe: (): Effect.Effect<Ledger, NotValid> => Effect.fail(NotValid),
+	writeProbe: (_session: Session, ledger: Ledger): Effect.Effect<Ledger> =>
 		Effect.succeed(ledger),
+	readAll: (): Effect.Effect<readonly (typeof sampleRule)[], NotValid> =>
+		Effect.fail(NotValid),
+	readReview: (): Effect.Effect<never, NotValid> => Effect.fail(NotValid),
 };
 const recordingAgents = (spawned: Probe[]): AgentsProvider => ({
 	forSession: (): AgentsFactory => ({

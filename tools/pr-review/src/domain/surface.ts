@@ -33,7 +33,9 @@ type PageStanding = readonly [
 
 interface Surface {
 	readonly anchor: (anchor: Anchor) => Effect.Effect<ValidAnchor, NotValid>;
-	readonly page: (steps: readonly Forward[]) => Effect.Effect<PageStanding, NoPage>;
+	readonly page: (
+		steps: readonly Forward[],
+	) => Effect.Effect<PageStanding, NoPage>;
 }
 
 const validFileAnchor = (data: FileAnchor): ValidFileAnchor =>

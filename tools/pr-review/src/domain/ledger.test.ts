@@ -1,76 +1,50 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import type { Rule, Verdict } from "../generated/domain/domain.g.ts";
+import { AllRules } from "./all-rules.ts";
 import { NotAssigned } from "./errors.ts";
-import { Ledger } from "./ledger.ts";
-import { Posting } from "./posting.ts";
-import { TargetUrl } from "./target-url.ts";
+import { LedgerImpl } from "./ledger.ts";
+import { RuleId } from "./rule-id.ts";
+import { ValidFileAnchor } from "./surface.ts";
+import { Clean, Description, Violation } from "./verdict.ts";
 
-const rule: Rule = {
+const rule = {
 	id: "No silent catch",
-	marker: "MUST NOT",
-	group: "Failure Handling",
+	marker: "MUST NOT" as const,
+	group: "Failure Handling" as const,
 	parent: "Fail fast",
 	body: "Never swallow [[Exception]]s.",
 };
-const otherRule: Rule = {
+const otherRule = {
 	id: "Stated purpose",
-	marker: "MUST",
-	group: "Purpose",
+	marker: "MUST" as const,
+	group: "Purpose" as const,
 	parent: "Do One Thing",
 	body: "State purpose.",
 };
-const MAX_TIME = 300;
-const verdict: Verdict = { ruleId: rule.id, type: "clean" };
-const wrongVerdict: Verdict = { ruleId: otherRule.id, type: "clean" };
-const target = TargetUrl.of("/r@a..b");
 
-it("Ledger round-trips review data and tracks prepared, posted, and failed states", () => {
-	const initial = Ledger.prepared(target);
-	const roundTripped = Ledger.assemble(
-		[initial.target(), initial.posting()],
-		{},
-	);
-	const posted = initial.failed().posted();
-	const failed = initial.failed();
-	assert.deepEqual(
-		[
-			roundTripped.target(),
-			roundTripped.posting(),
-			roundTripped.unjudged({ rules: [rule] }),
-			posted.posting(),
-			failed.posting(),
-		],
-		[target, Posting.pending, [rule], Posting.posted, Posting.failed],
-	);
-});
-
-it("Ledger reports assigned verdicts, rejects unassigned ones, and computes status", () => {
-	const prepared = Ledger.prepared(target);
-	const reported = Effect.runSync(
-		prepared.report("Failure Handling", verdict, { rules: [rule, otherRule] }),
-	);
+it("Ledger reports assigned verdicts and rejects unassigned or duplicate ones", () => {
+	AllRules.use({ rules: [rule, otherRule] });
+	const prepared = LedgerImpl.of("Failure Handling");
+	const ruleId = RuleId.of(rule.id);
+	const reported = Effect.runSync(prepared.report(Clean.of(ruleId)));
 	const unassigned = Effect.runSync(
-		Effect.flip(
-			prepared.report("Failure Handling", wrongVerdict, {
-				rules: [rule, otherRule],
-			}),
+		Effect.flip(prepared.report(Clean.of(RuleId.of(otherRule.id)))),
+	);
+	const duplicate = Effect.runSync(
+		Effect.flip(reported.report(Clean.of(ruleId))),
+	);
+	const violation = Effect.runSync(
+		LedgerImpl.of("Purpose").report(
+			Violation.of(
+				RuleId.of(otherRule.id),
+				ValidFileAnchor.of({ file: "src/a.ts" }),
+				Description.of("missing purpose"),
+			),
 		),
 	);
-	const standing = reported.status(
-		"Failure Handling",
-		{ rules: [rule, otherRule] },
-		MAX_TIME,
-	);
 	assert.deepEqual(
-		[
-			unassigned,
-			reported.verdicts(),
-			standing.completed(),
-			standing.total(),
-			standing.secondsRemaining() <= MAX_TIME,
-		],
-		[NotAssigned, [verdict], 1, 1, true],
+		[unassigned, duplicate, violation !== undefined],
+		[NotAssigned, NotAssigned, true],
 	);
 });

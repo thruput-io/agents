@@ -4,11 +4,15 @@ import { PassThrough } from "node:stream";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { Archive } from "../../domain/archive.ts";
+import { DirectoryPath } from "../../domain/directory-path.ts";
 import { HostError, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
-import type { Verdict } from "../../domain/index.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
+import { Review } from "../../domain/review.ts";
+import { RuleId } from "../../domain/rule-id.ts";
+import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
+import { Clean } from "../../domain/verdict.ts";
 import { GitHost } from "./git-host.ts";
 
 type GitClient = Parameters<typeof GitHost.create>[0];
@@ -102,24 +106,30 @@ it("can handle does not ask git about an address of an unknown format", async ()
 
 it("post report prints verdicts to the output stream and returns them", () => {
 	const output = new PassThrough();
-	const verdicts: readonly Verdict[] = [
-		{ type: "clean", ruleId: "No silent catch" },
-	];
+	const review = Review.of([Clean.of(RuleId.of("No silent catch"))]);
+	const session = Session.of(
+		Effect.runSync(DirectoryPath.from("/tmp/session")),
+		url,
+	);
 	const host = GitHost.create(recordingClient([]), output);
-	const returned = Effect.runSync(host.postReport(url, verdicts));
+	const returned = Effect.runSync(host.postReport(session, review));
 	const printed = String(output.read());
 
 	assert.deepEqual(
 		[returned, printed],
-		[verdicts, `[{"type":"clean","ruleId":"No silent catch"}]${EOL}`],
+		[review, `[{"ruleId":"No silent catch","type":"clean"}]${EOL}`],
 	);
 });
 
 it("post report fails with a host error without printing for an unknown URL", () => {
 	const output = new PassThrough();
 	const host = GitHost.create(recordingClient([]), output);
+	const session = Session.of(
+		Effect.runSync(DirectoryPath.from("/tmp/session")),
+		TargetUrl.of("https://host.test/change"),
+	);
 	const failed = Effect.runSync(
-		Effect.flip(host.postReport(TargetUrl.of("https://host.test/change"), [])),
+		Effect.flip(host.postReport(session, Review.of([]))),
 	);
 
 	assert.deepEqual([failed, output.readableLength], [HostError, 0]);

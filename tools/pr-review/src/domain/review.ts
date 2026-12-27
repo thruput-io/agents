@@ -1,70 +1,20 @@
-import type { RuleId } from "./rule-id.ts";
-import type {
-	ValidAnchor,
-	ValidFileAnchor,
-	ValidLineAnchor,
-} from "./surface.ts";
-import type { Description, Verdict } from "./verdict.ts";
-
-type LineViolation = readonly [RuleId, ValidLineAnchor, Description];
-type FileViolation = readonly [RuleId, ValidFileAnchor, Description];
+import type { Verdict } from "./verdict.ts";
 
 interface ReviewOutcome<Result> {
 	readonly approve: () => Result;
 	readonly requestChanges: () => Result;
 }
 
-interface Review {
-	readonly verdicts: () => readonly Verdict[];
-	readonly outcome: <Result>(cases: ReviewOutcome<Result>) => Result;
-	readonly lineViolations: () => readonly LineViolation[];
-	readonly fileViolations: () => readonly FileViolation[];
-}
-
-const ignoreVerdict = (ruleId: RuleId): RuleId => ruleId;
-
-const collectViolation =
-	(lines: LineViolation[], files: FileViolation[]) =>
-	(ruleId: RuleId, anchor: ValidAnchor, description: Description): RuleId => {
-		anchor.classify({
-			line: (lineAnchor: ValidLineAnchor): void => {
-				lines.push([ruleId, lineAnchor, description]);
-			},
-			file: (fileAnchor: ValidFileAnchor): void => {
-				files.push([ruleId, fileAnchor, description]);
-			},
-		});
-		return ruleId;
-	};
-
-class ReviewImpl implements Review {
+class Review {
 	private readonly allVerdicts: readonly Verdict[];
-	private readonly lines: readonly LineViolation[];
-	private readonly files: readonly FileViolation[];
 
-	private constructor(
-		allVerdicts: readonly Verdict[],
-		lines: readonly LineViolation[],
-		files: readonly FileViolation[],
-	) {
+	private constructor(allVerdicts: readonly Verdict[]) {
 		this.allVerdicts = Object.freeze([...allVerdicts]);
-		this.lines = Object.freeze([...lines]);
-		this.files = Object.freeze([...files]);
 		Object.freeze(this);
 	}
 
 	static of(verdicts: readonly Verdict[]): Review {
-		const lines: LineViolation[] = [];
-		const files: FileViolation[] = [];
-		const collect = collectViolation(lines, files);
-		for (const verdict of verdicts) {
-			verdict.classify({
-				clean: ignoreVerdict,
-				notApplicable: ignoreVerdict,
-				violation: collect,
-			});
-		}
-		return new ReviewImpl(verdicts, lines, files);
+		return new Review(verdicts);
 	}
 
 	verdicts(): readonly Verdict[] {
@@ -72,20 +22,22 @@ class ReviewImpl implements Review {
 	}
 
 	outcome<Result>(cases: ReviewOutcome<Result>): Result {
-		if (this.lines.length + this.files.length === 0) {
-			return cases.approve();
+		let hasViolation = false;
+		const detector = {
+			clean: (): boolean => false,
+			notApplicable: (): boolean => false,
+			violation: (): void => {
+				hasViolation = true;
+			},
+		};
+		for (const verdict of this.allVerdicts) {
+			verdict.deliverTo(detector);
 		}
-		return cases.requestChanges();
-	}
-
-	lineViolations(): readonly LineViolation[] {
-		return this.lines;
-	}
-
-	fileViolations(): readonly FileViolation[] {
-		return this.files;
+		if (hasViolation) {
+			return cases.requestChanges();
+		}
+		return cases.approve();
 	}
 }
 
-export type { FileViolation, LineViolation, Review };
-export { ReviewImpl };
+export { Review };

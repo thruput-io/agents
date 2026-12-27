@@ -1,7 +1,8 @@
 import { Effect } from "effect";
 import { Refused, TooLarge, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
+import { PackagedChange } from "../../domain/packaged-change.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import {
 	type PullRequest,
 	PullRequestState,
@@ -38,7 +39,7 @@ const encode = (
 		}),
 	);
 
-const decode = (
+const decodePr = (
 	pr: PullRequest,
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
 	if (pr.state !== PullRequestState.open || pr.mergeable_state === "dirty") {
@@ -54,5 +55,31 @@ const decode = (
 	}
 	return Effect.succeed([pr.base.sha, pr.head.sha] as const);
 };
+
+function decode(
+	pr: PullRequest,
+): Effect.Effect<readonly [string, string], NotReviewable>;
+function decode(
+	url: TargetUrl,
+	fetchPr: Effect.Effect<PullRequest, Error>,
+	fetchZips: (
+		shas: readonly [string, string],
+	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
+): Effect.Effect<PackagedChange, NotReviewable>;
+function decode(
+	target: PullRequest | TargetUrl,
+	prEffect?: Effect.Effect<PullRequest, Error>,
+	zipFetcher?: (
+		shas: readonly [string, string],
+	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
+): Effect.Effect<readonly [string, string] | PackagedChange, NotReviewable> {
+	if (!(target instanceof TargetUrl)) {
+		return decodePr(target);
+	}
+	if (prEffect !== undefined && zipFetcher !== undefined) {
+		return PackagedChange.fromPull([target, prEffect], decodePr, zipFetcher);
+	}
+	return Effect.fail(UnknownFormat);
+}
 
 export { decode, encode };

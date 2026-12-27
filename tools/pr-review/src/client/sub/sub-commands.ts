@@ -32,7 +32,10 @@ import type { ProbeHandle } from "../common/probe-handle.ts";
 import type { Commands } from "../common/runner.ts";
 
 type Answered = Effect.Effect<Answer, Answer>;
-type Standing = Effect.Effect<readonly [Ledger, number], Instructions | NotValid>;
+type Standing = Effect.Effect<
+	readonly [Ledger, number],
+	Instructions | NotValid
+>;
 
 type BriefingActions = Pick<
 	BriefingController,

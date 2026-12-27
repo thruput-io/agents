@@ -31,7 +31,7 @@ class Governance {
 	}
 
 	rulesFor(probe: ProbeId): readonly Rule[] {
-		return AllRules.forGroup(probe);
+		return this.allRules.rules.filter((rule: Rule) => rule.group === probe);
 	}
 
 	probes(): ProbeCatalog {

@@ -68,7 +68,7 @@ class MainController {
 	): Effect.Effect<readonly [DirectoryPath, readonly Rule[]], NotValid> {
 		const probes = this.ports.governance.probes();
 		return this.ports.ledgers.readAll(session).pipe(
-			Effect.flatMap(([unjudged]) => {
+			Effect.flatMap((unjudged) => {
 				const pendingGroups = new Set(unjudged.map((r) => r.group));
 				const pendingProbes = probes
 					.launchTargets()

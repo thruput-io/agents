@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { DirectoryPath } from "../domain/directory-path.ts";
 import { DomainModel } from "../domain/domain-model.ts";
 import { DomainPermissions } from "../domain/domain-permissions.ts";
 import { NotStarted } from "../domain/errors.ts";
@@ -34,7 +35,9 @@ const sampleSpawn = (): SpawnTemplate =>
 		},
 	});
 
-const noopStop: Runtime["stop"] = (_pidFile: string, id: Probe) =>
+const sessionDir = Effect.runSync(DirectoryPath.from("/work/s"));
+const probeBin = Effect.runSync(DirectoryPath.from("/dist/probe.mjs"));
+const noopStop: Runtime["stop"] = (_pidFile: DirectoryPath, id: Probe) =>
 	Effect.succeed(id);
 
 const capture = (
@@ -44,9 +47,9 @@ const capture = (
 ): readonly [SubAgent, LaunchPlan | undefined] => {
 	const seen: LaunchPlan[] = [];
 	const agents = AgentFactory.over(sampleSpawn(), {
-		sessionDir: "/work/s",
+		sessionDir,
 		maxTimeSeconds: MAX_TIME,
-		probeBin: "/dist/probe.mjs",
+		probeBin,
 		launch: (plan: LaunchPlan, id: Probe) =>
 			Effect.sync((): Probe => {
 				seen.push(plan);
@@ -84,7 +87,7 @@ it("expands <model>, <permission>, <max-time>, and path placeholders for fast pr
 		[
 			Effect.runSync(sub.terminate()),
 			plan?.bin,
-			plan?.cwd,
+			plan?.cwd.format((raw) => raw),
 			plan?.args,
 			plan?.envEntries,
 			plan?.prompt,
@@ -108,7 +111,11 @@ it("splices multi-permission fragments for reasoning probes", () => {
 	);
 
 	assert.deepEqual(
-		[Effect.runSync(sub.terminate()), plan?.cwd, plan?.args],
+		[
+			Effect.runSync(sub.terminate()),
+			plan?.cwd.format((raw) => raw),
+			plan?.args,
+		],
 		[
 			"Reuse",
 			"/work/s/repo",
@@ -129,9 +136,9 @@ it("splices multi-permission fragments for reasoning probes", () => {
 
 it("maps launch errors to NotStarted with details", () => {
 	const failing = AgentFactory.over(sampleSpawn(), {
-		sessionDir: "/work/s",
+		sessionDir,
 		maxTimeSeconds: MAX_TIME,
-		probeBin: "/dist/probe.mjs",
+		probeBin,
 		launch: () => Effect.fail(new Error("enoent: missing binary")),
 		stop: noopStop,
 	});
@@ -153,14 +160,17 @@ it("maps launch errors to NotStarted with details", () => {
 
 it("returned SubAgent.terminate delegates PID file path to stop", () => {
 	const stopped: string[] = [];
+	const record = (raw: string): void => {
+		stopped.push(raw);
+	};
 	const agents = AgentFactory.over(sampleSpawn(), {
-		sessionDir: "/work/s",
+		sessionDir,
 		maxTimeSeconds: MAX_TIME,
-		probeBin: "/dist/probe.mjs",
+		probeBin,
 		launch: (_plan: LaunchPlan, id: Probe) => Effect.succeed(id),
-		stop: (pidFile: string, id: Probe) =>
+		stop: (pidFile: DirectoryPath, id: Probe) =>
 			Effect.sync((): Probe => {
-				stopped.push(pidFile);
+				pidFile.format(record);
 				return id;
 			}),
 	});

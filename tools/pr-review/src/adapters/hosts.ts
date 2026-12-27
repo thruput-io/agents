@@ -61,7 +61,9 @@ class Hosts implements Host {
 	): Effect.Effect<Review, HostError> {
 		return decode(
 			this.findHost(session.targetUrl()).pipe(
-				Effect.flatMap((host: RoutableHost) => host.postReport(session, review)),
+				Effect.flatMap((host: RoutableHost) =>
+					host.postReport(session, review),
+				),
 			),
 		);
 	}

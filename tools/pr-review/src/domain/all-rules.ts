@@ -18,8 +18,7 @@ const AllRules = {
 
 	isAssigned(group: Group, ruleId: RuleId): boolean {
 		return entries.some(
-			(rule: Rule) =>
-				rule.group === group && RuleId.of(rule.id).sameAs(ruleId),
+			(rule: Rule) => rule.group === group && RuleId.of(rule.id).sameAs(ruleId),
 		);
 	},
 };
