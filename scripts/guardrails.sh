@@ -6,10 +6,7 @@ cd "$PROJECT_ROOT"
 git ls-files --cached --others --exclude-standard -z '*.sh' | xargs -0 shellcheck
 semgrep --test --metrics=off semgrep
 
-ref=$(git status --porcelain=v2 --branch | awk '
-  /^# branch\.upstream / { u = $3 }
-  END { r = ENVIRON["REFERENCE_REF"]; print (r != "" ? r : (u != "" ? u : "origin/main")) }
-')
+ref=$("$PROJECT_ROOT/scripts/ratchet.sh" --ref)
 ref_dir="$PROJECT_ROOT/build/reference"
 ref_json="$PROJECT_ROOT/build/reference-semgrep.json"
 
