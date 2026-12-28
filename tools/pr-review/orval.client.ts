@@ -17,7 +17,6 @@ const entries: [InputOptions, string, string, Partial<OutputOptions>][] = [
 		"src/generated/adapters/github/client.g.ts",
 		"process.env['GITHUB_API_URL'] || 'https://api.github.com'",
 		{
-			mock: { inline: true, generators: [{ type: "faker" }] },
 			override: {
 				contentType: {
 					exclude: [
@@ -26,7 +25,6 @@ const entries: [InputOptions, string, string, Partial<OutputOptions>][] = [
 						"application/vnd.github.patch",
 					],
 				},
-				mock: { exactOptional: true, required: true },
 			},
 		},
 	],
