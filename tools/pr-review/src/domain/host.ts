@@ -1,7 +1,8 @@
 import type { Effect } from "effect";
-import type { Verdict } from "../generated/domain/domain.g.ts";
 import type { HostError, Refused, TooLarge, UnknownFormat } from "./errors.ts";
 import type { PackagedChange } from "./packaged-change.ts";
+import type { Review } from "./review.ts";
+import type { Session } from "./session.ts";
 import type { TargetUrl } from "./target-url.ts";
 
 type NotReviewable = UnknownFormat | TooLarge | Refused | HostError;
@@ -9,9 +10,9 @@ type NotReviewable = UnknownFormat | TooLarge | Refused | HostError;
 interface Host {
 	getChange: (url: TargetUrl) => Effect.Effect<PackagedChange, NotReviewable>;
 	postReport: (
-		url: TargetUrl,
-		verdicts: readonly Verdict[],
-	) => Effect.Effect<readonly Verdict[], HostError>;
+		session: Session,
+		review: Review,
+	) => Effect.Effect<Review, HostError>;
 }
 
 export type { Host, NotReviewable };

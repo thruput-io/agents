@@ -6,15 +6,14 @@ import type {
 	HostError,
 	NotReviewable,
 	PackagedChange,
+	Review,
+	Session,
 	TargetUrl,
 	UnknownFormat,
-	Verdict,
 } from "../domain/index.ts";
-import { createAzureClient } from "./azure/azure-client.ts";
 import { AzureHost } from "./azure/azure-host.ts";
 import { GitHost } from "./git/git-host.ts";
 import { localGitClient } from "./git/git-tree.ts";
-import { createGitHubClient } from "./github/github-client.ts";
 import { GitHubHost } from "./github/github-host.ts";
 import type { AccessToken } from "./hosts-auth.ts";
 
@@ -40,8 +39,8 @@ class Hosts implements Host {
 
 	static create(githubToken: AccessToken, azureToken: AccessToken): Hosts {
 		return new Hosts([
-			GitHubHost.create(createGitHubClient(githubToken.forGitHub())),
-			AzureHost.create(createAzureClient(azureToken.forAzure())),
+			GitHubHost.create(githubToken.forGitHub()),
+			AzureHost.create(azureToken.forAzure()),
 			GitHost.create(localGitClient, process.stderr),
 		]);
 	}
@@ -57,12 +56,14 @@ class Hosts implements Host {
 	}
 
 	postReport(
-		url: TargetUrl,
-		verdicts: readonly Verdict[],
-	): Effect.Effect<readonly Verdict[], HostError> {
+		session: Session,
+		review: Review,
+	): Effect.Effect<Review, HostError> {
 		return decode(
-			this.findHost(url).pipe(
-				Effect.flatMap((host: RoutableHost) => host.postReport(url, verdicts)),
+			this.findHost(session.targetUrl()).pipe(
+				Effect.flatMap((host: RoutableHost) =>
+					host.postReport(session, review),
+				),
 			),
 		);
 	}

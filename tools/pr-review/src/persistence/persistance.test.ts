@@ -1,150 +1,153 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
-import { pathToFileURL } from "node:url";
 import { Effect } from "effect";
-import { strToU8, zipSync } from "fflate";
-import { z } from "zod";
-import { Archive } from "../domain/archive.ts";
+import { AllRules } from "../domain/all-rules.ts";
 import { DirectoryPath } from "../domain/directory-path.ts";
-import { NotValid, WorkdirFailed } from "../domain/errors.ts";
-import { PackagedChange } from "../domain/packaged-change.ts";
-import { Posting } from "../domain/posting.ts";
+import { NotValid } from "../domain/errors.ts";
+import { LedgerImpl } from "../domain/ledger.ts";
+import { RuleId } from "../domain/rule-id.ts";
+import { Session } from "../domain/session.ts";
+import { ValidFileAnchor, ValidLineAnchor } from "../domain/surface.ts";
 import { TargetUrl } from "../domain/target-url.ts";
-import { Term } from "../domain/term.ts";
-import { WritableDir } from "../domain/writable-dir.ts";
-import { surfaceStore } from "./disk/surface-store.ts";
-import { loadGovernance } from "./governance.ts";
-import { ledgerPersistence } from "./ledger.ts";
-import { readType, writeType } from "./persistance.ts";
+import {
+	Clean,
+	Description,
+	NotApplicable,
+	Violation,
+} from "../domain/verdict.ts";
+import type { ProbeId as Probe, Rule } from "../generated/domain/domain.g.ts";
+import { ledgerPersistence } from "./persistance.ts";
 
-const zipOf = (files: Record<string, string>): Uint8Array =>
-	zipSync(
-		Object.fromEntries(
-			Object.entries(files).map(([name, text]) => [name, strToU8(text)]),
-		),
-	);
+const makeRule = (id: string, group: Probe): Rule => ({
+	id,
+	marker: "MUST",
+	group,
+	parent: "Do One Thing",
+	body: "Rule body.",
+});
 
-const lineVerdict = {
-	ruleId: "R1",
-	type: "violation" as const,
-	anchor: { file: "a.ts", line: 1 },
-	description: "bad",
+const setupRules = (): void => {
+	AllRules.use({
+		rules: [
+			makeRule("Stated purpose", "Purpose"),
+			makeRule("Keep pull requests small", "Purpose"),
+			makeRule("No silent catch", "Failure Handling"),
+			makeRule("Delete unused", "Reuse"),
+		],
+	});
 };
 
-it("readType and writeType validate and replace JSON files in a WritableDir", async () => {
-	const root = mkdtempSync(join(tmpdir(), "unit-rw-"));
-	const dest = WritableDir.verified(Effect.runSync(DirectoryPath.from(root)));
-	const itemSchema = z.object({ id: z.string() });
-	const jsonUrl = pathToFileURL(join(root, "item.json"));
-	await writeType([dest, "item.json"], itemSchema, { id: "one" });
-	await Promise.all([
-		writeType([dest, "item.json"], itemSchema, { id: "two" }),
-		readType(jsonUrl, itemSchema),
-	]);
-	const single = await readType(jsonUrl, itemSchema);
-	assert.deepEqual(single, { id: "two" });
+const makeSession = (): Session => {
+	const raw = mkdtempSync(join(tmpdir(), "ledger-persist-"));
+	return Session.of(
+		Effect.runSync(DirectoryPath.from(raw)),
+		TargetUrl.of("https://github.com/org/repo/pull/1"),
+	);
+};
+
+it("readProbe returns an empty ledger on a fresh session directory", async () => {
+	setupRules();
+	const session = makeSession();
+	const ledger = await Effect.runPromise(
+		ledgerPersistence.readProbe(session, "Purpose"),
+	);
+	assert.deepEqual(
+		[ledger.probe(), ledger.verdicts().length, ledger.unjudged().length],
+		["Purpose", 0, 2],
+	);
 });
 
-it("surfaceStore.write and ledgerStore.read refuse nonexistent directories without creating them", async () => {
-	const root = mkdtempSync(join(tmpdir(), "unit-persist-"));
-	const missingPath = join(root, "does-not-exist");
-	const missing = Effect.runSync(DirectoryPath.from(missingPath));
-	const change = PackagedChange.of(
-		TargetUrl.of("/repos/change.git@main..feature"),
-		Archive.of(zipOf({})),
-		Archive.of(zipOf({})),
-	);
-	const [writeErr, ledgerErr] = await Promise.all([
-		Effect.runPromise(Effect.flip(surfaceStore.write(missing, change))),
-		Effect.runPromise(Effect.flip(ledgerPersistence.read(missing))),
-	]);
+const TOTAL_VERDICTS = 4;
+const VIOLATION_LINE = 12;
 
+const seedLedgers = async (session: Session): Promise<void> => {
+	const purpose = LedgerImpl.from("Purpose", [
+		Clean.of(RuleId.of("Stated purpose")),
+		Violation.of(
+			RuleId.of("Keep pull requests small"),
+			ValidFileAnchor.of({ file: "src/app.ts" }),
+			Description.of("Too large"),
+		),
+	]);
+	const failure = LedgerImpl.from("Failure Handling", [
+		Violation.of(
+			RuleId.of("No silent catch"),
+			ValidLineAnchor.of({ file: "src/app.ts", line: VIOLATION_LINE }),
+			Description.of("Swallows error"),
+		),
+	]);
+	const reuse = LedgerImpl.from("Reuse", [
+		NotApplicable.of(RuleId.of("Delete unused")),
+	]);
+	await Effect.runPromise(ledgerPersistence.writeProbe(session, purpose));
+	await Effect.runPromise(ledgerPersistence.writeProbe(session, failure));
+	await Effect.runPromise(ledgerPersistence.writeProbe(session, reuse));
+};
+
+it("writeProbe and readProbe round-trip clean, notApplicable, and violation verdicts", async () => {
+	setupRules();
+	const session = makeSession();
+	await seedLedgers(session);
+	const loaded = await Effect.runPromise(
+		ledgerPersistence.readProbe(session, "Purpose"),
+	);
+	const review = await Effect.runPromise(ledgerPersistence.readReview(session));
+	const unjudged = await Effect.runPromise(ledgerPersistence.readAll(session));
 	assert.deepEqual(
 		[
-			existsSync(missingPath),
-			writeErr instanceof WorkdirFailed.constructor,
-			ledgerErr instanceof NotValid.constructor,
+			loaded.verdicts().length,
+			loaded.unjudged().length,
+			review.verdicts().length,
+			unjudged.length,
 		],
-		[false, true, true],
+		[2, 0, TOTAL_VERDICTS, 0],
 	);
 });
 
-it("surfaceStore and ledgerStore persist and read unpacked sessions and ledger events", async () => {
-	const root = Effect.runSync(
-		DirectoryPath.from(mkdtempSync(join(tmpdir(), "unit-persist-"))),
+it("readProbe, writeProbe, and readAll fail with NotValid on missing directory", async () => {
+	setupRules();
+	const missing = makeSession();
+	rmSync(
+		missing.directory().format((raw: string): string => raw),
+		{
+			recursive: true,
+			force: true,
+		},
 	);
-	const url = TargetUrl.of("/repos/change.git@main..feature");
-	const change = PackagedChange.of(
-		url,
-		Archive.of(zipOf({ "a.ts": "old\n" })),
-		Archive.of(zipOf({ "a.ts": "new\n" })),
+	const readErr = await Effect.runPromise(
+		Effect.flip(ledgerPersistence.readProbe(missing, "Purpose")),
 	);
-	const session = await Effect.runPromise(surfaceStore.write(root, change));
-	await Effect.runPromise(
-		ledgerPersistence.write(
-			session,
-			change.ledger().acknowledge("Failure Handling", 1),
+	const writeErr = await Effect.runPromise(
+		Effect.flip(
+			ledgerPersistence.writeProbe(missing, LedgerImpl.of("Purpose")),
 		),
 	);
-	const [ledger, surface] = await Promise.all([
-		Effect.runPromise(ledgerPersistence.read(session)),
-		Effect.runPromise(surfaceStore.read(session)),
-	]);
+	const allErr = await Effect.runPromise(
+		Effect.flip(ledgerPersistence.readAll(missing)),
+	);
 	assert.deepEqual(
-		[
-			ledger.target(),
-			ledger.posting(),
-			Effect.runSync(surface.verify(lineVerdict)).type,
-		],
-		[url, Posting.from("pending"), "violation"],
+		[readErr, writeErr, allErr].map(
+			(e: NotValid): boolean => e.match === NotValid.match,
+		),
+		[true, true, true],
 	);
 });
 
-it("concurrent probe writes preserve verdicts from both probes without clobbering", async () => {
-	const root = Effect.runSync(
-		DirectoryPath.from(mkdtempSync(join(tmpdir(), "unit-concurrent-"))),
+it("readReview fails with NotValid on corrupt ledger YAML", async () => {
+	setupRules();
+	const corrupt = makeSession();
+	writeFileSync(
+		corrupt
+			.directory()
+			.child("ledger-purpose.yaml")
+			.format((raw: string): string => raw),
+		"not: valid: ledger",
 	);
-	const url = TargetUrl.of("/repos/change.git@main..feature");
-	const change = PackagedChange.of(
-		url,
-		Archive.of(zipOf({ "a.ts": "old\n" })),
-		Archive.of(zipOf({ "a.ts": "new\n" })),
+	const corruptErr = await Effect.runPromise(
+		Effect.flip(ledgerPersistence.readReview(corrupt)),
 	);
-	const session = await Effect.runPromise(surfaceStore.write(root, change));
-	await Effect.runPromise(ledgerPersistence.write(session, change.ledger()));
-	const [snapA, snapB] = await Promise.all([
-		Effect.runPromise(ledgerPersistence.read(session)),
-		Effect.runPromise(ledgerPersistence.read(session)),
-	]);
-	await Effect.runPromise(
-		ledgerPersistence.write(session, snapA.acknowledge("Failure Handling", 1)),
-	);
-	await Effect.runPromise(
-		ledgerPersistence.write(session, snapB.acknowledge("Contracts", 2)),
-	);
-	const final = await Effect.runPromise(ledgerPersistence.read(session));
-	assert.deepEqual(
-		[
-			Effect.runSync(final.acknowledged("Failure Handling")).target(),
-			Effect.runSync(final.acknowledged("Contracts")).target(),
-		],
-		[url, url],
-	);
-});
-
-it("loadGovernance reads bundled rules, probes, and full governance corpus", async () => {
-	const skillRoot = new URL("../../../../skills/pr-review/", import.meta.url);
-	const governance = await loadGovernance(skillRoot);
-	assert.deepEqual(
-		[
-			governance.rules().rules.length > 0,
-			governance.probes().launchTargets().length > 0,
-			Effect.runSync(governance.define(Effect.runSync(Term.from("Primitive"))))
-				.id,
-		],
-		[true, true, "Primitive"],
-	);
+	assert.equal(corruptErr.match === NotValid.match, true);
 });

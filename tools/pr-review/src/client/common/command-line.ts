@@ -9,13 +9,13 @@ import { decode as decodeReport } from "../../codecs/sub/report-request.ts";
 import { decode as decodeRules } from "../../codecs/sub/rules-request.ts";
 import type {
 	AcknowledgementSentence,
-	DirectoryPath,
 	Forward,
 	NotValid,
 	Probe,
-	TargetUrl,
+	ReportRequest,
+	Session,
 	Term,
-	Verdict,
+	WorkdirFailed,
 } from "../../domain/index.ts";
 import {
 	CommandArgument,
@@ -33,6 +33,7 @@ import {
 	RulesBody,
 } from "../../generated/client/review-tool-probe.g.ts";
 import { type Arguments, jsonParsedBy, namedBy, parsedBy } from "./parsing.ts";
+import type { ProbeHandle } from "./probe-handle.ts";
 
 interface CommandLine {
 	readonly name: CommandName;
@@ -59,54 +60,54 @@ const commandLineOf = (given: Arguments): Effect.Effect<CommandLine, Error> => {
 
 const prepareCommandOf = (
 	commandArguments: Arguments,
-): Effect.Effect<readonly [TargetUrl, DirectoryPath, SpawnSpec], NotValid> =>
+): Effect.Effect<readonly [Session, SpawnSpec], NotValid | WorkdirFailed> =>
 	decodePrepare(jsonParsedBy(PrepareBody, commandArguments));
 
 const statusCommandOf = (
 	commandArguments: Arguments,
-): Effect.Effect<DirectoryPath, NotValid> =>
+): Effect.Effect<Session, NotValid> =>
 	decodeStatus(namedBy(StatusBody, commandArguments));
 
 const instructionsCommandOf = (
-	probeHandle: string,
-): Effect.Effect<readonly [Probe, DirectoryPath], NotValid> =>
-	decodeInstructions(namedBy(InstructionsBody, [probeHandle]));
+	probeHandle: ProbeHandle,
+): Effect.Effect<readonly [Probe, Session], NotValid> =>
+	decodeInstructions(namedBy(InstructionsBody, [probeHandle.toArg()]));
 
 const rulesCommandOf = (
-	probeHandle: string,
-): Effect.Effect<readonly [Probe, DirectoryPath], NotValid> =>
-	decodeRules(namedBy(RulesBody, [probeHandle]));
+	probeHandle: ProbeHandle,
+): Effect.Effect<readonly [Probe, Session], NotValid> =>
+	decodeRules(namedBy(RulesBody, [probeHandle.toArg()]));
 
 const pageCommandOf = (
-	probeHandle: string,
+	probeHandle: ProbeHandle,
 	commandArguments: Arguments,
 ): Effect.Effect<
-	readonly [readonly [Probe, DirectoryPath], readonly Forward[]],
+	readonly [readonly [Probe, Session], readonly Forward[]],
 	NotValid
-> => decodePage(namedBy(PageBody, [probeHandle, ...commandArguments]));
+> => decodePage(namedBy(PageBody, [probeHandle.toArg(), ...commandArguments]));
 
 const defineCommandOf = (
-	probeHandle: string,
+	probeHandle: ProbeHandle,
 	commandArguments: Arguments,
-): Effect.Effect<readonly [readonly [Probe, DirectoryPath], Term], NotValid> =>
-	decodeDefine(namedBy(DefineBody, [probeHandle, ...commandArguments]));
+): Effect.Effect<readonly [readonly [Probe, Session], Term], NotValid> =>
+	decodeDefine(namedBy(DefineBody, [probeHandle.toArg(), ...commandArguments]));
 
 const ackCommandOf = (
-	probeHandle: string,
+	probeHandle: ProbeHandle,
 	commandArguments: Arguments,
 ): Effect.Effect<
 	readonly [
-		readonly [Probe, DirectoryPath],
+		readonly [Probe, Session],
 		Effect.Effect<AcknowledgementSentence, NotValid>,
 	],
 	NotValid
-> => decodeAck(namedBy(AckBody, [probeHandle, ...commandArguments]));
+> => decodeAck(namedBy(AckBody, [probeHandle.toArg(), ...commandArguments]));
 
 const reportCommandOf = (
-	probeHandle: string,
+	probeHandle: ProbeHandle,
 	commandArguments: Arguments,
 ): Effect.Effect<
-	readonly [readonly [Probe, DirectoryPath], Verdict],
+	readonly [readonly [Probe, Session], ReportRequest],
 	NotValid
 > =>
 	Effect.all([

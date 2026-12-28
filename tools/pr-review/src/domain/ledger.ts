@@ -1,189 +1,71 @@
 import { Effect } from "effect";
-import type {
-	Ledger as LedgerData,
-	ProbeId,
-	ReviewRecord,
-	Rule,
-	Rules,
-	Verdict,
-} from "../generated/domain/domain.g.ts";
-import { NotAcknowledged, NotAssigned } from "./errors.ts";
-import {
-	elapsedSince,
-	isAssigned,
-	unjudgedIn,
-	verdictsOf,
-} from "./ledger-rules.ts";
-import { Posting } from "./posting.ts";
-import { ProbeStanding } from "./probe-standing.ts";
-import { TargetUrl } from "./target-url.ts";
+import type { Group, Rule } from "../generated/domain/domain.g.ts";
+import { AllRules } from "./all-rules.ts";
+import { NotAssigned, type NotValid } from "./errors.ts";
+import { RuleId } from "./rule-id.ts";
+import type { Surface } from "./surface.ts";
+import type { Verdict } from "./verdict.ts";
 
-interface DirtyState {
-	readonly review: boolean;
-	readonly probes: readonly string[];
+interface Ledger {
+	readonly probe: () => Group;
+	readonly report: (verdict: Verdict) => Effect.Effect<Ledger, NotAssigned>;
+	readonly unjudged: () => readonly Rule[];
+	readonly verdicts: () => readonly Verdict[];
 }
 
-class Ledger {
-	private readonly targetUrl: TargetUrl;
-	private readonly postingState: Posting;
-	private readonly acks: Readonly<Record<string, number>>;
-	private readonly byProbe: Readonly<Record<string, readonly Verdict[]>>;
-	private readonly dirty: DirtyState;
+type ReportRequest = (
+	ledger: Ledger,
+	surface: Surface,
+) => Effect.Effect<Ledger, NotValid | NotAssigned>;
 
-	private constructor(
-		[targetUrl, postingState, dirty]: readonly [TargetUrl, Posting, DirtyState],
-		acks: Readonly<Record<string, number>>,
-		byProbe: Readonly<Record<string, readonly Verdict[]>>,
-	) {
-		this.targetUrl = targetUrl;
-		this.postingState = postingState;
-		this.dirty = Object.freeze({
-			review: dirty.review,
-			probes: Object.freeze([...dirty.probes]),
-		});
-		this.acks = Object.freeze({ ...acks });
-		this.byProbe = Object.freeze({ ...byProbe });
+class LedgerImpl implements Ledger {
+	private readonly group: Group;
+	private readonly verdictsList: readonly Verdict[];
+
+	private constructor(group: Group, verdicts: readonly Verdict[]) {
+		this.group = group;
+		this.verdictsList = Object.freeze([...verdicts]);
 		Object.freeze(this);
 	}
 
-	static prepared(targetUrl: TargetUrl): Ledger {
-		return new Ledger(
-			[targetUrl, Posting.from("pending"), { review: true, probes: [] }],
-			{},
-			{},
+	static of(group: Group): LedgerImpl {
+		return new LedgerImpl(group, []);
+	}
+
+	static from(group: Group, verdicts: readonly Verdict[]): LedgerImpl {
+		return new LedgerImpl(group, verdicts);
+	}
+
+	probe(): Group {
+		return this.group;
+	}
+
+	unjudged(): readonly Rule[] {
+		return AllRules.forGroup(this.group).filter(
+			(rule) =>
+				!this.verdictsList.some((verdict) => verdict.isFor(RuleId.of(rule.id))),
 		);
-	}
-
-	static assemble(
-		review: ReviewRecord,
-		acks: Readonly<Record<string, number>>,
-		byProbe: Readonly<Record<string, readonly Verdict[]>>,
-	): Ledger {
-		return new Ledger(
-			[
-				TargetUrl.of(review.targetUrl),
-				Posting.from(review.posting),
-				{ review: false, probes: [] },
-			],
-			acks,
-			byProbe,
-		);
-	}
-
-	hasReviewUpdate(): boolean {
-		return this.dirty.review;
-	}
-
-	reviewData(): ReviewRecord {
-		return {
-			targetUrl: this.targetUrl.address(),
-			posting: this.postingState.value(),
-		};
-	}
-
-	probeLedgers(): readonly (readonly [string, LedgerData])[] {
-		return this.dirty.probes.map((probe) => [
-			probe,
-			{ verdicts: [...verdictsOf(this.byProbe, probe)] },
-		]);
-	}
-
-	target(): TargetUrl {
-		return this.targetUrl;
-	}
-
-	posting(): Posting {
-		return this.postingState;
 	}
 
 	verdicts(): readonly Verdict[] {
-		return Object.values(this.byProbe).flat();
+		return this.verdictsList;
 	}
 
-	unjudged(rules: Rules): readonly Rule[] {
-		return unjudgedIn(rules.rules, this.verdicts());
-	}
-
-	private withProbe(
-		probe: ProbeId,
-		acks: Readonly<Record<string, number>>,
-		verdicts: readonly Verdict[],
-	): Ledger {
-		return new Ledger(
-			[
-				this.targetUrl,
-				this.postingState,
-				{ review: this.dirty.review, probes: [...this.dirty.probes, probe] },
-			],
-			acks,
-			{ ...this.byProbe, [probe]: verdicts },
+	report(verdict: Verdict): Effect.Effect<Ledger, NotAssigned> {
+		const isAssigned = AllRules.forGroup(this.group).some((rule) =>
+			verdict.isFor(RuleId.of(rule.id)),
 		);
-	}
-
-	private withPosting(posting: Posting): Ledger {
-		return new Ledger(
-			[this.targetUrl, posting, { review: true, probes: this.dirty.probes }],
-			this.acks,
-			this.byProbe,
+		const isReported = this.verdictsList.some((existing) =>
+			existing.sameRuleAs(verdict),
 		);
-	}
-
-	acknowledge(probe: ProbeId, now: number): Ledger {
-		if (probe in this.acks) {
-			return this;
-		}
-		return this.withProbe(probe, { ...this.acks, [probe]: now }, []);
-	}
-
-	acknowledged(probe: ProbeId): Effect.Effect<Ledger, NotAcknowledged> {
-		if (probe in this.acks) {
-			return Effect.succeed(this);
-		}
-		return Effect.fail(NotAcknowledged);
-	}
-
-	report(
-		probe: ProbeId,
-		verdict: Verdict,
-		rules: Rules,
-	): Effect.Effect<Ledger, NotAcknowledged | NotAssigned> {
-		if (!(probe in this.acks)) {
-			return Effect.fail(NotAcknowledged);
-		}
-		if (!isAssigned(probe, verdict, rules)) {
+		if (!isAssigned || isReported) {
 			return Effect.fail(NotAssigned);
 		}
 		return Effect.succeed(
-			this.withProbe(probe, this.acks, [
-				...verdictsOf(this.byProbe, probe),
-				verdict,
-			]),
-		);
-	}
-
-	posted(): Ledger {
-		return this.withPosting(Posting.from("posted"));
-	}
-
-	failed(): Ledger {
-		return this.withPosting(Posting.from("failed"));
-	}
-
-	whenNotPosted<E>(
-		action: () => Effect.Effect<void, E>,
-	): Effect.Effect<void, E> {
-		return this.postingState.whenNotPosted(action);
-	}
-
-	status(probe: ProbeId, rules: Rules, maxTimeSeconds: number): ProbeStanding {
-		const owned = rules.rules.filter((rule) => rule.group === probe);
-		const left = unjudgedIn(owned, verdictsOf(this.byProbe, probe));
-		return ProbeStanding.of(
-			left,
-			[Math.max(0, owned.length - left.length), owned.length],
-			Math.max(0, maxTimeSeconds - elapsedSince(this.acks[probe])),
+			new LedgerImpl(this.group, this.verdictsList.concat(verdict)),
 		);
 	}
 }
 
-export { Ledger };
+export type { Ledger, ReportRequest };
+export { LedgerImpl };

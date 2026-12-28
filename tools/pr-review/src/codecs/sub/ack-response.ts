@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { z } from "zod";
 import type { NotValid } from "../../domain/errors.ts";
 import { Instructions } from "../../domain/instructions.ts";
-import type { ProbeStanding } from "../../domain/probe-standing.ts";
+import type { Ledger } from "../../domain/ledger.ts";
 import {
 	Ack200Response,
 	AckDefaultResponse,
@@ -38,18 +38,21 @@ const encodeAckRefusal = (
 	);
 
 const encode = (
-	result: Effect.Effect<ProbeStanding, Instructions | NotValid>,
+	result: Effect.Effect<readonly [Ledger, number], Instructions | NotValid>,
 ): Effect.Effect<
 	z.infer<typeof Ack200Response>,
 	z.infer<typeof AckDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map((standing: ProbeStanding) =>
-			Ack200Response.encode({
-				remaining: standing.remaining().map((rule: Rule) => rule.id),
-				status: `${standing.completed()}/${standing.total()} verdicts, time left : ${standing.secondsRemaining()} seconds`,
-			}),
-		),
+		Effect.map(([ledger, maxTime]: readonly [Ledger, number]) => {
+			const remaining = ledger.unjudged();
+			const done = ledger.verdicts().length;
+			const total = done + remaining.length;
+			return Ack200Response.encode({
+				remaining: remaining.map((rule: Rule) => rule.id),
+				status: `${done}/${total} verdicts, time left : ${maxTime} seconds`,
+			});
+		}),
 		Effect.catch(encodeAckRefusal),
 	);
 

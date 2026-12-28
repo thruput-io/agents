@@ -1,59 +1,68 @@
 import { Effect } from "effect";
 import type { z } from "zod";
+import { Anchor } from "../../domain/anchor.ts";
 import { NotValid } from "../../domain/errors.ts";
-import { ReportBody } from "../../generated/client/review-tool-probe.g.ts";
+import type { Ledger, ReportRequest } from "../../domain/ledger.ts";
+import { RuleId } from "../../domain/rule-id.ts";
+import type { Surface, ValidAnchor } from "../../domain/surface.ts";
 import {
 	Clean,
-	type LedgerAnchor,
+	Description,
 	NotApplicable,
-	type Verdict,
 	Violation,
-} from "../../generated/domain/domain.g.ts";
+} from "../../domain/verdict.ts";
+import { ReportBody } from "../../generated/client/review-tool-probe.g.ts";
+import type { LedgerAnchor } from "../../generated/domain/domain.g.ts";
 
-const LINE_ANCHOR = /^(?<file>.*):(?<line>[1-9]\d*)$/u;
-
-const anchorFrom = (raw: string): LedgerAnchor => {
-	const match = LINE_ANCHOR.exec(raw);
-	if (match?.groups !== undefined) {
-		const { file, line } = match.groups;
-		if (file !== undefined && line !== undefined) {
-			return { file, line: Number(line) };
-		}
+const anchorFrom = (raw: LedgerAnchor): Anchor => {
+	if (raw.line !== undefined) {
+		return Anchor.line({ file: raw.file, line: raw.line });
 	}
-	return { file: raw };
+	return Anchor.file({ file: raw.file });
 };
 
-const verdictFromReport = (raw: z.output<typeof ReportBody>): Verdict => {
-	if ("anchor" in raw) {
-		return Violation.decode({
-			ruleId: raw.rule,
-			type: Violation.shape.type.value,
-			description: raw.description,
-			anchor: anchorFrom(raw.anchor),
-		});
+const isViolationReport = (
+	raw: z.output<typeof ReportBody>,
+): raw is z.output<(typeof ReportBody.options)[0]> =>
+	raw.verdict === ReportBody.options[0].shape.verdict.value;
+
+const isCleanReport = (
+	raw:
+		| z.output<(typeof ReportBody.options)[1]>
+		| z.output<(typeof ReportBody.options)[2]>,
+): raw is z.output<(typeof ReportBody.options)[1]> =>
+	raw.verdict === ReportBody.options[1].shape.verdict.value;
+
+const requestFromReport = (raw: z.output<typeof ReportBody>): ReportRequest => {
+	const ruleId = RuleId.of(raw.rule);
+	if (isViolationReport(raw)) {
+		const candidate = anchorFrom(raw.anchor);
+		const description = Description.of(raw.description);
+		return (ledger: Ledger, surface: Surface) =>
+			surface
+				.anchor(candidate)
+				.pipe(
+					Effect.flatMap((validAnchor: ValidAnchor) =>
+						ledger.report(Violation.of(ruleId, validAnchor, description)),
+					),
+				);
 	}
 
-	if (raw.verdict === ReportBody.options[1].shape.verdict.value) {
-		return Clean.decode({
-			ruleId: raw.rule,
-			type: Clean.shape.type.value,
-		});
+	if (isCleanReport(raw)) {
+		return (ledger: Ledger) => ledger.report(Clean.of(ruleId));
 	}
 
-	return NotApplicable.decode({
-		ruleId: raw.rule,
-		type: NotApplicable.shape.type.value,
-	});
+	return (ledger: Ledger) => ledger.report(NotApplicable.of(ruleId));
 };
 
 const decode = (
 	raw: Effect.Effect<z.input<typeof ReportBody>, Error>,
-): Effect.Effect<Verdict, NotValid> =>
+): Effect.Effect<ReportRequest, NotValid> =>
 	raw.pipe(
 		Effect.mapError((): NotValid => NotValid),
 		Effect.map(
-			(input: z.input<typeof ReportBody>): Verdict =>
-				verdictFromReport(ReportBody.decode(input)),
+			(input: z.input<typeof ReportBody>): ReportRequest =>
+				requestFromReport(ReportBody.decode(input)),
 		),
 	);
 

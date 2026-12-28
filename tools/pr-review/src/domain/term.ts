@@ -5,22 +5,25 @@ import type {
 	Axioms,
 	Principles,
 	Rationales,
-	Rules,
+	Rule,
 	Standards,
 	Taxonomy,
 	Values,
 } from "../generated/domain/domain.g.ts";
 import { NotDefined, NotValid } from "./errors.ts";
 
+type ArrayElement<T> = T extends readonly (infer Item)[] ? Item : never;
+type EntriesOf<T> = ArrayElement<T[keyof T]>;
+
 type GovernanceEntry =
-	| Rules["rules"][number]
-	| Principles["principles"][number]
-	| Rationales["rationales"][number]
-	| Axioms["axioms"][number]
-	| Values["values"][number]
-	| Standards["standards"][number]
-	| Definitions["definitions"][number]
-	| Taxonomy["levels"][number];
+	| Rule
+	| EntriesOf<Principles>
+	| EntriesOf<Rationales>
+	| EntriesOf<Axioms>
+	| EntriesOf<Values>
+	| EntriesOf<Standards>
+	| EntriesOf<Definitions>
+	| EntriesOf<Taxonomy>;
 
 class Term {
 	private readonly slug: string;

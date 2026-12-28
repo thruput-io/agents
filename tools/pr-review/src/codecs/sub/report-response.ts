@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { z } from "zod";
 import type { ReportErrorResponse } from "../../domain/errors.ts";
 import { Instructions } from "../../domain/instructions.ts";
-import type { ProbeStanding } from "../../domain/probe-standing.ts";
+import type { Ledger } from "../../domain/ledger.ts";
 import {
 	type Instructions200Response,
 	type InstructionsDefaultResponse,
@@ -12,8 +12,11 @@ import {
 import type { Rule } from "../../generated/domain/domain.g.ts";
 import { encode as encodeInstructions } from "./instructions-response.ts";
 
-const statusLine = (standing: ProbeStanding): string =>
-	`${standing.completed()}/${standing.total()} verdicts, time left : ${standing.secondsRemaining()} seconds`;
+const statusLine = ([ledger, maxTime]: readonly [Ledger, number]): string => {
+	const done = ledger.verdicts().length;
+	const total = done + ledger.unjudged().length;
+	return `${done}/${total} verdicts, time left : ${maxTime} seconds`;
+};
 
 const encodeReportFailure = (
 	failure: ReportErrorResponse,
@@ -21,8 +24,8 @@ const encodeReportFailure = (
 	const codes = ReportDefaultResponse.options[1].shape.failure.enum;
 	const code = failure.match({
 		notValid: () => codes.notValid,
-		notAcknowledged: () => codes.notAcknowledged,
 		notAssigned: () => codes.notAssigned,
+		hostError: () => codes.notValid,
 	});
 	return failure.onCause({
 		present: (err: Error) =>
@@ -49,16 +52,19 @@ const encodeReportRefusal = (
 };
 
 const encode = (
-	result: Effect.Effect<ProbeStanding, Instructions | ReportErrorResponse>,
+	result: Effect.Effect<
+		readonly [Ledger, number],
+		Instructions | ReportErrorResponse
+	>,
 ): Effect.Effect<
 	z.infer<typeof Report200Response>,
 	z.infer<typeof ReportDefaultResponse>
 > =>
 	result.pipe(
-		Effect.map((standing: ProbeStanding) =>
+		Effect.map(([ledger, maxTime]: readonly [Ledger, number]) =>
 			Report200Response.encode({
-				remaining: standing.remaining().map((rule: Rule) => rule.id),
-				status: statusLine(standing),
+				remaining: ledger.unjudged().map((rule: Rule) => rule.id),
+				status: statusLine([ledger, maxTime]),
 			}),
 		),
 		Effect.catch(encodeReportRefusal),

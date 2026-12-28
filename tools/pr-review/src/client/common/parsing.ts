@@ -7,7 +7,9 @@ import type {
 
 type Arguments = readonly CommandArgument[];
 
-const invalid = (): Error => new Error("invalid");
+class InvalidArguments extends Error {}
+
+const invalid = (): Error => new InvalidArguments();
 
 const formatParseError = (err: Error): Error => {
 	if (err.cause instanceof z.ZodError) {

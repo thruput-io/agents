@@ -6,10 +6,9 @@ import {
 	type PullRequest,
 } from "./generated/github-mocks.ts";
 import { fixtureMetadata, zipTreeFromGit } from "./git-fixture.ts";
+import { HTTP_OK, sendFromMap, sendJson } from "./http.ts";
 
-const HTTP_OK = 200;
 const HTTP_FOUND = 302;
-const NOT_FOUND = 404;
 const SHORT_SHA_LEN = 7;
 const PULL_PATH = /^\/repos\/[^/]+\/[^/]+\/pulls\/(?<num>\d+)$/u;
 const ZIP_PATH = /^\/repos\/[^/]+\/[^/]+\/zipball\/(?<sha>[0-9a-f]+)$/u;
@@ -43,30 +42,6 @@ const buildPulls = (repoDir: string): ReadonlyMap<string, PullRequest> => {
 	]);
 };
 
-const sendJson = (
-	response: ServerResponse,
-	status: number,
-	body: object,
-): void => {
-	response
-		.writeHead(status, { "content-type": "application/json" })
-		.end(JSON.stringify(body));
-};
-
-const sendPull = (
-	pulls: ReadonlyMap<string, PullRequest>,
-	num: string,
-	response: ServerResponse,
-): boolean => {
-	const pr = pulls.get(num);
-	if (pr === undefined) {
-		sendJson(response, NOT_FOUND, { message: "Not Found" });
-		return true;
-	}
-	sendJson(response, HTTP_OK, pr);
-	return true;
-};
-
 const handlePull = (
 	pulls: ReadonlyMap<string, PullRequest>,
 	pathname: string,
@@ -80,7 +55,7 @@ const handlePull = (
 	if (num === undefined) {
 		return false;
 	}
-	return sendPull(pulls, num, response);
+	return sendFromMap(pulls, num, response);
 };
 
 const handleZipRedirect = (

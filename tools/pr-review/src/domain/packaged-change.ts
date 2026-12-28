@@ -1,5 +1,6 @@
-import type { Archive } from "./archive.ts";
-import { Ledger } from "./ledger.ts";
+import { Effect } from "effect";
+import { Archive } from "./archive.ts";
+import { HostError } from "./errors.ts";
 import type { TargetUrl } from "./target-url.ts";
 
 class PackagedChange {
@@ -26,14 +27,27 @@ class PackagedChange {
 		return new PackagedChange(url, base, head);
 	}
 
+	static fromPull<Pull, Refs>(
+		[url, fetched]: readonly [TargetUrl, Effect.Effect<Pull, Error>],
+		decode: (
+			pull: Pull,
+		) => Effect.Effect<Refs, import("./host.ts").NotReviewable>,
+		load: (
+			refs: Refs,
+		) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
+	): Effect.Effect<PackagedChange, import("./host.ts").NotReviewable> {
+		return fetched.pipe(
+			Effect.mapError((err: Error): HostError => HostError.adopt(err)),
+			Effect.flatMap(decode),
+			Effect.flatMap((resolved) => Archive.loadPair(url, () => load(resolved))),
+			Effect.map(PackagedChange.fromPair),
+		);
+	}
+
 	archives<Result>(
 		read: (pair: readonly [TargetUrl, Archive, Archive]) => Result,
 	): Result {
 		return read([this.url, this.base, this.head]);
-	}
-
-	ledger(): Ledger {
-		return Ledger.prepared(this.url);
 	}
 }
 

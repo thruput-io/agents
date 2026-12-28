@@ -25,8 +25,6 @@ const encode = (
 		Effect.mapError((failure: PageErrorResponse) => {
 			const code = failure.match({
 				notValid: () => PageDefaultResponse.shape.failure.enum.notValid,
-				notAcknowledged: () =>
-					PageDefaultResponse.shape.failure.enum.notAcknowledged,
 				noPage: () => PageDefaultResponse.shape.failure.enum.noPage,
 			});
 			return failure.onCause({

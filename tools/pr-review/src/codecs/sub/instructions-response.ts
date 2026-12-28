@@ -27,8 +27,7 @@ const presentInstructions = (
 	instructions: Instructions,
 ): z.infer<typeof Instructions200Response> => {
 	const context = instructions.onTarget(
-		([, directory, surface]) =>
-			formatContext(instructions.context(), directory, surface),
+		(target) => formatContext(instructions.context(), target[1], target[2]),
 		() => instructions.context(),
 	);
 

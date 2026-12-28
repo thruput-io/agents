@@ -1,18 +1,20 @@
 import { Effect } from "effect";
-import { Archive } from "../../domain/archive.ts";
 import { HostError, Refused, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
-import type { GitPullRequest } from "../../generated/adapters/azure/client.g.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
+import {
+	type GitPullRequest,
+	GitPullRequestMergeStatus,
+	GitPullRequestStatus,
+} from "../../generated/adapters/azure/client.g.ts";
 
-const DEV_AZURE_HOST = "dev.azure.com";
+const DEV_AZURE_ORIGIN = /^https?:\/\/dev\.azure\.com$/iu;
 const PR_PATH =
 	/^\/(?<org>[^/]+)\/(?<project>[^/]+)\/_git\/(?<repo>[^/]+)\/pullrequest\/(?<pr>[1-9]\d*)(?:\/.*)?$/u;
 const DECIMAL_RADIX = 10;
 
 const unknownFormat = (): UnknownFormat => UnknownFormat;
-const hostError = (err: Error): HostError => HostError.fromCause(err);
 
 const decodeSegment = (raw: string): Effect.Effect<string, UnknownFormat> =>
 	Effect.try({
@@ -50,9 +52,7 @@ const encode = (
 		catch: unknownFormat,
 	}).pipe(
 		Effect.filterOrFail(
-			(parsed) =>
-				(parsed.protocol === "https:" || parsed.protocol === "http:") &&
-				parsed.hostname.toLowerCase() === DEV_AZURE_HOST,
+			(parsed) => DEV_AZURE_ORIGIN.test(parsed.origin),
 			unknownFormat,
 		),
 		Effect.flatMap((parsed) =>
@@ -63,7 +63,7 @@ const encode = (
 		Effect.flatMap(decodeGroups),
 	);
 
-const checkReviewable = (
+const decodePr = (
 	pr: GitPullRequest,
 ): Effect.Effect<readonly [string, string], NotReviewable> => {
 	const headSha = pr.lastMergeSourceCommit?.commitId;
@@ -73,24 +73,43 @@ const checkReviewable = (
 			HostError.fromCause(new Error("pull request missing commit SHAs")),
 		);
 	}
-	if (pr.status !== "active" || pr.mergeStatus === "conflicts") {
+	if (
+		pr.status !== GitPullRequestStatus.active ||
+		pr.mergeStatus === GitPullRequestMergeStatus.conflicts
+	) {
 		return Effect.fail(Refused);
 	}
 	return Effect.succeed([baseSha, headSha] as const);
 };
 
-const decode = (
+function decode(
+	pr: GitPullRequest,
+): Effect.Effect<readonly [string, string], NotReviewable>;
+function decode(
 	url: TargetUrl,
-	fetched: Effect.Effect<GitPullRequest, Error>,
-	load: (
-		refs: readonly [string, string],
+	fetchPr: Effect.Effect<GitPullRequest, Error>,
+	fetchZips: (
+		shas: readonly [string, string],
 	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
-): Effect.Effect<PackagedChange, NotReviewable> =>
-	fetched.pipe(
-		Effect.mapError(hostError),
-		Effect.flatMap(checkReviewable),
-		Effect.flatMap((refs) => Archive.loadPair(url, () => load(refs))),
-		Effect.map(PackagedChange.fromPair),
-	);
+): Effect.Effect<PackagedChange, NotReviewable>;
+function decode(
+	first: GitPullRequest | TargetUrl,
+	fetchPr?: Effect.Effect<GitPullRequest, Error>,
+	fetchZips?: (
+		shas: readonly [string, string],
+	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
+): Effect.Effect<readonly [string, string] | PackagedChange, NotReviewable> {
+	if (
+		first instanceof TargetUrl &&
+		fetchPr !== undefined &&
+		fetchZips !== undefined
+	) {
+		return PackagedChange.fromPull([first, fetchPr], decodePr, fetchZips);
+	}
+	if (first instanceof TargetUrl) {
+		return Effect.fail(UnknownFormat);
+	}
+	return decodePr(first);
+}
 
 export { decode, encode };

@@ -1,4 +1,3 @@
-import slugify from "@sindresorhus/slugify";
 import type { RuleId as GeneratedRuleId } from "../generated/domain/domain.g.ts";
 
 class RuleId {
@@ -17,8 +16,8 @@ class RuleId {
 		return this.raw === other.raw;
 	}
 
-	format<Result>(render: (label: string, slug: string) => Result): Result {
-		return render(this.raw, slugify(this.raw.replaceAll("'", "")));
+	format<Result>(render: (label: GeneratedRuleId) => Result): Result {
+		return render(this.raw);
 	}
 }
 

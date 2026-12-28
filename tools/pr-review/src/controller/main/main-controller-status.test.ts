@@ -2,22 +2,16 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { DirectoryPath } from "../../domain/directory-path.ts";
-import {
-	HostError,
-	NotValid,
-	UnknownFormat,
-	WorkdirFailed,
-} from "../../domain/errors.ts";
+import { HostError, NotValid, UnknownFormat } from "../../domain/errors.ts";
 import { Governance } from "../../domain/governance.ts";
 import type {
+	ChangePersistence,
 	Host,
 	LedgerPersistence,
 	Rule,
-	SurfacePersistence,
 } from "../../domain/index.ts";
-import { Ledger } from "../../domain/ledger.ts";
-import { Posting } from "../../domain/posting.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
+import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { MainController } from "./main-controller.ts";
 
@@ -45,47 +39,37 @@ const unusedHost: Host = {
 	getChange: () => Effect.fail(UnknownFormat),
 	postReport: () => Effect.fail(HostError),
 };
-const unusedSurfaces: SurfacePersistence = {
+const unusedSurfaces: ChangePersistence = {
 	read: () => Effect.fail(NotValid),
-	write: () => Effect.fail(WorkdirFailed),
+	write: () => Effect.fail(HostError),
 };
-const statusCtrl = (read: LedgerPersistence["read"]): MainController =>
+const statusCtrl = (readAll: LedgerPersistence["readAll"]): MainController =>
 	MainController.over({
 		host: unusedHost,
-		surfaces: unusedSurfaces,
-		ledgers: { read, write: () => Effect.fail(NotValid) },
+		changes: unusedSurfaces,
+		ledgers: {
+			readProbe: () => Effect.fail(NotValid),
+			writeProbe: () => Effect.fail(NotValid),
+			readAll,
+			readReview: () => Effect.fail(NotValid),
+		},
 		governance,
 		reconciler: { reconcile: () => Effect.void },
 	});
 
-it("status reports unjudged rules, posting state, and fails with NotValid when unreadable", async () => {
-	const pendingLedger = Ledger.prepared(TargetUrl.of("/repo@a..b"));
-	const doneLedger = Effect.runSync(
-		pendingLedger
-			.acknowledge("Failure Handling", 1)
-			.report(
-				"Failure Handling",
-				{ ruleId: sampleRule.id, type: "clean" },
-				{ rules: [sampleRule] },
-			),
-	).posted();
+it("status reports unjudged rules and fails with NotValid when unreadable", async () => {
+	const session = Session.of(sessionDir, TargetUrl.of("/repo@a..b"));
 	const [pending, done, missing] = await Promise.all([
 		Effect.runPromise(
-			statusCtrl(() => Effect.succeed(pendingLedger)).status(sessionDir),
+			statusCtrl(() => Effect.succeed([sampleRule])).status(session),
 		),
+		Effect.runPromise(statusCtrl(() => Effect.succeed([])).status(session)),
 		Effect.runPromise(
-			statusCtrl(() => Effect.succeed(doneLedger)).status(sessionDir),
-		),
-		Effect.runPromise(
-			Effect.flip(statusCtrl(() => Effect.fail(NotValid)).status(sessionDir)),
+			Effect.flip(statusCtrl(() => Effect.fail(NotValid)).status(session)),
 		),
 	]);
 	assert.deepEqual(
 		[pending, done, missing],
-		[
-			[sessionDir, [sampleRule], Posting.from("pending")],
-			[sessionDir, [], Posting.from("posted")],
-			NotValid,
-		],
+		[[sessionDir, [sampleRule]], [sessionDir, []], NotValid],
 	);
 });

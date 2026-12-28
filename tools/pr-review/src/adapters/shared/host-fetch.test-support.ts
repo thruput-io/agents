@@ -1,0 +1,60 @@
+import { mock } from "node:test";
+import { Effect } from "effect";
+import { DirectoryPath } from "../../domain/directory-path.ts";
+import type { UnknownFormat } from "../../domain/errors.ts";
+import type { Host } from "../../domain/host.ts";
+import { Review } from "../../domain/review.ts";
+import { RuleId } from "../../domain/rule-id.ts";
+import { Session } from "../../domain/session.ts";
+import type { TargetUrl } from "../../domain/target-url.ts";
+import { Clean } from "../../domain/verdict.ts";
+
+const HTTP_OK = 200;
+const HTTP_ERROR = 500;
+
+const jsonResponse = (body: object, status = HTTP_OK): Response =>
+	Response.json(body, { status });
+
+const nextResponse = (responses: Response[]): Promise<Response> => {
+	const next = responses.shift();
+	if (next === undefined) {
+		return Promise.resolve(new Response(undefined, { status: HTTP_ERROR }));
+	}
+	return Promise.resolve(next);
+};
+
+const runHostFlow = async (
+	host: Host & {
+		readonly canHandle: (
+			url: TargetUrl,
+		) => Effect.Effect<TargetUrl, UnknownFormat>;
+	},
+	[url, sessionPath]: readonly [TargetUrl, string],
+	responses: Response[],
+): Promise<
+	readonly [
+		readonly [TargetUrl, TargetUrl, Review],
+		readonly [TargetUrl, TargetUrl, Review],
+	]
+> => {
+	const mocked = mock.method(
+		globalThis,
+		"fetch",
+		(): Promise<Response> => nextResponse(responses),
+	);
+	const handled = await Effect.runPromise(host.canHandle(url));
+	const change = await Effect.runPromise(host.getChange(handled));
+	const session = Session.of(
+		Effect.runSync(DirectoryPath.from(sessionPath)),
+		url,
+	);
+	const review = Review.of([Clean.of(RuleId.of("No silent catch"))]);
+	const posted = await Effect.runPromise(host.postReport(session, review));
+	mocked.mock.restore();
+	return [
+		[handled, change.archives(([u]) => u), posted],
+		[url, url, review],
+	];
+};
+
+export { HTTP_OK, jsonResponse, runHostFlow };

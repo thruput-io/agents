@@ -1,47 +1,30 @@
 import { Effect } from "effect";
 import type {
-	DirectoryPath,
+	ChangePersistence,
 	Forward,
-	LedgerPersistence,
 	NoPage,
-	NotAcknowledged,
 	NotValid,
 	PageStanding,
-	Probe,
-	SurfacePersistence,
+	Session,
 } from "../../domain/index.ts";
-import { requireAcknowledged } from "./acknowledged.ts";
 
-type Turned = Effect.Effect<PageStanding, NotValid | NoPage | NotAcknowledged>;
+type Turned = Effect.Effect<PageStanding, NotValid | NoPage>;
 
 class PagingController {
-	private readonly ledgers: LedgerPersistence;
-	private readonly surfaces: SurfacePersistence;
+	private readonly surfaces: ChangePersistence;
 
-	private constructor(
-		ledgers: LedgerPersistence,
-		surfaces: SurfacePersistence,
-	) {
-		this.ledgers = ledgers;
+	private constructor(surfaces: ChangePersistence) {
 		this.surfaces = surfaces;
 	}
 
-	static over(
-		ledgers: LedgerPersistence,
-		surfaces: SurfacePersistence,
-	): PagingController {
-		return new PagingController(ledgers, surfaces);
+	static over(surfaces: ChangePersistence): PagingController {
+		return new PagingController(surfaces);
 	}
 
-	page(
-		target: readonly [Probe, DirectoryPath],
-		steps: readonly Forward[],
-	): Turned {
-		const [, directory] = target;
-		return requireAcknowledged(this.ledgers, target).pipe(
-			Effect.flatMap(() => this.surfaces.read(directory)),
-			Effect.flatMap((surface) => surface.page(steps)),
-		);
+	page(session: Session, steps: readonly Forward[]): Turned {
+		return this.surfaces
+			.read(session)
+			.pipe(Effect.flatMap((surface) => surface.page(steps)));
 	}
 }
 

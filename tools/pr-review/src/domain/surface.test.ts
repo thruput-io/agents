@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import type { SurfaceFile, Verdict } from "../generated/domain/domain.g.ts";
+import type { SurfaceFile } from "../generated/domain/domain.g.ts";
+import { Anchor } from "./anchor.ts";
 import { NoPage, NotValid } from "./errors.ts";
 import { Forward } from "./forward.ts";
-import { Surface } from "./surface.ts";
+import { Surface, type ValidAnchor } from "./surface.ts";
 
 const fileA: SurfaceFile = {
 	path: "src/a.ts",
@@ -31,34 +32,31 @@ it("Surface projects pages by steps and fails with NoPage out of bounds", () => 
 	);
 });
 
+const unwrapAnchor = (
+	anchor: ValidAnchor,
+): { readonly file: string; readonly line?: number } =>
+	anchor.classify<{ readonly file: string; readonly line?: number }>({
+		file: (f: {
+			readonly format: <R>(fn: (d: { readonly file: string }) => R) => R;
+		}) => f.format((d) => d),
+		line: (l: {
+			readonly format: <R>(
+				fn: (d: { readonly file: string; readonly line: number }) => R,
+			) => R;
+		}) => l.format((d) => d),
+	});
+
 it("Surface verifies line/file surface anchors and rejects context lines", () => {
 	const surface = Surface.of([fileA]);
-	const onLine: Verdict = {
-		ruleId: "R1",
-		type: "violation",
-		anchor: { file: "src/a.ts", line: 2 },
-		description: "bad",
-	};
-	const onFile: Verdict = {
-		ruleId: "R1",
-		type: "violation",
-		anchor: { file: "src/a.ts" },
-		description: "bad",
-	};
-	const onContext: Verdict = {
-		ruleId: "R1",
-		type: "violation",
-		anchor: { file: "src/a.ts", line: 1 },
-		description: "bad",
-	};
-	const clean: Verdict = { ruleId: "R1", type: "clean" };
+	const lineA = Anchor.line({ file: "src/a.ts", line: 2 });
+	const fileAnchor = Anchor.file({ file: "src/a.ts" });
+	const ctxA = Anchor.line({ file: "src/a.ts", line: 1 });
 	assert.deepEqual(
 		[
-			Effect.runSync(surface.verify(onLine)),
-			Effect.runSync(surface.verify(onFile)),
-			Effect.runSync(Effect.flip(surface.verify(onContext))),
-			Effect.runSync(surface.verify(clean)),
+			unwrapAnchor(Effect.runSync(surface.anchor(lineA))),
+			unwrapAnchor(Effect.runSync(surface.anchor(fileAnchor))),
+			Effect.runSync(Effect.flip(surface.anchor(ctxA))),
 		],
-		[onLine, onFile, NotValid, clean],
+		[{ file: "src/a.ts", line: 2 }, { file: "src/a.ts" }, NotValid],
 	);
 });

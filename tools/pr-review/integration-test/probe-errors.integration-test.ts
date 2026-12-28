@@ -9,6 +9,7 @@ import {
 	ackedProbe,
 	ackSentence,
 	FailureOutput,
+	InstructionsOutput,
 	mainBin,
 	preparePayload,
 	prepareSession,
@@ -27,14 +28,6 @@ const failureOf = (printed: string): string =>
 const StatusOutput = z.object({
 	session: z.string(),
 	remaining: z.array(z.string()),
-	posting: z.enum(["pending", "posted", "failed"]),
-});
-
-const InstructionsOutput = z.object({
-	workflow: z.array(z.string()),
-	context: z.string(),
-	usage: z.array(z.string()),
-	request: z.string(),
 });
 
 it("prepare fails with workdirFailed without creating a nonexistent workdir", () => {
@@ -48,12 +41,12 @@ it("prepare fails with workdirFailed without creating a nonexistent workdir", ()
 	);
 });
 
-it("ack with wrong sentence returns instructions, and unacknowledged page/report fail with notAcknowledged", () => {
+it("ack with wrong sentence returns instructions, and page/report are not gated by ack", () => {
 	const session = prepareSession();
 	const probe = probeHandleFor("Failure Handling", session);
 	const badAck = runProbe(probe, ["ack", "wrong sentence"]);
-	const unackedPage = runProbe(probe, ["page", "1"]);
-	const unackedReport = runProbe(probe, [
+	const page = runProbe(probe, ["page", "1"]);
+	const report = runProbe(probe, [
 		"report",
 		JSON.stringify({ rule: "No silent catch", verdict: "clean" }),
 	]);
@@ -62,12 +55,10 @@ it("ack with wrong sentence returns instructions, and unacknowledged page/report
 		[
 			badAck.exitCode,
 			instructions.workflow.length > 0,
-			unackedPage.exitCode,
-			failureOf(unackedPage.printed),
-			unackedReport.exitCode,
-			failureOf(unackedReport.printed),
+			page.exitCode,
+			report.exitCode,
 		],
-		[1, true, 1, "notAcknowledged", 1, "notAcknowledged"],
+		[1, true, 0, 0],
 	);
 });
 

@@ -8,10 +8,9 @@ import {
 	getPullRequestThreadsCreateResponseMock,
 } from "./generated/azure-mocks.ts";
 import { fixtureMetadata, zipTreeFromGit } from "./git-fixture.ts";
+import { HTTP_OK, NOT_FOUND, sendFromMap, sendJson } from "./http.ts";
 
-const HTTP_OK = 200;
 const HTTP_CREATED = 201;
-const NOT_FOUND = 404;
 const ADO_PR =
 	/^\/[^/]+\/[^/]+\/_apis\/git\/repositories\/[^/]+\/pullrequests\/(?<id>\d+)$/u;
 const ADO_ITEMS = /^\/[^/]+\/[^/]+\/_apis\/git\/repositories\/[^/]+\/items$/u;
@@ -40,30 +39,6 @@ const buildPulls = (repoDir: string): ReadonlyMap<string, GitPullRequest> => {
 	]);
 };
 
-const sendJson = (
-	response: ServerResponse,
-	status: number,
-	body: object,
-): void => {
-	response
-		.writeHead(status, { "content-type": "application/json" })
-		.end(JSON.stringify(body));
-};
-
-const sendPull = (
-	pulls: ReadonlyMap<string, GitPullRequest>,
-	id: string,
-	response: ServerResponse,
-): boolean => {
-	const pr = pulls.get(id);
-	if (pr === undefined) {
-		sendJson(response, NOT_FOUND, { message: "Not Found" });
-		return true;
-	}
-	sendJson(response, HTTP_OK, pr);
-	return true;
-};
-
 const handlePull = (
 	pulls: ReadonlyMap<string, GitPullRequest>,
 	pathname: string,
@@ -77,7 +52,7 @@ const handlePull = (
 	if (id === undefined) {
 		return false;
 	}
-	return sendPull(pulls, id, response);
+	return sendFromMap(pulls, id, response);
 };
 
 const handleItems = (

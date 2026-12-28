@@ -71,12 +71,16 @@ const readProbeOutputs = async (
 	];
 };
 
-it("spawns a detached probe process with tinyexec, writes PID, and kills process tree with tree-kill", async () => {
-	const binDir = mkdtempSync(join(tmpdir(), "narrow-agent-bin-"));
-	const sessionDir = mkdtempSync(join(tmpdir(), "narrow-agent-sess-"));
+const runSpawnTest = async (
+	binDir: string,
+	sessionDir: string,
+): Promise<
+	readonly [readonly [boolean, boolean, boolean], string, string, boolean]
+> => {
 	const sessionPath = Effect.runSync(DirectoryPath.from(sessionDir));
+	const probeBin = Effect.runSync(DirectoryPath.from("/dist/probe.mjs"));
 	const agents = AgentFactory.create(
-		sessionPath,
+		[sessionPath, probeBin],
 		templateFor(makeStubBin(binDir, "stub-agent")),
 		MAX_TIME,
 	);
@@ -92,18 +96,29 @@ it("spawns a detached probe process with tinyexec, writes PID, and kills process
 	const missing = await Effect.runPromise(
 		AgentFactory.subAgent("Purpose", sessionPath).terminate(),
 	);
-	const pidLeft = existsSync(join(sessionDir, "Contracts", "pid"));
-	assert.deepEqual(
-		[outputs, stopped, missing, pidLeft],
-		[[true, true, true], "Contracts", "Purpose", false],
-	);
+	return [
+		outputs,
+		stopped,
+		missing,
+		existsSync(join(sessionDir, "Contracts", "pid")),
+	];
+};
+
+it("spawns a detached probe process with tinyexec, writes PID, and kills process tree with tree-kill", async () => {
+	const binDir = mkdtempSync(join(tmpdir(), "narrow-agent-bin-"));
+	const sessionDir = mkdtempSync(join(tmpdir(), "narrow-agent-sess-"));
+	const result = await runSpawnTest(binDir, sessionDir);
+	assert.deepEqual(result, [[true, true, true], "Contracts", "Purpose", false]);
 });
 
 const spawnFailOf = (sessionDir: string, bin: string): Promise<NotStarted> =>
 	Effect.runPromise(
 		Effect.flip(
 			AgentFactory.create(
-				Effect.runSync(DirectoryPath.from(sessionDir)),
+				[
+					Effect.runSync(DirectoryPath.from(sessionDir)),
+					Effect.runSync(DirectoryPath.from("/dist/probe.mjs")),
+				],
 				templateFor(bin),
 				MAX_TIME,
 			).spawn(

@@ -25,7 +25,7 @@ class SpawnTemplate {
 	private readonly templateArgs: readonly string[];
 	private readonly envVars: Readonly<Record<string, string>>;
 	private readonly models: SpawnModels;
-	private readonly permissions: SpawnPermissions;
+	private readonly permissions: ReadonlyMap<ProbePermission, readonly string[]>;
 
 	private constructor(
 		[binary, templateArgs, envVars]: readonly [
@@ -40,17 +40,18 @@ class SpawnTemplate {
 		this.templateArgs = Object.freeze([...templateArgs]);
 		this.envVars = Object.freeze({ ...envVars });
 		this.models = Object.freeze({ ...models });
-		this.permissions = Object.freeze({
-			"review-tool": Object.freeze([...permissions["review-tool"]]),
-			"repo-read": Object.freeze([...permissions["repo-read"]]),
-			web: Object.freeze([...permissions.web]),
-		});
+		this.permissions = new Map<ProbePermission, readonly string[]>(
+			ProbePermission.options.map((permission: ProbePermission) => [
+				permission,
+				Object.freeze([...permissions[permission]]),
+			]),
+		);
 		Object.freeze(this);
 	}
 
 	static from(spec: SpawnInput): SpawnTemplate {
 		const [bin, ...args] = spec.template;
-		let binary = "";
+		let binary = String();
 		if (bin !== undefined) {
 			binary = bin;
 		}
@@ -85,15 +86,15 @@ class SpawnTemplate {
 	}
 
 	permissionsFor(requested: DomainPermissions): readonly string[] {
-		return requested.all().flatMap((permission: ProbePermission) => {
-			if (permission === ProbePermission.enum["repo-read"]) {
-				return this.permissions["repo-read"];
-			}
-			if (permission === ProbePermission.enum.web) {
-				return this.permissions.web;
-			}
-			return this.permissions["review-tool"];
-		});
+		return requested
+			.all()
+			.flatMap((permission: ProbePermission): readonly string[] => {
+				const found = this.permissions.get(permission);
+				if (found === undefined) {
+					return [];
+				}
+				return found;
+			});
 	}
 }
 

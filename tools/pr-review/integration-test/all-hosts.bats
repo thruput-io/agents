@@ -24,15 +24,11 @@ teardown_file() {
 	fi
 }
 
-@test "prepare, 12 parallel probes, and status complete end-to-end" {
-	local workdir
-	workdir="$(mktemp -d "${TMPDIR:-/tmp}/bats-review-XXXXXX")"
-
-	local payload
-	payload="$(jq -nc \
+prepare_payload() {
+	jq -nc \
 		--arg url "$TARGET_URL" \
-		--arg workdir "$workdir" \
-		--arg agent "$AGENT_SCRIPT" \
+		--arg workdir "$1" \
+		--arg agent "$2" \
 		--arg probe "$PROBE_BIN" \
 		'{
 			url: $url,
@@ -42,7 +38,29 @@ teardown_file() {
 				models: { fast: "f", reasoning: "r" },
 				permissions: { "review-tool": ["review-tool"], "repo-read": ["repo-read"], web: ["web"] }
 			}
-		}')"
+		}'
+}
+
+wait_for_posted() {
+	local session="$1"
+	local remaining=88
+	for _ in $(seq 1 60); do
+		local status
+		status="$(GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" status "$session")"
+		remaining="$(printf '%s' "$status" | jq '.remaining | length')"
+		if [ "$remaining" -eq 0 ]; then
+			break
+		fi
+		sleep 0.5
+	done
+	[ "$remaining" -eq 0 ]
+}
+
+@test "prepare, 12 parallel probes, and status complete end-to-end" {
+	local workdir
+	workdir="$(mktemp -d "${TMPDIR:-/tmp}/bats-review-XXXXXX")"
+	local payload
+	payload="$(prepare_payload "$workdir" "$AGENT_SCRIPT")"
 
 	local prepared
 	prepared="$(GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" prepare "$payload")"
@@ -50,21 +68,7 @@ teardown_file() {
 	session="$(printf '%s' "$prepared" | jq -r '.session')"
 	[ -n "$session" ]
 
-	local remaining=88
-	local posting="pending"
-	for _ in $(seq 1 60); do
-		local status
-		status="$(GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" status "$session")"
-		remaining="$(printf '%s' "$status" | jq '.remaining | length')"
-		posting="$(printf '%s' "$status" | jq -r '.posting')"
-		if [ "$remaining" -eq 0 ] && [ "$posting" = "posted" ]; then
-			break
-		fi
-		sleep 0.5
-	done
-
-	[ "$remaining" -eq 0 ]
-	[ "$posting" = "posted" ]
+	wait_for_posted "$session"
 
 	if [ -n "${EXPECT_INVOCATIONS_JQ:-}" ]; then
 		local calls
@@ -77,22 +81,8 @@ teardown_file() {
 	local root
 	root="$(mktemp -d "${TMPDIR:-/tmp}/bats-missing-XXXXXX")"
 	local missing="$root/does-not-exist"
-
 	local payload
-	payload="$(jq -nc \
-		--arg url "$TARGET_URL" \
-		--arg workdir "$missing" \
-		--arg agent "$AGENT_SCRIPT" \
-		--arg probe "$PROBE_BIN" \
-		'{
-			url: $url,
-			workdir: $workdir,
-			spawn: {
-				template: [$agent, $probe],
-				models: { fast: "f", reasoning: "r" },
-				permissions: { "review-tool": ["review-tool"], "repo-read": ["repo-read"], web: ["web"] }
-			}
-		}')"
+	payload="$(prepare_payload "$missing" "$AGENT_SCRIPT")"
 
 	run env GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" prepare "$payload"
 	[ "$status" -eq 1 ]
@@ -103,23 +93,8 @@ teardown_file() {
 @test "stalled probes without ack are terminated and respawned after REVIEW_ACK_TIMEOUT_SECONDS" {
 	local workdir
 	workdir="$(mktemp -d "${TMPDIR:-/tmp}/bats-timeout-XXXXXX")"
-	local stall_agent="$TOOL_DIR/integration-test/stall-once-agent.sh"
-
 	local payload
-	payload="$(jq -nc \
-		--arg url "$TARGET_URL" \
-		--arg workdir "$workdir" \
-		--arg agent "$stall_agent" \
-		--arg probe "$PROBE_BIN" \
-		'{
-			url: $url,
-			workdir: $workdir,
-			spawn: {
-				template: [$agent, $probe],
-				models: { fast: "f", reasoning: "r" },
-				permissions: { "review-tool": ["review-tool"], "repo-read": ["repo-read"], web: ["web"] }
-			}
-		}')"
+	payload="$(prepare_payload "$workdir" "$TOOL_DIR/integration-test/stall-once-agent.sh")"
 
 	local prepared
 	prepared="$(GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" prepare "$payload")"
@@ -128,20 +103,5 @@ teardown_file() {
 	[ -n "$session" ]
 
 	sleep 1.5
-
-	local remaining=88
-	local posting="pending"
-	for _ in $(seq 1 60); do
-		local status
-		status="$(REVIEW_ACK_TIMEOUT_SECONDS=1 GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" status "$session")"
-		remaining="$(printf '%s' "$status" | jq '.remaining | length')"
-		posting="$(printf '%s' "$status" | jq -r '.posting')"
-		if [ "$remaining" -eq 0 ] && [ "$posting" = "posted" ]; then
-			break
-		fi
-		sleep 0.5
-	done
-
-	[ "$remaining" -eq 0 ]
-	[ "$posting" = "posted" ]
+	REVIEW_ACK_TIMEOUT_SECONDS=1 wait_for_posted "$session"
 }

@@ -1,23 +1,3 @@
-const ErrorKind = {
-	unknownFormat: "unknownFormat",
-	tooLarge: "tooLarge",
-	refused: "refused",
-	hostError: "hostError",
-	notValid: "notValid",
-	workdirFailed: "workdirFailed",
-	notStarted: "notStarted",
-	notAcknowledged: "notAcknowledged",
-	notAssigned: "notAssigned",
-	notDefined: "notDefined",
-	noPage: "noPage",
-} as const;
-
-type ErrorKind = (typeof ErrorKind)[keyof typeof ErrorKind];
-
-type ErrorCases<Result, Kind extends ErrorKind = ErrorKind> = {
-	readonly [K in Kind]: () => Result;
-};
-
 interface CauseCases<Result> {
 	present: (err: Error) => Result;
 	absent: () => Result;
@@ -30,25 +10,33 @@ const rootError = (err: Error): Error => {
 	return err;
 };
 
-class DomainError<Kind extends ErrorKind = ErrorKind> {
-	private readonly errorKind: Kind;
-	private readonly causeError: Error | undefined;
+interface HasCause {
+	onCause: <Result>(cases: CauseCases<Result>) => Result;
+}
 
-	private constructor(kind: Kind, causeError: Error | undefined) {
-		this.errorKind = kind;
+class DomainError<Dispatch extends <Result>(cases: never) => Result> {
+	private readonly dispatch: Dispatch;
+	private readonly causeError: Error | undefined;
+	readonly match: Dispatch;
+
+	private constructor(dispatch: Dispatch, causeError: Error | undefined) {
+		this.dispatch = dispatch;
 		this.causeError = causeError;
+		this.match = dispatch;
 		Object.freeze(this);
 	}
 
-	static of<Selected extends ErrorKind>(kind: Selected): DomainError<Selected> {
-		return new DomainError(kind, undefined);
+	static of<D extends <Result>(cases: never) => Result>(
+		dispatch: D,
+	): DomainError<D> {
+		return new DomainError(dispatch, undefined);
 	}
 
-	fromCause(err: Error): DomainError<Kind> {
-		return new DomainError(this.errorKind, rootError(err));
+	fromCause(err: Error): DomainError<Dispatch> {
+		return new DomainError(this.dispatch, rootError(err));
 	}
 
-	adopt(err: Error | DomainError<ErrorKind>): DomainError<Kind> {
+	adopt(err: Error | HasCause): DomainError<Dispatch> {
 		if (err instanceof Error) {
 			return this.fromCause(err);
 		}
@@ -64,61 +52,85 @@ class DomainError<Kind extends ErrorKind = ErrorKind> {
 		}
 		return cases.absent();
 	}
-
-	match<Result>(cases: ErrorCases<Result, Kind>): Result {
-		return cases[this.errorKind]();
-	}
 }
 
-const UnknownFormat: DomainError<typeof ErrorKind.unknownFormat> =
-	DomainError.of(ErrorKind.unknownFormat);
+interface UnknownFormatCases<Result> {
+	readonly unknownFormat: () => Result;
+}
+const UnknownFormat = DomainError.of(
+	<Result>(cases: UnknownFormatCases<Result>): Result => cases.unknownFormat(),
+);
 type UnknownFormat = typeof UnknownFormat;
 
-const TooLarge: DomainError<typeof ErrorKind.tooLarge> = DomainError.of(
-	ErrorKind.tooLarge,
+interface TooLargeCases<Result> {
+	readonly tooLarge: () => Result;
+}
+const TooLarge = DomainError.of(
+	<Result>(cases: TooLargeCases<Result>): Result => cases.tooLarge(),
 );
 type TooLarge = typeof TooLarge;
 
-const Refused: DomainError<typeof ErrorKind.refused> = DomainError.of(
-	ErrorKind.refused,
+interface RefusedCases<Result> {
+	readonly refused: () => Result;
+}
+const Refused = DomainError.of(
+	<Result>(cases: RefusedCases<Result>): Result => cases.refused(),
 );
 type Refused = typeof Refused;
 
-const HostError: DomainError<typeof ErrorKind.hostError> = DomainError.of(
-	ErrorKind.hostError,
+interface HostErrorCases<Result> {
+	readonly hostError: () => Result;
+}
+const HostError = DomainError.of(
+	<Result>(cases: HostErrorCases<Result>): Result => cases.hostError(),
 );
 type HostError = typeof HostError;
 
-const NotValid: DomainError<typeof ErrorKind.notValid> = DomainError.of(
-	ErrorKind.notValid,
+interface NotValidCases<Result> {
+	readonly notValid: () => Result;
+}
+const NotValid = DomainError.of(
+	<Result>(cases: NotValidCases<Result>): Result => cases.notValid(),
 );
 type NotValid = typeof NotValid;
 
-const WorkdirFailed: DomainError<typeof ErrorKind.workdirFailed> =
-	DomainError.of(ErrorKind.workdirFailed);
+interface WorkdirFailedCases<Result> {
+	readonly workdirFailed: () => Result;
+}
+const WorkdirFailed = DomainError.of(
+	<Result>(cases: WorkdirFailedCases<Result>): Result => cases.workdirFailed(),
+);
 type WorkdirFailed = typeof WorkdirFailed;
 
-const NotStarted: DomainError<typeof ErrorKind.notStarted> = DomainError.of(
-	ErrorKind.notStarted,
+interface NotStartedCases<Result> {
+	readonly notStarted: () => Result;
+}
+const NotStarted = DomainError.of(
+	<Result>(cases: NotStartedCases<Result>): Result => cases.notStarted(),
 );
 type NotStarted = typeof NotStarted;
 
-const NotAcknowledged: DomainError<typeof ErrorKind.notAcknowledged> =
-	DomainError.of(ErrorKind.notAcknowledged);
-type NotAcknowledged = typeof NotAcknowledged;
-
-const NotAssigned: DomainError<typeof ErrorKind.notAssigned> = DomainError.of(
-	ErrorKind.notAssigned,
+interface NotAssignedCases<Result> {
+	readonly notAssigned: () => Result;
+}
+const NotAssigned = DomainError.of(
+	<Result>(cases: NotAssignedCases<Result>): Result => cases.notAssigned(),
 );
 type NotAssigned = typeof NotAssigned;
 
-const NotDefined: DomainError<typeof ErrorKind.notDefined> = DomainError.of(
-	ErrorKind.notDefined,
+interface NotDefinedCases<Result> {
+	readonly notDefined: () => Result;
+}
+const NotDefined = DomainError.of(
+	<Result>(cases: NotDefinedCases<Result>): Result => cases.notDefined(),
 );
 type NotDefined = typeof NotDefined;
 
-const NoPage: DomainError<typeof ErrorKind.noPage> = DomainError.of(
-	ErrorKind.noPage,
+interface NoPageCases<Result> {
+	readonly noPage: () => Result;
+}
+const NoPage = DomainError.of(
+	<Result>(cases: NoPageCases<Result>): Result => cases.noPage(),
 );
 type NoPage = typeof NoPage;
 
@@ -130,14 +142,12 @@ type PrepareErrorResponse =
 	| NotStarted;
 type StatusErrorResponse = NotValid;
 type LookupErrorResponse = NotValid;
-type GatedErrorResponse = NotValid | NotAcknowledged;
 type DefineErrorResponse = NotValid | NotDefined;
-type PageErrorResponse = NotValid | NotAcknowledged | NoPage;
-type ReportErrorResponse = NotValid | NotAcknowledged | NotAssigned;
+type PageErrorResponse = NotValid | NoPage;
+type ReportErrorResponse = NotValid | NotAssigned | HostError;
 
 export type {
 	DefineErrorResponse,
-	GatedErrorResponse,
 	LookupErrorResponse,
 	PageErrorResponse,
 	PrepareErrorResponse,
@@ -147,7 +157,6 @@ export type {
 export {
 	HostError,
 	NoPage,
-	NotAcknowledged,
 	NotAssigned,
 	NotDefined,
 	NotStarted,

@@ -18,7 +18,6 @@ const RuleListOutput = z.object({
 });
 const StatusOutput = z.object({
 	remaining: z.array(z.string()),
-	posting: z.enum(["pending", "posted", "failed"]),
 });
 const PostedVerdictsOutput = z.array(
 	z.object({
@@ -68,7 +67,8 @@ const reportViolation = (
 ): z.infer<typeof RemainingOutput> => {
 	const payload = JSON.stringify({
 		rule,
-		anchor: "src/Orders/OrderService.cs:21",
+		verdict: "violation",
+		anchor: { file: "src/Orders/OrderService.cs", line: 21 },
 		description: "Swallows Exception and returns null",
 	});
 	return RemainingOutput.parse(
@@ -90,9 +90,8 @@ it("reporting a C# violation persists ledger on disk and updates main status", (
 			reported.remaining.includes(firstRule.id),
 			reported.status.startsWith("1/8 verdicts, time left : "),
 			after.remaining.length,
-			after.posting,
 		],
-		[false, true, before.remaining.length - 1, "pending"],
+		[false, true, before.remaining.length - 1],
 	);
 });
 
@@ -106,7 +105,8 @@ it("reporting a violation on a context line outside the surface is refused with 
 		"report",
 		JSON.stringify({
 			rule: firstRule.id,
-			anchor: "src/Orders/OrderService.cs:7",
+			verdict: "violation",
+			anchor: { file: "src/Orders/OrderService.cs", line: 7 },
 			description: "Context line cannot be reported on",
 		}),
 	]);
@@ -135,7 +135,7 @@ const submitAllButLast = (
 	return z.tuple([z.string(), z.string()]).parse(calls.at(-1));
 };
 
-it("final report across all probes posts verdicts to host and transitions status to posted", () => {
+it("final report across all probes posts verdicts to host", () => {
 	const session = prepareSession();
 	const calls = allRuleCalls(session);
 	const [lastProbe, lastPayload] = submitAllButLast(calls);
@@ -149,14 +149,12 @@ it("final report across all probes posts verdicts to host and transitions status
 
 	assert.deepEqual(
 		[
-			beforeFinal.posting,
 			beforeFinal.remaining.length,
 			posted.length,
 			finalRun.exitCode,
 			RemainingOutput.parse(JSON.parse(finalRun.printed)).remaining,
 			afterFinal.remaining,
-			afterFinal.posting,
 		],
-		["pending", 1, calls.length, 0, [], [], "posted"],
+		[1, calls.length, 0, [], []],
 	);
 });

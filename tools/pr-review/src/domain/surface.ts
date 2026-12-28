@@ -1,11 +1,29 @@
 import { Effect } from "effect";
 import type {
-	LedgerAnchor,
+	FileAnchor,
+	LineAnchor,
 	SurfaceFile,
-	Verdict,
 } from "../generated/domain/domain.g.ts";
+import type { Anchor } from "./anchor.ts";
 import { NoPage, NotValid } from "./errors.ts";
 import { Forward } from "./forward.ts";
+
+interface ValidAnchorMatch<Result> {
+	readonly file: (anchor: ValidFileAnchor) => Result;
+	readonly line: (anchor: ValidLineAnchor) => Result;
+}
+
+interface ValidAnchor {
+	readonly classify: <Result>(cases: ValidAnchorMatch<Result>) => Result;
+}
+
+interface ValidFileAnchor extends ValidAnchor {
+	readonly format: <Result>(render: (anchor: FileAnchor) => Result) => Result;
+}
+
+interface ValidLineAnchor extends ValidAnchor {
+	readonly format: <Result>(render: (anchor: LineAnchor) => Result) => Result;
+}
 
 type PageStanding = readonly [
 	readonly Forward[],
@@ -13,19 +31,30 @@ type PageStanding = readonly [
 	SurfaceFile,
 ];
 
-const fileCovers = (file: SurfaceFile, anchor: LedgerAnchor): boolean => {
-	if ("line" in anchor && typeof anchor.line === "number") {
-		const expected = `${anchor.file}:${anchor.line}`;
-		return file.fragments.some(
-			(fragment) =>
-				fragment.kind === "surface" &&
-				fragment.lines.some((line) => line.idToReportViolationOn === expected),
-		);
-	}
-	return file.path === anchor.file;
-};
+interface Surface {
+	readonly anchor: (anchor: Anchor) => Effect.Effect<ValidAnchor, NotValid>;
+	readonly page: (
+		steps: readonly Forward[],
+	) => Effect.Effect<PageStanding, NoPage>;
+}
 
-class Surface {
+const validFileAnchor = (data: FileAnchor): ValidFileAnchor =>
+	Object.freeze({
+		classify: <Result>(cases: ValidAnchorMatch<Result>): Result =>
+			cases.file(validFileAnchor(data)),
+		format: <Result>(render: (anchor: FileAnchor) => Result): Result =>
+			render(data),
+	});
+
+const validLineAnchor = (data: LineAnchor): ValidLineAnchor =>
+	Object.freeze({
+		classify: <Result>(cases: ValidAnchorMatch<Result>): Result =>
+			cases.line(validLineAnchor(data)),
+		format: <Result>(render: (anchor: LineAnchor) => Result): Result =>
+			render(data),
+	});
+
+class SurfaceImpl implements Surface {
 	private readonly files: readonly SurfaceFile[];
 
 	private constructor(files: readonly SurfaceFile[]) {
@@ -34,7 +63,7 @@ class Surface {
 	}
 
 	static of(files: readonly SurfaceFile[]): Surface {
-		return new Surface(files);
+		return new SurfaceImpl(files);
 	}
 
 	page(steps: readonly Forward[]): Effect.Effect<PageStanding, NoPage> {
@@ -42,20 +71,30 @@ class Surface {
 		if (file === undefined) {
 			return Effect.fail(NoPage);
 		}
-		const total = this.files.map(() => Forward.create());
+		const total = this.files.map((): Forward => Forward.create());
 		return Effect.succeed([steps, total, file] as const);
 	}
 
-	verify(verdict: Verdict): Effect.Effect<Verdict, NotValid> {
-		if (verdict.type !== "violation") {
-			return Effect.succeed(verdict);
+	anchor(candidate: Anchor): Effect.Effect<ValidAnchor, NotValid> {
+		if (!this.files.some((file) => candidate.isCoveredBy(file))) {
+			return Effect.fail(NotValid);
 		}
-		if (this.files.some((file) => fileCovers(file, verdict.anchor))) {
-			return Effect.succeed(verdict);
-		}
-		return Effect.fail(NotValid);
+		return Effect.succeed(
+			candidate.classify<ValidAnchor>({
+				file: validFileAnchor,
+				line: validLineAnchor,
+			}),
+		);
 	}
 }
 
-export type { PageStanding };
-export { Surface };
+const ValidFileAnchor: { readonly of: (data: FileAnchor) => ValidFileAnchor } =
+	{ of: validFileAnchor };
+const ValidLineAnchor: { readonly of: (data: LineAnchor) => ValidLineAnchor } =
+	{ of: validLineAnchor };
+const Surface: { readonly of: (files: readonly SurfaceFile[]) => Surface } = {
+	of: SurfaceImpl.of,
+};
+
+export type { PageStanding, ValidAnchor };
+export { Surface, ValidFileAnchor, ValidLineAnchor };

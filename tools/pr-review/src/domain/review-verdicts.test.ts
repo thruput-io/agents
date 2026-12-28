@@ -1,50 +1,44 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
-import type { Verdict } from "../generated/domain/domain.g.ts";
-import { ReviewVerdicts } from "./review-verdicts.ts";
+import { Review } from "./review.ts";
 import { RuleId } from "./rule-id.ts";
+import { ValidFileAnchor, ValidLineAnchor } from "./surface.ts";
+import {
+	Clean,
+	Description,
+	NotApplicable,
+	type Verdict,
+	Violation,
+} from "./verdict.ts";
 
 const VIOLATION_LINE = 23;
 
-const cleanVerdicts: readonly Verdict[] = [{ ruleId: "R1", type: "clean" }];
+const cleanVerdicts: readonly Verdict[] = [Clean.of(RuleId.of("R1"))];
 const mixedVerdicts: readonly Verdict[] = [
-	{
-		ruleId: "Tell, don't ask",
-		type: "violation",
-		description: "Swallows error",
-		anchor: { file: "src/a.cs", line: VIOLATION_LINE },
-	},
-	{
-		ruleId: "No silent catch",
-		type: "violation",
-		description: "Missing header",
-		anchor: { file: "src/b.cs" },
-	},
-	{ ruleId: "R3", type: "notApplicable" },
+	Violation.of(
+		RuleId.of("Tell, don't ask"),
+		ValidLineAnchor.of({ file: "src/a.cs", line: VIOLATION_LINE }),
+		Description.of("Swallows error"),
+	),
+	Violation.of(
+		RuleId.of("No silent catch"),
+		ValidFileAnchor.of({ file: "src/b.cs" }),
+		Description.of("Missing header"),
+	),
+	NotApplicable.of(RuleId.of("R3")),
 ];
 
-it("ReviewVerdicts approves clean verdicts and classifies line vs file violations with RuleId", () => {
-	const clean = ReviewVerdicts.of(cleanVerdicts);
-	const mixed = ReviewVerdicts.of(mixedVerdicts);
+it("Review approves clean verdicts and classifies line vs file violations", () => {
+	const clean = Review.of(cleanVerdicts);
+	const mixed = Review.of(mixedVerdicts);
 
 	assert.deepEqual(
 		[
 			clean.outcome({ approve: () => true, requestChanges: () => false }),
-			clean.lineViolations().length,
-			clean.fileViolations().length,
+			clean.verdicts().length,
 			mixed.outcome({ approve: () => true, requestChanges: () => false }),
-			mixed.lineViolations().map(([id, , a]) => [id, a.file, a.line]),
-			mixed.fileViolations().map(([id, , a]) => [id, a.file]),
-			mixed.all().length,
+			mixed.verdicts().length,
 		],
-		[
-			true,
-			0,
-			0,
-			false,
-			[[RuleId.of("Tell, don't ask"), "src/a.cs", VIOLATION_LINE]],
-			[[RuleId.of("No silent catch"), "src/b.cs"]],
-			mixedVerdicts.length,
-		],
+		[true, 1, false, mixedVerdicts.length],
 	);
 });

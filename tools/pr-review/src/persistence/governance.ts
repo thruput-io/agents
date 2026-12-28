@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { DirectoryPath } from "../domain/directory-path.ts";
+import { NotValid } from "../domain/errors.ts";
 import { Governance } from "../domain/governance.ts";
 import { ProbeCatalog } from "../domain/probes.ts";
 import type { GovernanceEntry } from "../domain/term.ts";
@@ -14,7 +17,9 @@ import {
 } from "../generated/domain/domain.g.ts";
 import { readType } from "./persistance.ts";
 
-const readExtras = async (root: URL): Promise<readonly GovernanceEntry[]> => {
+const readExtras = async (
+	root: DirectoryPath,
+): Promise<readonly GovernanceEntry[]> => {
 	const [
 		principles,
 		rationales,
@@ -24,13 +29,13 @@ const readExtras = async (root: URL): Promise<readonly GovernanceEntry[]> => {
 		definitions,
 		taxonomy,
 	] = await Promise.all([
-		readType(new URL("rules/Principles.yaml", root), Principles),
-		readType(new URL("rules/Rationales.yaml", root), Rationales),
-		readType(new URL("rules/Axioms.yaml", root), Axioms),
-		readType(new URL("rules/Values.yaml", root), Values),
-		readType(new URL("rules/Standards.yaml", root), Standards),
-		readType(new URL("rules/Definitions.yaml", root), Definitions),
-		readType(new URL("rules/CodingPyramid.yaml", root), Taxonomy),
+		readType(root.child("rules", "Principles.yaml"), Principles),
+		readType(root.child("rules", "Rationales.yaml"), Rationales),
+		readType(root.child("rules", "Axioms.yaml"), Axioms),
+		readType(root.child("rules", "Values.yaml"), Values),
+		readType(root.child("rules", "Standards.yaml"), Standards),
+		readType(root.child("rules", "Definitions.yaml"), Definitions),
+		readType(root.child("rules", "CodingPyramid.yaml"), Taxonomy),
 	]);
 	return [
 		...principles.principles,
@@ -43,18 +48,23 @@ const readExtras = async (root: URL): Promise<readonly GovernanceEntry[]> => {
 	];
 };
 
-const loadGovernance = async (
-	root: URL = new URL("../../", import.meta.url),
-): Promise<Governance> => {
-	const [rules, probes, extras] = await Promise.all([
-		readType(new URL("rules/Rules.yaml", root), Rules),
-		readType(new URL("probes/probes.yaml", root), ProbesFile),
-		readExtras(root),
-	]);
-	return Governance.of(rules, ProbeCatalog.from(probes), [
-		...rules.rules,
-		...extras,
-	]);
-};
+const loadGovernance = (rawRoot: string): Effect.Effect<Governance, NotValid> =>
+	DirectoryPath.from(rawRoot).pipe(
+		Effect.flatMap((root) =>
+			Effect.tryPromise(async () => {
+				const [rules, probes, extras] = await Promise.all([
+					readType(root.child("rules", "Rules.yaml"), Rules),
+					readType(root.child("probes", "probes.yaml"), ProbesFile),
+					readExtras(root),
+				]);
+				return Governance.of(rules, ProbeCatalog.from(probes), [
+					...rules.rules,
+					...extras,
+				]);
+			}).pipe(
+				Effect.mapError((err: Error): NotValid => NotValid.fromCause(err)),
+			),
+		),
+	);
 
 export { loadGovernance };

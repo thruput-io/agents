@@ -22,11 +22,11 @@
 				},
 				"responses": {
 					"200": {
-						"description": "How the review that was started stands",
+						"description": "The prepared review session",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/Status"
+									"$ref": "#/components/schemas/Prepared"
 								}
 							}
 						}
@@ -152,7 +152,9 @@
 						"type": "array",
 						"minItems": 1,
 						"items": {
-							"type": "string"
+							"type": "string",
+							"minLength": 1,
+							"pattern": "^\\S"
 						}
 					},
 					"env": {
@@ -175,11 +177,6 @@
 				"description": "One rule a change is judged against, by its id",
 				"type": "string",
 				"minLength": 1
-			},
-			"PostingState": {
-				"description": "Whether posting the review is pending, posted, or failed",
-				"type": "string",
-				"enum": ["pending", "posted", "failed"]
 			},
 			"PrepareArguments": {
 				"description": "JSON payload given to prepare: target URL, workdir path, and spawn template with model and permission mappings",
@@ -208,6 +205,16 @@
 				},
 				"required": ["session"]
 			},
+			"Prepared": {
+				"description": "The prepared review session",
+				"type": "object",
+				"properties": {
+					"session": {
+						"$ref": "#/components/schemas/Session"
+					}
+				},
+				"required": ["session"]
+			},
 			"Status": {
 				"description": "How a review stands",
 				"type": "object",
@@ -221,12 +228,9 @@
 						"items": {
 							"$ref": "#/components/schemas/RuleId"
 						}
-					},
-					"posting": {
-						"$ref": "#/components/schemas/PostingState"
 					}
 				},
-				"required": ["session", "remaining", "posting"]
+				"required": ["session", "remaining"]
 			},
 			"Session": {
 				"description": "What prepare answers for a review, and what status takes to find it again",

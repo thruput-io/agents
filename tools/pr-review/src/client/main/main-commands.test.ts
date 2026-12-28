@@ -13,7 +13,7 @@ import type {
 	Rule,
 	SubAgent,
 } from "../../domain/index.ts";
-import { Posting } from "../../domain/posting.ts";
+import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { type Commands, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
@@ -42,31 +42,24 @@ const spawnSpec = [
 	'"permissions":{"review-tool":["a"],"repo-read":["b"],"web":["c"]}}',
 ].join("");
 
-const commandsFor = (seen: (readonly [TargetUrl, DirectoryPath])[]): Commands =>
+const commandsFor = (seen: TargetUrl[]): Commands =>
 	mainTool(
 		{
-			prepare: (
-				url: TargetUrl,
-				workdir: DirectoryPath,
-			): Effect.Effect<readonly [DirectoryPath, readonly Rule[]]> => {
-				seen.push([url, workdir]);
-				return Effect.succeed([sessionPath, [sampleRule]] as const);
+			prepare: (session: Session): Effect.Effect<Session> => {
+				seen.push(session.targetUrl());
+				return Effect.succeed(Session.of(sessionPath, session.targetUrl()));
 			},
 			status: (
-				session: DirectoryPath,
-			): Effect.Effect<readonly [DirectoryPath, readonly Rule[], Posting]> =>
-				Effect.succeed([
-					session,
-					[sampleRule],
-					Posting.from("pending"),
-				] as const),
+				session: Session,
+			): Effect.Effect<readonly [DirectoryPath, readonly Rule[]]> =>
+				Effect.succeed([session.directory(), [sampleRule]] as const),
 		},
 		(): AgentsProvider => ({ forSession: (): AgentsFactory => emptyAgents }),
 	);
 
 it("mainTool routes -h, prepare, and status commands directly to its controller", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "unit-main-cmd-"));
-	const seen: (readonly [TargetUrl, DirectoryPath])[] = [];
+	const seen: TargetUrl[] = [];
 	const commands = commandsFor(seen);
 	const help = await Effect.runPromise(run(commands, ["-h"]));
 	const prepared = await Effect.runPromise(
@@ -75,10 +68,10 @@ it("mainTool routes -h, prepare, and status commands directly to its controller"
 			`{"url":"/repo@a..b","workdir":"${dir}","spawn":${spawnSpec}}`,
 		]),
 	);
-	const status = await Effect.runPromise(run(commands, ["status", "/work/s"]));
-	const expectedSeen = [
-		[TargetUrl.of("/repo@a..b"), Effect.runSync(DirectoryPath.from(dir))],
-	];
+	const status = await Effect.runPromise(
+		run(commands, ["status", "/work/s__%2Frepo%40a..b"]),
+	);
+	const expectedSeen = [TargetUrl.of("/repo@a..b")];
 	assert.deepEqual(
 		[
 			seen,

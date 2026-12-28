@@ -1,93 +1,62 @@
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
-import type git from "isomorphic-git";
 import { Archive } from "../../domain/archive.ts";
 import { HostError, UnknownFormat } from "../../domain/errors.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
+import type { Review } from "../../domain/review.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import type { Verdict } from "../../generated/domain/domain.g.ts";
 
 const RANGE = /^(?<repo>.+)@(?<base>[^.]+(?:\.[^.]+)*)\.\.(?<head>[^.].*)$/u;
+const FILE_URL = /^file:\/\//u;
 
 const unknownFormat = (): UnknownFormat => UnknownFormat;
 const hostError = (err: Error | HostError | UnknownFormat): HostError =>
 	HostError.adopt(err);
 
-const localPathOf = (
-	raw: string,
+const resolveRepoPath = (
+	groups: Record<string, string>,
 ): Effect.Effect<
-	Parameters<typeof git.findRoot>[0]["filepath"],
+	readonly [string, readonly [string, string]],
 	UnknownFormat
 > => {
-	if (raw.startsWith("file://")) {
+	const { repo, base, head } = groups;
+	if (!(repo && base && head)) {
+		return Effect.fail(UnknownFormat);
+	}
+	if (FILE_URL.test(repo)) {
 		return Effect.try({
-			try: () => fileURLToPath(raw),
+			try: () => fileURLToPath(repo),
 			catch: unknownFormat,
-		});
+		}).pipe(Effect.map((repoPath) => [repoPath, [base, head]] as const));
 	}
-
-	if (isAbsolute(raw)) {
-		return Effect.succeed(raw);
+	if (isAbsolute(repo)) {
+		return Effect.succeed([repo, [base, head]] as const);
 	}
-
-	return Effect.fail(unknownFormat());
+	return Effect.fail(UnknownFormat);
 };
 
 const encode = (
 	url: TargetUrl,
-): Effect.Effect<
-	readonly [
-		Parameters<typeof git.findRoot>[0]["filepath"],
-		readonly [
-			Parameters<typeof git.resolveRef>[0]["ref"],
-			Parameters<typeof git.resolveRef>[0]["ref"],
-		],
-	],
-	UnknownFormat
-> =>
+): Effect.Effect<readonly [string, readonly [string, string]], UnknownFormat> =>
 	Effect.fromNullishOr(RANGE.exec(url.address())?.groups).pipe(
 		Effect.mapError(unknownFormat),
-		Effect.flatMap((groups: Record<string, string | undefined>) => {
-			const { repo, base, head } = groups;
-
-			if (repo === undefined || base === undefined || head === undefined) {
-				return Effect.fail(unknownFormat());
-			}
-
-			return localPathOf(repo).pipe(
-				Effect.map(
-					(
-						repoPath: Parameters<typeof git.findRoot>[0]["filepath"],
-					): readonly [
-						Parameters<typeof git.findRoot>[0]["filepath"],
-						readonly [
-							Parameters<typeof git.resolveRef>[0]["ref"],
-							Parameters<typeof git.resolveRef>[0]["ref"],
-						],
-					] => [repoPath, [base, head]],
-				),
-			);
-		}),
+		Effect.flatMap(resolveRepoPath),
 	);
 
 function decode(
-	result: Effect.Effect<readonly Verdict[], UnknownFormat | HostError>,
-): Effect.Effect<readonly Verdict[], HostError>;
+	result: Effect.Effect<Review, UnknownFormat | HostError>,
+): Effect.Effect<Review, HostError>;
 function decode(
 	url: TargetUrl,
 	check: () => Promise<void>,
 	load: () => Promise<readonly [Uint8Array, Uint8Array]>,
 ): Effect.Effect<PackagedChange, HostError>;
 function decode(
-	first:
-		| TargetUrl
-		| Effect.Effect<readonly Verdict[], UnknownFormat | HostError>,
+	first: TargetUrl | Effect.Effect<Review, UnknownFormat | HostError>,
 	check?: () => Promise<void>,
 	load?: () => Promise<readonly [Uint8Array, Uint8Array]>,
-):
-	| Effect.Effect<PackagedChange, HostError>
-	| Effect.Effect<readonly Verdict[], HostError> {
+): Effect.Effect<PackagedChange, HostError> | Effect.Effect<Review, HostError> {
 	if (!(first instanceof TargetUrl)) {
 		return first.pipe(Effect.mapError(hostError));
 	}

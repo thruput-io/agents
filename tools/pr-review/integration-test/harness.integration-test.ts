@@ -105,10 +105,18 @@ const ackedProbe = (
 	return { session, probe };
 };
 
+const InstructionsOutput = z.object({
+	workflow: z.array(z.string()),
+	context: z.string(),
+	usage: z.array(z.string()),
+	request: z.string(),
+});
+
 export {
 	ackedProbe,
 	ackSentence,
 	FailureOutput,
+	InstructionsOutput,
 	mainBin,
 	preparePayload,
 	prepareSession,

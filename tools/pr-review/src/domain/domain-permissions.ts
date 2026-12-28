@@ -1,4 +1,5 @@
-import type { ProbePermission } from "../generated/domain/domain.g.ts";
+import { ProbePermission } from "../generated/domain/domain.g.ts";
+import type { DirectoryPath } from "./directory-path.ts";
 
 class DomainPermissions {
 	private readonly items: readonly ProbePermission[];
@@ -14,6 +15,13 @@ class DomainPermissions {
 
 	all(): readonly ProbePermission[] {
 		return this.items;
+	}
+
+	selectDir(probeDir: DirectoryPath, repoDir: DirectoryPath): DirectoryPath {
+		if (this.items.includes(ProbePermission.enum["repo-read"])) {
+			return repoDir;
+		}
+		return probeDir;
 	}
 }
 
