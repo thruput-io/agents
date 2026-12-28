@@ -23,23 +23,34 @@ const makeSession = (): Session => {
 	);
 };
 
+const EXPECTED_A_FRAGMENTS = [
+	{ kind: "context", lines: ["const x = 1;"] },
+	{
+		kind: "surface",
+		side: "head",
+		lines: [{ idToReportViolationOn: "src/a.ts:2", text: "const y = 99;" }],
+	},
+];
+
+const BASE_ZIP = zipSync({
+	"src/a.ts": strToU8("const x = 1;\nconst y = 2;\n"),
+	"src/same.ts": strToU8("export const z = 3;\n"),
+	"src/removed.ts": strToU8("line1\n"),
+});
+
+const HEAD_ZIP = zipSync({
+	"src/a.ts": strToU8("const x = 1;\nconst y = 99;\n"),
+	"src/same.ts": strToU8("export const z = 3;\n"),
+	"src/new.ts": strToU8("export const added = true;\n"),
+	".git/HEAD": strToU8("ref: refs/heads/main\n"),
+});
+
 it("surfaceStore writes base and head archives and reads diffed Surface pages", async () => {
 	const session = makeSession();
-	const baseZip = zipSync({
-		"src/a.ts": strToU8("const x = 1;\nconst y = 2;\n"),
-		"src/same.ts": strToU8("export const z = 3;\n"),
-		"src/removed.ts": strToU8("line1\n"),
-	});
-	const headZip = zipSync({
-		"src/a.ts": strToU8("const x = 1;\nconst y = 99;\n"),
-		"src/same.ts": strToU8("export const z = 3;\n"),
-		"src/new.ts": strToU8("export const added = true;\n"),
-		".git/HEAD": strToU8("ref: refs/heads/main\n"),
-	});
 	const change = PackagedChange.of(
 		session.targetUrl(),
-		Archive.of(baseZip),
-		Archive.of(headZip),
+		Archive.of(BASE_ZIP),
+		Archive.of(HEAD_ZIP),
 	);
 	await Effect.runPromise(surfaceStore.write(session, change));
 	const surface = await Effect.runPromise(surfaceStore.read(session));
@@ -47,9 +58,18 @@ it("surfaceStore writes base and head archives and reads diffed Surface pages", 
 	const anchored = await Effect.runPromise(
 		surface.anchor(Anchor.line({ file: "src/a.ts", line: 2 })),
 	);
+	const rejected = await Effect.runPromise(
+		Effect.flip(surface.anchor(Anchor.line({ file: "src/a.ts", line: 1 }))),
+	);
 	assert.deepEqual(
-		[total.length, firstFile.path, anchored !== undefined],
-		[2, "src/a.ts", true],
+		[
+			total.length,
+			firstFile.path,
+			firstFile.fragments,
+			anchored !== undefined,
+			rejected.match === NotValid.match,
+		],
+		[2, "src/a.ts", EXPECTED_A_FRAGMENTS, true, true],
 	);
 });
 

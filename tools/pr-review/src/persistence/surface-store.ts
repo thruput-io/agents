@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { structuredPatch } from "diff";
+import { diffLines } from "diff";
 import { Effect } from "effect";
 import { unzipSync } from "fflate";
 import type { DirectoryPath } from "../domain/directory-path.ts";
@@ -13,27 +13,63 @@ import type { SurfaceFile } from "../generated/domain/domain.g.ts";
 
 const BASE_ARCHIVE = "base.zip";
 const REPO_DIR = "repo";
+const TRAILING_CR = /\r$/u;
 const decoder = new TextDecoder();
 
-const collectHunkLines = (
+const splitPartLines = (value: string): string[] => {
+	let stripped = value;
+	if (value.endsWith("\n")) {
+		stripped = value.slice(0, -1);
+	}
+	return stripped.split("\n").map((line) => line.replace(TRAILING_CR, ""));
+};
+
+const toSurfaceFragment = (
 	path: string,
-	newStart: number,
+	startLine: number,
 	lines: readonly string[],
-): { readonly idToReportViolationOn: string; readonly text: string }[] => {
-	let lineNo = newStart;
-	const added: { idToReportViolationOn: string; text: string }[] = [];
-	for (const line of lines) {
-		if (line.startsWith("+")) {
-			added.push({
-				idToReportViolationOn: `${path}:${lineNo}`,
-				text: line.slice(1),
-			});
-			lineNo += 1;
-		} else if (!line.startsWith("-")) {
-			lineNo += 1;
+): SurfaceFile["fragments"][number] => ({
+	kind: "surface",
+	side: "head",
+	lines: lines.map((text, index) => ({
+		idToReportViolationOn: `${path}:${startLine + index}`,
+		text,
+	})),
+});
+
+const toFragment = (
+	path: string,
+	startLine: number,
+	part: { readonly added?: boolean; readonly value: string },
+): {
+	readonly fragment: SurfaceFile["fragments"][number];
+	readonly count: number;
+} => {
+	const lines = splitPartLines(part.value);
+	if (part.added) {
+		return {
+			fragment: toSurfaceFragment(path, startLine, lines),
+			count: lines.length,
+		};
+	}
+	return { fragment: { kind: "context", lines }, count: lines.length };
+};
+
+const collectFragments = (
+	path: string,
+	baseText: string,
+	headText: string,
+): SurfaceFile["fragments"] => {
+	const fragments: SurfaceFile["fragments"] = [];
+	let lineNo = 1;
+	for (const part of diffLines(baseText, headText)) {
+		if (!part.removed) {
+			const next = toFragment(path, lineNo, part);
+			fragments.push(next.fragment);
+			lineNo += next.count;
 		}
 	}
-	return added;
+	return fragments;
 };
 
 const diffToSurfaceFiles = (
@@ -44,20 +80,8 @@ const diffToSurfaceFiles = (
 	if (headText === baseText) {
 		return [];
 	}
-	const fragments: SurfaceFile["fragments"] = structuredPatch(
-		path,
-		path,
-		baseText,
-		headText,
-	)
-		.hunks.map((hunk) => collectHunkLines(path, hunk.newStart, hunk.lines))
-		.filter((added) => added.length > 0)
-		.map((lines) => ({
-			kind: "surface" as const,
-			side: "head" as const,
-			lines,
-		}));
-	if (fragments.length === 0) {
+	const fragments = collectFragments(path, baseText, headText);
+	if (!fragments.some((fragment) => fragment.kind === "surface")) {
 		return [];
 	}
 	return [{ path, fragments }];
