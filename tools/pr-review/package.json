@@ -13,13 +13,12 @@
 		"typecheck": "tsc --noEmit",
 		"test": "c8 --temp-directory \"${PROJECT_ROOT:?}/build/coverage/tmp\" --reports-dir \"${PROJECT_ROOT:?}/build/coverage\" --all --src src --include 'src/**/*.ts' --exclude 'src/**/*.test.ts' --exclude 'src/**/*.narrow-test.ts' --exclude 'src/**/*.test-support.ts' --exclude 'src/generated/**' --check-coverage --lines 90 --branches 90 --reporter text node --test 'src/**/*.test.ts'",
 		"test:narrow": "scripts/narrow.sh",
-		"ceilings": "scripts/ceilings.sh",
+		"ceilings": "\"${PROJECT_ROOT:?}/scripts/ceilings.sh\"",
 		"verify": "npm run build && npm run ceilings && npm run coupling && npm run unused:anywhere && npm run unused:production && npm run lint && npm run typecheck && npm test && npm run test:narrow",
-		"coupling": "scripts/coupling.sh"
+		"coupling": "depcruise --config .dependency-cruiser.json --output-type json src | \"${PROJECT_ROOT:?}/scripts/ratchet.sh\" stable-dependencies tools/pr-review/src 'cd tools/pr-review && depcruise --config .dependency-cruiser.json --output-type json src | jq .summary.warn' 'jq .summary.warn'"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.4",
-		"@swc/core": "1.16.31",
 		"@tsconfig/node24": "24.0.6",
 		"@tsconfig/strictest": "2.0.8",
 		"@types/mustache": "^4.2.6",
@@ -45,7 +44,6 @@
 		"zod": "4.6.7"
 	},
 	"allowScripts": {
-		"@swc/core": false,
 		"esbuild": true
 	}
 }
