@@ -28,7 +28,7 @@ jobs:
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
-          guard_paths='^(\.github/|\.gitignore$|build\.sh$|governance/|scripts/|semgrep/|tools/pr-review/(\.dependency-cruiser\.json|biome\.json|knip\.json|tsconfig\.json|scripts/|src/architecture[^/]*\.ts)$)'
+          guard_paths='^(\.github/|\.gitignore$|build\.sh$|governance/|scripts/|semgrep/|tools/pr-review/(\.dependency-cruiser\.json|biome\.json|knip\.json|tsconfig\.json|scripts/.*|src/architecture[^/]*\.ts)$)'
           changed=$(git diff --name-only "origin/$BASE_REF...HEAD" | LC_ALL=C sort -u)
           pkg_scripts_changed=0
           if git cat-file -e "origin/$BASE_REF:tools/pr-review/package.json" 2>/dev/null && [ -f tools/pr-review/package.json ]; then
