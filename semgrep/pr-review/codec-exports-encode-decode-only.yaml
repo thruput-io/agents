@@ -1,0 +1,15 @@
+rules:
+  - id: codec-exports-encode-decode-only
+    languages: [typescript]
+    severity: ERROR
+    message: "A codec module may export only `encode` and/or `decode` — never extra helpers, factories, or differently named exports."
+    paths:
+      include:
+        - "**/src/codecs/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+    pattern-either:
+      - pattern-regex: '(?m)^\s*export\s+(?!type\b|\{)'
+      - pattern-regex: '(?m)^\s*export\s*\{(?!\s*(?:encode|decode)(?:\s*,\s*(?:encode|decode))?\s*,?\s*\}\s*;?\s*$)'
+      - pattern-regex: '(?m)^\s*export\s*\{\s*(?:encode\s*,\s*encode|decode\s*,\s*decode)\s*,?\s*\}\s*;?\s*$'

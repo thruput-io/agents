@@ -3,7 +3,7 @@ set -euo pipefail
 
 jsonschema=(npx --yes @sourcemeta/jsonschema@17.0.0)
 
-git -C "$PROJECT_ROOT" ls-files -z '*.sh' | xargs -0 -I{} shellcheck "$PROJECT_ROOT/{}"
+"$PROJECT_ROOT/scripts/guardrails.sh"
 
 "$PROJECT_ROOT/scripts/declared-ids.schema.sh" > "$PROJECT_ROOT/schemas/governance/declared-ids.g.schema.json"
 find "$PROJECT_ROOT/schemas" -name '*.schema.json' \
@@ -24,8 +24,16 @@ find "$PROJECT_ROOT/schemas" -name '*.schema.json' \
 "${jsonschema[@]}" validate "$PROJECT_ROOT/schemas/governance/principles.schema.json" "$PROJECT_ROOT/skills/pr-review/rules/Principles.yaml" --resolve "$PROJECT_ROOT/schemas"
 "${jsonschema[@]}" validate "$PROJECT_ROOT/schemas/governance/definitions.schema.json" "$PROJECT_ROOT/skills/pr-review/rules/Definitions.yaml" --resolve "$PROJECT_ROOT/schemas"
 
-npm --prefix "$PROJECT_ROOT/skills/pr-review" ci --no-audit --no-fund
-npm --prefix "$PROJECT_ROOT/skills/pr-review" run verify
+if [ -d "$PROJECT_ROOT/tools" ]; then
+  while IFS= read -r tool_verify; do
+    "$tool_verify"
+  done < <(find "$PROJECT_ROOT/tools" -maxdepth 3 -path '*/scripts/verify.sh' | LC_ALL=C sort)
+fi
+
+if [ -f "$PROJECT_ROOT/skills/pr-review/package.json" ]; then
+  npm --prefix "$PROJECT_ROOT/skills/pr-review" ci --no-audit --no-fund
+  npm --prefix "$PROJECT_ROOT/skills/pr-review" run verify
+fi
 npx --yes @agentplugins/cli@0.6.1 audit "$PROJECT_ROOT"
 
 "$PROJECT_ROOT/skills/pr-review/dist/bin/review-tool.mjs" -h

@@ -1,0 +1,18 @@
+rules:
+  - id: no-serialization-in-domain
+    languages: [typescript]
+    severity: ERROR
+    message: "A domain or controller class does not serialize itself. Encode at the perimeter."
+    paths:
+      include:
+        - "**/src/domain/**"
+        - "**/src/controller/**"
+        - "**/src/codecs/**"
+    pattern-either:
+      - pattern: "class $C { ... toJSON(...) { ... } ... }"
+      - pattern: "JSON.stringify(...)"
+      - pattern: "JSON.parse(...)"
+      - pattern: "YAML.stringify(...)"
+      - pattern: "YAML.parse(...)"
+      - pattern: "new TextEncoder()"
+      - pattern: "new TextDecoder()"
