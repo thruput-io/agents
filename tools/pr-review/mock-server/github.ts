@@ -1,10 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
-import {
-	getPullsCreateReviewResponseMock,
-	getPullsGetResponseMock,
-	type PullRequest,
-} from "./generated/github-mocks.ts";
+import type { PullRequest } from "./generated/github-mocks.ts";
 import { fixtureMetadata, zipTreeFromGit } from "./git-fixture.ts";
 import { HTTP_OK, sendFromMap, sendJson } from "./http.ts";
 
@@ -17,9 +13,25 @@ const REVIEWS_PATH = /^\/repos\/[^/]+\/[^/]+\/pulls\/(?<num>\d+)\/reviews$/u;
 const MERGEABLE_STATE_KEY = "mergeable_state";
 const CHANGED_FILES_KEY = "changed_files";
 
-const buildPulls = (repoDir: string): ReadonlyMap<string, PullRequest> => {
+type MockPullRequest = Pick<
+	PullRequest,
+	| "number"
+	| "state"
+	| "title"
+	| "commits"
+	| "mergeable_state"
+	| "changed_files"
+	| "additions"
+	| "deletions"
+> & {
+	readonly base: Pick<PullRequest["base"], "sha" | "ref">;
+	readonly head: Pick<PullRequest["head"], "sha" | "ref">;
+};
+
+const buildPulls = (repoDir: string): ReadonlyMap<string, MockPullRequest> => {
 	const meta = fixtureMetadata(repoDir);
-	const basePull = getPullsGetResponseMock({
+	const withRefs = (overrides: Partial<MockPullRequest>): MockPullRequest => ({
+		number: 65,
 		state: "open",
 		title: meta.title,
 		commits: meta.commits,
@@ -27,14 +39,11 @@ const buildPulls = (repoDir: string): ReadonlyMap<string, PullRequest> => {
 		[CHANGED_FILES_KEY]: meta.changedFiles,
 		additions: meta.additions,
 		deletions: meta.deletions,
-	});
-	const withRefs = (overrides: Partial<PullRequest>): PullRequest => ({
-		...basePull,
+		base: { sha: meta.baseSha, ref: "main" },
+		head: { sha: meta.headSha, ref: "first-review" },
 		...overrides,
-		base: { ...basePull.base, sha: meta.baseSha, ref: "main" },
-		head: { ...basePull.head, sha: meta.headSha, ref: "first-review" },
 	});
-	return new Map<string, PullRequest>([
+	return new Map<string, MockPullRequest>([
 		["65", withRefs({ number: 65 })],
 		["66", withRefs({ number: 66, state: "closed" })],
 		["67", withRefs({ number: 67, [MERGEABLE_STATE_KEY]: "dirty" })],
@@ -43,7 +52,7 @@ const buildPulls = (repoDir: string): ReadonlyMap<string, PullRequest> => {
 };
 
 const handlePull = (
-	pulls: ReadonlyMap<string, PullRequest>,
+	pulls: ReadonlyMap<string, MockPullRequest>,
 	pathname: string,
 	response: ServerResponse,
 ): boolean => {
@@ -125,11 +134,7 @@ const createGitHubHandler = (
 			);
 		}
 		if (method === "POST" && REVIEWS_PATH.test(pathname)) {
-			sendJson(
-				response,
-				HTTP_OK,
-				getPullsCreateReviewResponseMock({ state: "CHANGES_REQUESTED" }),
-			);
+			sendJson(response, HTTP_OK, { id: 1, state: "CHANGES_REQUESTED" });
 			return true;
 		}
 		return false;

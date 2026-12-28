@@ -1,23 +1,11 @@
-import type { Options, OverrideOutput } from "orval";
+import type { Options } from "orval";
 
-const MOCK = { inline: true, generators: [{ type: "faker" as const }] };
-const MOCK_OVERRIDE = { exactOptional: true, required: true };
-
-const entries: [string, string[], string, string, OverrideOutput][] = [
+const entries: [string, string[], string, string][] = [
 	[
 		"https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
 		["pulls/get", "pulls/create-review", "repos/download-zipball-archive"],
 		"https://api.github.com",
 		"mock-server/generated/github-mocks.ts",
-		{
-			contentType: {
-				exclude: [
-					"",
-					"application/vnd.github.diff",
-					"application/vnd.github.patch",
-				],
-			},
-		},
 	],
 	[
 		"../../skills/pr-review/references/hosts/azure-devops-git.json",
@@ -30,12 +18,11 @@ const entries: [string, string[], string, string, OverrideOutput][] = [
 		],
 		"https://dev.azure.com",
 		"mock-server/generated/azure-mocks.ts",
-		{},
 	],
 ];
 
 const [githubMocks, azureMocks] = entries.map(
-	([input, operationIds, baseUrl, target, extra]): Options => ({
+	([input, operationIds, baseUrl, target]): Options => ({
 		input: {
 			target: input,
 			filters: { mode: "include", operationIds },
@@ -45,8 +32,6 @@ const [githubMocks, azureMocks] = entries.map(
 			mode: "single",
 			baseUrl,
 			target,
-			mock: MOCK,
-			override: { ...extra, mock: MOCK_OVERRIDE },
 		},
 	}),
 );

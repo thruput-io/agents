@@ -1,12 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
-import {
-	type GitPullRequest,
-	getPullRequestAttachmentsCreateResponseMock,
-	getPullRequestReviewersCreatePullRequestReviewerResponseMock,
-	getPullRequestsGetPullRequestResponseMock,
-	getPullRequestThreadsCreateResponseMock,
-} from "./generated/azure-mocks.ts";
+import type { GitPullRequest } from "./generated/azure-mocks.ts";
 import { fixtureMetadata, zipTreeFromGit } from "./git-fixture.ts";
 import { HTTP_OK, NOT_FOUND, sendFromMap, sendJson } from "./http.ts";
 
@@ -23,15 +17,14 @@ const ADO_REVIEWERS =
 
 const buildPulls = (repoDir: string): ReadonlyMap<string, GitPullRequest> => {
 	const meta = fixtureMetadata(repoDir);
-	const make = (overrides: Partial<GitPullRequest>): GitPullRequest =>
-		getPullRequestsGetPullRequestResponseMock({
-			title: meta.title,
-			status: "active",
-			mergeStatus: "succeeded",
-			lastMergeTargetCommit: { commitId: meta.baseSha },
-			lastMergeSourceCommit: { commitId: meta.headSha },
-			...overrides,
-		});
+	const make = (overrides: Partial<GitPullRequest>): GitPullRequest => ({
+		title: meta.title,
+		status: "active",
+		mergeStatus: "succeeded",
+		lastMergeTargetCommit: { commitId: meta.baseSha },
+		lastMergeSourceCommit: { commitId: meta.headSha },
+		...overrides,
+	});
 	return new Map<string, GitPullRequest>([
 		["42", make({ pullRequestId: 42 })],
 		["43", make({ pullRequestId: 43, status: "completed" })],
@@ -80,20 +73,16 @@ const handlePost = (pathname: string, response: ServerResponse): boolean => {
 	if (groups !== undefined) {
 		const { name } = groups;
 		if (name !== undefined) {
-			sendJson(
-				response,
-				HTTP_CREATED,
-				getPullRequestAttachmentsCreateResponseMock({
-					displayName: name,
-					author: { id: "reviewer-1" },
-					url: `https://dev.azure.com/org/proj/_apis/git/attachments/${name}`,
-				}),
-			);
+			sendJson(response, HTTP_CREATED, {
+				displayName: name,
+				author: { id: "reviewer-1" },
+				url: `https://dev.azure.com/org/proj/_apis/git/attachments/${name}`,
+			});
 			return true;
 		}
 	}
 	if (ADO_THREADS.test(pathname)) {
-		sendJson(response, HTTP_OK, getPullRequestThreadsCreateResponseMock());
+		sendJson(response, HTTP_OK, { id: 1 });
 		return true;
 	}
 	return false;
@@ -124,11 +113,7 @@ const createAzureHandler = (
 			return handlePost(parsed.pathname, response);
 		}
 		if (method === "PUT" && ADO_REVIEWERS.test(parsed.pathname)) {
-			sendJson(
-				response,
-				HTTP_OK,
-				getPullRequestReviewersCreatePullRequestReviewerResponseMock(),
-			);
+			sendJson(response, HTTP_OK, { vote: 0 });
 			return true;
 		}
 		return false;
