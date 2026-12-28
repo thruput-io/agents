@@ -75,7 +75,7 @@
 		"/define": {
 			"put": {
 				"operationId": "define",
-				"description": "define <term>: answers the governance entry for the term.",
+				"description": "define <term> | define context <context-file-url>: answers the governance entry for the term, or the requested context file.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -340,6 +340,43 @@
 					}
 				},
 				"required": ["probe", "term"]
+			},
+			"ContextFileUrl": {
+				"description": "A URL identifying a context file associated with a diff, passed to 'define context <context-file-url>'",
+				"type": "string",
+				"format": "uri",
+				"minLength": 1
+			},
+			"DefineContextArguments": {
+				"description": "What define context is given, in the order written on the command line",
+				"type": "object",
+				"properties": {
+					"probe": {
+						"$ref": "#/components/schemas/ProbeHandle"
+					},
+					"context": {
+						"$ref": "#/components/schemas/ContextFileUrl"
+					}
+				},
+				"required": ["probe", "context"],
+				"additionalProperties": false
+			},
+			"ContextFile": {
+				"description": "A context file returned on demand by 'define context <context-file-url>'",
+				"type": "object",
+				"properties": {
+					"url": {
+						"$ref": "#/components/schemas/ContextFileUrl"
+					},
+					"path": {
+						"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/Path"
+					},
+					"lines": {
+						"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/ContextLines"
+					}
+				},
+				"required": ["url", "path", "lines"],
+				"additionalProperties": false
 			},
 			"DefineFailure": {
 				"description": "Why define failed",
