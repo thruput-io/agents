@@ -5,6 +5,7 @@ import type { NotReviewable } from "../../domain/host.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import {
+	type GitCommitRef,
 	type GitPullRequest,
 	GitPullRequestMergeStatus,
 	GitPullRequestStatus,
@@ -66,10 +67,10 @@ const encode = (
 
 const decodePr = (
 	pr: GitPullRequest,
-): Effect.Effect<readonly [string, string], NotReviewable> => {
-	const headSha = pr.lastMergeSourceCommit?.commitId;
-	const baseSha = pr.lastMergeTargetCommit?.commitId;
-	if (!(headSha && baseSha)) {
+): Effect.Effect<readonly [GitCommitRef, GitCommitRef], NotReviewable> => {
+	const headCommit = pr.lastMergeSourceCommit;
+	const baseCommit = pr.lastMergeTargetCommit;
+	if (!(headCommit?.commitId && baseCommit?.commitId)) {
 		return Effect.fail(
 			HostError.fromCause(new Error("pull request missing commit SHAs")),
 		);
@@ -80,26 +81,29 @@ const decodePr = (
 	) {
 		return Effect.fail(Refused);
 	}
-	return Effect.succeed([baseSha, headSha] as const);
+	return Effect.succeed([baseCommit, headCommit] as const);
 };
 
 function decode(
 	pr: GitPullRequest,
-): Effect.Effect<readonly [string, string], NotReviewable>;
+): Effect.Effect<readonly [GitCommitRef, GitCommitRef], NotReviewable>;
 function decode(
 	url: TargetUrl,
 	fetchPr: Effect.Effect<GitPullRequest, Error>,
 	fetchZips: (
-		shas: readonly [string, string],
+		commits: readonly [GitCommitRef, GitCommitRef],
 	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
 ): Effect.Effect<PackagedChange, NotReviewable>;
 function decode(
 	first: GitPullRequest | TargetUrl,
 	fetchPr?: Effect.Effect<GitPullRequest, Error>,
 	fetchZips?: (
-		shas: readonly [string, string],
+		commits: readonly [GitCommitRef, GitCommitRef],
 	) => Effect.Effect<readonly [Uint8Array, Uint8Array], Error>,
-): Effect.Effect<readonly [string, string] | PackagedChange, NotReviewable> {
+): Effect.Effect<
+	readonly [GitCommitRef, GitCommitRef] | PackagedChange,
+	NotReviewable
+> {
 	if (
 		first instanceof TargetUrl &&
 		fetchPr !== undefined &&

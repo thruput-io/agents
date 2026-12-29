@@ -1,37 +1,32 @@
-import type { Options } from "orval";
+import type { InputOptions, Options } from "orval";
+import { azureClient, githubClient } from "./orval.client.ts";
 
-const entries: [string, string[], string, string][] = [
+const entries: [InputOptions["target"], string[], string, string][] = [
 	[
-		"https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
-		["pulls/get", "pulls/create-review", "repos/download-zipball-archive"],
+		githubClient.input.target,
+		githubClient.input.filters.operationIds,
 		"https://api.github.com",
 		"mock-server/generated/github-mocks.ts",
 	],
 	[
-		"../../skills/pr-review/references/hosts/azure-devops-git.json",
-		[
-			"Pull Requests_Get Pull Request",
-			"Pull Request Attachments_Create",
-			"Pull Request Threads_Create",
-			"Pull Request Reviewers_Create Pull Request Reviewer",
-			"Items_List",
-		],
+		azureClient.input.target,
+		azureClient.input.filters.operationIds,
 		"https://dev.azure.com",
 		"mock-server/generated/azure-mocks.ts",
 	],
 ];
 
 const [githubMocks, azureMocks] = entries.map(
-	([input, operationIds, baseUrl, target]): Options => ({
+	([target, operationIds, baseUrl, out]): Options => ({
 		input: {
-			target: input,
+			target,
 			filters: { mode: "include", operationIds },
 		},
 		output: {
 			client: "fetch",
 			mode: "single",
 			baseUrl,
-			target,
+			target: out,
 		},
 	}),
 );

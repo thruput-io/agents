@@ -8,9 +8,6 @@ import {
 	encode as encodeReview,
 } from "../../codecs/adapters/github-review.ts";
 import type {
-	GitHubOwner,
-	GitHubRepository,
-	GitRef,
 	Host,
 	HostError,
 	NotReviewable,
@@ -26,6 +23,10 @@ import {
 	pullsGet,
 	reposDownloadZipballArchive,
 } from "../../generated/adapters/github/client.g.ts";
+import type {
+	GitHubText,
+	GitObjectId,
+} from "../../generated/adapters/github/graphql.ts";
 import { stripTopDirectory } from "./github-zip.ts";
 
 const HTTP_OK = 200;
@@ -96,8 +97,8 @@ class GitHubHost implements Host {
 	readonly applyThreadOperation = rejectGitHubThread;
 
 	private downloadZipball(
-		repoPair: readonly [GitHubOwner, GitHubRepository],
-		ref: GitRef,
+		repoPair: readonly [GitHubText, GitHubText],
+		ref: GitObjectId,
 	): Effect.Effect<Uint8Array, Error> {
 		return Effect.tryPromise(() =>
 			reposDownloadZipballArchive(repoPair[0], repoPair[1], ref, {

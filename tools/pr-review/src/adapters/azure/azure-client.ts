@@ -1,8 +1,11 @@
 import { Effect } from "effect";
 import {
+	type GitCommitRef,
+	type GitPullRequestCommentThread,
+	getItemsListUrl,
+	type IdentityRefWithVote,
 	ItemsListRecursionLevel,
 	ItemsListVersionDescriptorVersionType,
-	itemsList,
 	pullRequestAttachmentsCreate,
 	pullRequestReviewersCreatePullRequestReviewer,
 	pullRequestsGetPullRequest,
@@ -15,15 +18,6 @@ const API_VERSION = { "api-version": "7.1" } as const;
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_ACCEPTED = 202;
-
-const toBlob = (
-	data: Awaited<ReturnType<typeof itemsList>>["data"],
-): Effect.Effect<Blob, Error> => {
-	if (data instanceof Blob) {
-		return Effect.succeed(data);
-	}
-	return Effect.fail(new Error("Expected Blob response from Azure DevOps"));
-};
 
 const getAzurePull = (
 	[org, proj, repo, prId]: AzureCoords,
@@ -46,37 +40,44 @@ const getAzurePull = (
 		}),
 	);
 
+const readOkBlob = (res: Response): Effect.Effect<Blob, Error> => {
+	if (!res.ok) {
+		return Effect.fail(new Error(res.statusText));
+	}
+	return Effect.tryPromise(() => res.blob());
+};
+
 const downloadAzureZip = (
-	[org, proj, repo]: readonly [string, string, string],
-	sha: string,
+	repoCoords: readonly [string, string, string],
+	commit: GitCommitRef,
 	init: RequestInit,
 ): Effect.Effect<Uint8Array, Error> =>
-	Effect.tryPromise(() =>
-		itemsList(
-			org,
-			proj,
-			repo,
-			{
-				...API_VERSION,
-				scopePath: "/",
-				recursionLevel: ItemsListRecursionLevel.full,
-				$format: "zip",
-				"versionDescriptor.version": sha,
-				"versionDescriptor.versionType":
-					ItemsListVersionDescriptorVersionType.commit,
-			},
-			init,
+	Effect.fromNullishOr(commit.commitId).pipe(
+		Effect.flatMap((version) =>
+			Effect.tryPromise(() =>
+				fetch(
+					getItemsListUrl(repoCoords[0], repoCoords[1], repoCoords[2], {
+						...API_VERSION,
+						scopePath: "/",
+						recursionLevel: ItemsListRecursionLevel.full,
+						$format: "zip",
+						"versionDescriptor.version": version,
+						"versionDescriptor.versionType":
+							ItemsListVersionDescriptorVersionType.commit,
+					}),
+					init,
+				),
+			),
 		),
-	).pipe(
-		Effect.flatMap((res) => toBlob(res.data)),
+		Effect.flatMap(readOkBlob),
 		Effect.flatMap((blob) =>
 			Effect.tryPromise(async () => new Uint8Array(await blob.arrayBuffer())),
 		),
 	);
 
 const uploadAzureAttachment = (
-	[org, proj, repo, prId]: AzureCoords,
-	[fileName, content]: readonly [string, string],
+	coords: AzureCoords,
+	pair: readonly [string, string],
 	init: RequestInit,
 ): Effect.Effect<
 	Extract<
@@ -87,54 +88,65 @@ const uploadAzureAttachment = (
 > =>
 	Effect.tryPromise(() =>
 		pullRequestAttachmentsCreate(
-			org,
-			proj,
-			repo,
-			prId,
-			fileName,
-			new Blob([content]),
+			coords[0],
+			coords[1],
+			coords[2],
+			coords[3],
+			pair[0],
+			new Blob([pair[1]]),
 			API_VERSION,
 			init,
 		),
 	).pipe(
 		Effect.flatMap((res) => {
-			if (res.status === HTTP_CREATED || res.status === HTTP_ACCEPTED) {
+			if ([HTTP_CREATED, HTTP_ACCEPTED].some((code) => code === res.status)) {
 				return Effect.succeed(res.data);
 			}
 			return Effect.fail(new Error(`Azure DevOps HTTP ${res.status}`));
 		}),
 	);
 
+const createAzureThreads = (
+	coords: AzureCoords,
+	threads: readonly GitPullRequestCommentThread[],
+	init: RequestInit,
+): Effect.Effect<void, Error> =>
+	Effect.all(
+		threads.map((body) =>
+			Effect.tryPromise(() =>
+				pullRequestThreadsCreate(
+					coords[0],
+					coords[1],
+					coords[2],
+					coords[3],
+					body,
+					API_VERSION,
+					init,
+				),
+			),
+		),
+		{ concurrency: Number.POSITIVE_INFINITY },
+	).pipe(Effect.asVoid);
+
 const publishAzureThreadsAndVote = (
-	[org, proj, repo, prId]: AzureCoords,
-	[threads, reviewerId, vote]: readonly [
-		readonly Parameters<typeof pullRequestThreadsCreate>[4][],
+	coords: AzureCoords,
+	payload: readonly [
+		readonly GitPullRequestCommentThread[],
 		string,
-		Parameters<typeof pullRequestReviewersCreatePullRequestReviewer>[5],
+		IdentityRefWithVote,
 	],
 	init: RequestInit,
-): Effect.Effect<void, Error> => {
-	const sendThread = (
-		body: Parameters<typeof pullRequestThreadsCreate>[4],
-	): Effect.Effect<
-		Awaited<ReturnType<typeof pullRequestThreadsCreate>>,
-		Error
-	> =>
-		Effect.tryPromise(() =>
-			pullRequestThreadsCreate(org, proj, repo, prId, body, API_VERSION, init),
-		);
-	return Effect.all(threads.map(sendThread), {
-		concurrency: Number.POSITIVE_INFINITY,
-	}).pipe(
+): Effect.Effect<void, Error> =>
+	createAzureThreads(coords, payload[0], init).pipe(
 		Effect.flatMap(() =>
 			Effect.tryPromise(() =>
 				pullRequestReviewersCreatePullRequestReviewer(
-					org,
-					proj,
-					repo,
-					prId,
-					reviewerId,
-					vote,
+					coords[0],
+					coords[1],
+					coords[2],
+					coords[3],
+					payload[1],
+					payload[2],
 					API_VERSION,
 					init,
 				),
@@ -142,7 +154,6 @@ const publishAzureThreadsAndVote = (
 		),
 		Effect.asVoid,
 	);
-};
 
 export type { AzureCoords };
 export {

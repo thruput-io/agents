@@ -1,10 +1,60 @@
 import type { InputOptions, Options, OutputOptions } from "orval";
+import { generateGitHubGraphql } from "./codegen.ts";
 
-const entries: [InputOptions, string, string, Partial<OutputOptions>][] = [
-	[
+interface FilteredInput extends InputOptions {
+	readonly target: InputOptions["target"];
+	readonly filters: {
+		readonly mode: "include";
+		readonly operationIds: string[];
+	};
+}
+
+interface ProjectConfig extends Options {
+	readonly input: FilteredInput;
+	readonly output: OutputOptions;
+}
+
+const GITHUB_SPEC =
+	"https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json";
+const AZURE_GIT_SPEC =
+	"https://raw.githubusercontent.com/MicrosoftDocs/vsts-rest-api-specs/master/specification/git/7.1/git.json";
+
+const stripMsExamples = (_key: string, value: unknown): unknown => {
+	if (typeof value === "object" && value !== null) {
+		Reflect.deleteProperty(value, "x-ms-examples");
+	}
+	return value;
+};
+
+const fetchAzureSpec = async (url: string): Promise<InputOptions["target"]> => {
+	const response = await fetch(url);
+	const raw = await response.text();
+	const parsed: InputOptions["target"] = JSON.parse(raw, stripMsExamples);
+	return parsed;
+};
+
+const buildProject = (
+	input: FilteredInput,
+	[target, runtime]: [string, string],
+	extra: Partial<OutputOptions>,
+): ProjectConfig => ({
+	input,
+	output: {
+		client: "fetch",
+		mode: "single",
+		baseUrl: { runtime },
+		target,
+		...extra,
+	},
+});
+
+const azureGitSpec: InputOptions["target"] =
+	await fetchAzureSpec(AZURE_GIT_SPEC);
+
+const githubClient: ProjectConfig = {
+	...buildProject(
 		{
-			target:
-				"https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
+			target: GITHUB_SPEC,
 			filters: {
 				mode: "include",
 				operationIds: [
@@ -14,8 +64,10 @@ const entries: [InputOptions, string, string, Partial<OutputOptions>][] = [
 				],
 			},
 		},
-		"src/generated/adapters/github/client.g.ts",
-		"process.env['GITHUB_API_URL'] || 'https://api.github.com'",
+		[
+			"src/generated/adapters/github/client.g.ts",
+			"process.env['GITHUB_API_URL'] || 'https://api.github.com'",
+		],
 		{
 			override: {
 				contentType: {
@@ -27,38 +79,31 @@ const entries: [InputOptions, string, string, Partial<OutputOptions>][] = [
 				},
 			},
 		},
-	],
-	[
-		{
-			target: "../../skills/pr-review/references/hosts/azure-devops-git.json",
-			filters: {
-				mode: "include",
-				tags: [
-					"Pull Requests",
-					"Pull Request Threads",
-					"Pull Request Reviewers",
-					"Pull Request Attachments",
-					"Items",
-				],
-			},
+	),
+	hooks: {
+		afterAllFilesWrite: generateGitHubGraphql,
+	},
+};
+
+const azureClient: ProjectConfig = buildProject(
+	{
+		target: azureGitSpec,
+		filters: {
+			mode: "include",
+			operationIds: [
+				"Pull Requests_Get Pull Request",
+				"Pull Request Attachments_Create",
+				"Pull Request Threads_Create",
+				"Pull Request Reviewers_Create Pull Request Reviewer",
+				"Items_List",
+			],
 		},
+	},
+	[
 		"src/generated/adapters/azure/client.g.ts",
 		"process.env['AZURE_DEVOPS_API_URL'] || 'https://dev.azure.com'",
-		{},
 	],
-];
-
-const [githubClient, azureClient] = entries.map(
-	([input, target, runtime, extra]): Options => ({
-		input,
-		output: {
-			client: "fetch",
-			mode: "single",
-			baseUrl: { runtime },
-			target,
-			...extra,
-		},
-	}),
+	{},
 );
 
 export { azureClient, githubClient };
