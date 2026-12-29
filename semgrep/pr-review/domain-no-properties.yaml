@@ -37,7 +37,15 @@ rules:
     paths:
       include:
         - "**/src/domain/index.ts"
-    pattern-regex: '^export\s+(?!type\b|interface\b)'
+    pattern-either:
+      - pattern: "export const $X = ..."
+      - pattern: "export let $X = ..."
+      - pattern: "export var $X = ..."
+      - pattern: "export function $F(...) { ... }"
+      - pattern: "export class $C { ... }"
+      - pattern: "export default ..."
+      - pattern: "export { $X }"
+      - pattern: "export { $X, $Y, ... }"
 
   - id: no-domain-creation-in-controller
     languages: [typescript]
@@ -49,4 +57,13 @@ rules:
       exclude:
         - "**/*.test.ts"
         - "**/*.test-support.ts"
-    pattern-regex: '^import\s+(?!type\b)[^;]*?from\s+["''](?:\.\.\/)+(?:domain|codecs)\/'
+    patterns:
+      - pattern-either:
+          - pattern: 'import { ... } from "$MOD"'
+          - pattern: 'import $X from "$MOD"'
+          - pattern: 'import * as $X from "$MOD"'
+      - pattern-not: 'import type { ... } from "$MOD"'
+      - pattern-not: 'import type $X from "$MOD"'
+      - metavariable-regex:
+          metavariable: $MOD
+          regex: '^(\.\./)+(domain|codecs)/'

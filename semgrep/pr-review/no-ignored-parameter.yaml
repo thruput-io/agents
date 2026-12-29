@@ -12,6 +12,19 @@ rules:
         - "**/*.narrow-test.ts"
         - "**/src/generated/**"
     pattern-either:
-      - pattern-regex: '[(,\[]\s*_[A-Za-z0-9_]*\s*[:,)\]]'
-      - pattern-regex: '\[\s*,|,\s*,'
+      - patterns:
+          - pattern-either:
+              - pattern: "function $F(..., $P, ...) { ... }"
+              - pattern: "function $F(..., $P: $T, ...) { ... }"
+              - pattern: "(..., $P, ...) => ..."
+              - pattern: "(..., $P: $T, ...) => ..."
+              - pattern: "const [..., $P, ...] = ..."
+              - pattern: "let [..., $P, ...] = ..."
+          - metavariable-regex:
+              metavariable: $P
+              regex: '^_'
+      - pattern: "const [, ...] = ..."
+      - pattern: "const [..., , ...] = ..."
+      - pattern: "let [, ...] = ..."
+      - pattern: "let [..., , ...] = ..."
       - pattern: "void $X;"

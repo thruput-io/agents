@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$PROJECT_ROOT"
 
 git ls-files --cached --others --exclude-standard -z '*.sh' | xargs -0 shellcheck
+semgrep --validate --config semgrep --metrics=off
 
 ref_dir="$PROJECT_ROOT/build/reference"
 ref_json="$PROJECT_ROOT/build/reference-semgrep.json"

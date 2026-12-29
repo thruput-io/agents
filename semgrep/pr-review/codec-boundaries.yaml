@@ -9,7 +9,12 @@ rules:
       exclude:
         - "**/*.test.ts"
         - "**/*.test-support.ts"
-    pattern-regex: '(?:[:<,|&]\s*\{\s*readonly\b|\}\s*:\s*\{)'
+    pattern-either:
+      - pattern: "function $F(..., $X: { $K: $V }, ...) { ... }"
+      - pattern: "(..., $X: { $K: $V }, ...) => ..."
+      - pattern: "function $F(...): { $K: $V } { ... }"
+      - pattern: "(...): { $K: $V } => ..."
+      - pattern: "type $T = $G<{ $K: $V }>"
 
   - id: single-export-per-client-codec
     languages: [typescript]
@@ -22,7 +27,7 @@ rules:
       exclude:
         - "**/*.test.ts"
         - "**/*.test-support.ts"
-    pattern-regex: '^export\s*\{\s*[A-Za-z0-9_]+\s*,'
+    pattern: "export { $A, $B, ... }"
 
   - id: no-effect-runner-outside-entrypoints
     languages: [typescript]

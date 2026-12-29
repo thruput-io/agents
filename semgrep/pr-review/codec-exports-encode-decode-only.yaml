@@ -12,6 +12,16 @@ rules:
         - "**/*.test.ts"
         - "**/*.test-support.ts"
     pattern-either:
-      - pattern-regex: '(?m)^\s*export\s+(?!type\b|\{)'
-      - pattern-regex: '(?m)^\s*export\s*\{(?!\s*(?:encode|decode)(?:\s*,\s*(?:encode|decode))?\s*,?\s*\}\s*;?\s*$)'
-      - pattern-regex: '(?m)^\s*export\s*\{\s*(?:encode\s*,\s*encode|decode\s*,\s*decode)\s*,?\s*\}\s*;?\s*$'
+      - pattern: "export const $X = ..."
+      - pattern: "export let $X = ..."
+      - pattern: "export var $X = ..."
+      - pattern: "export function $F(...) { ... }"
+      - pattern: "export class $C { ... }"
+      - pattern: "export default ..."
+      - patterns:
+          - pattern: "export { ..., $NAME, ... }"
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: '^(?!(?:encode|decode)$).+'
+      - pattern: "export { encode, encode }"
+      - pattern: "export { decode, decode }"

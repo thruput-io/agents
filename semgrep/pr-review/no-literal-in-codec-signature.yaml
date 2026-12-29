@@ -25,10 +25,22 @@ rules:
       - pattern: "z.nativeEnum(...)"
       - pattern: "z.number()"
       - pattern: "z.boolean()"
-      - pattern-regex: '\([^(){}]*:\s*["''][^"''\n]*["''][^(){}]*\)\s*(?::|=>|\{)'
-      - pattern-regex: '\)\s*:\s*["''][^"''\n]*["'']\s*(?:=>|\{)'
-      - pattern-regex: '\)\s*:\s*(?:string|number|boolean)\s*(?:=>|\{)'
-      - pattern-regex: '\([^(){}]*:\s*(?:string|number|boolean)\b[^(){}]*\)\s*(?::|=>|\{)'
+      - pattern: 'function $F(..., $X: "...", ...) { ... }'
+      - pattern: '(..., $X: "...", ...) => ...'
+      - pattern: 'function $F(...): "..." { ... }'
+      - pattern: '(...): "..." => ...'
+      - pattern: "function $F(..., $X: string, ...) { ... }"
+      - pattern: "function $F(..., $X: number, ...) { ... }"
+      - pattern: "function $F(..., $X: boolean, ...) { ... }"
+      - pattern: "(..., $X: string, ...) => ..."
+      - pattern: "(..., $X: number, ...) => ..."
+      - pattern: "(..., $X: boolean, ...) => ..."
+      - pattern: "function $F(...): string { ... }"
+      - pattern: "function $F(...): number { ... }"
+      - pattern: "function $F(...): boolean { ... }"
+      - pattern: "(...): string => ..."
+      - pattern: "(...): number => ..."
+      - pattern: "(...): boolean => ..."
 
   - id: no-literal-passed-to-codec
     languages: [typescript]
