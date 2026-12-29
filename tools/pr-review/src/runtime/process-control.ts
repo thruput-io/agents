@@ -17,7 +17,7 @@ import type { ProbeId } from "../generated/domain/domain.g.ts";
 import type { LaunchPlan } from "./launch-plan.ts";
 
 const DECIMAL_RADIX = 10;
-const STARTUP_CHECK_MS = 250;
+const STARTUP_WINDOW = Object.freeze({ ms: 500 });
 
 const openDetached = (plan: LaunchPlan): ReturnType<typeof x>["process"] => {
 	plan.isolatedDir.format((raw) => mkdirSync(raw, { recursive: true }));
@@ -73,7 +73,7 @@ const awaitStartup = (
 		const timer = setTimeout(() => {
 			child.unref();
 			resolvePromise(id);
-		}, STARTUP_CHECK_MS);
+		}, STARTUP_WINDOW.ms);
 		child.once("exit", (code: number | null) => {
 			clearTimeout(timer);
 			if (code !== null && code !== 0) {
