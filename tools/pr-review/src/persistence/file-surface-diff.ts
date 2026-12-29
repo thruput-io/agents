@@ -1,9 +1,13 @@
 import { type Change, diffLines } from "diff";
 import checkout from "../../schemas/checkout.json" with { type: "json" };
+import type { ReviewThreads } from "../domain/review-threads.ts";
 import {
 	type FileAnchor,
+	type LedgerAnchorOutput,
 	lineAnchorLineMin as minLine,
 	SurfaceFile,
+	type SurfaceFragment,
+	type SurfaceLine,
 } from "../generated/domain/domain.g.ts";
 
 const LINE_CONTENT = /[^\r\n]+|(?<=^|\n)(?=\r?\n)/gu;
@@ -46,6 +50,34 @@ class FileSurfaceAssembler {
 			.flushAdded()
 			.flushContext()
 			.ready.map((file) => SurfaceFile.decode(file));
+	}
+	static narrow(
+		location: FileAnchor,
+		baseFiles: Files,
+		priorAndThreads: {
+			readonly priorFiles: Files;
+			readonly threads: ReviewThreads;
+		},
+	): Files {
+		const anchors: LedgerAnchorOutput[] = [];
+		const target = {
+			acceptActiveAnchor: (anchor: LedgerAnchorOutput): void => {
+				if (anchor.file === location.file) {
+					anchors.push(anchor);
+				}
+			},
+		};
+		priorAndThreads.threads.deliverActiveAnchorsTo(target);
+		if (anchors.some((a) => a.line === undefined)) {
+			return baseFiles;
+		}
+		const priorLines = priorAndThreads.priorFiles
+			.flatMap((file) => file.fragments)
+			.flatMap(surfaceLinesOf);
+		const spans = baseFiles
+			.flatMap((file) => file.fragments)
+			.flatMap((frag) => narrowFragment(frag, priorLines, anchors));
+		return FileSurfaceAssembler.assemble(location, spans);
 	}
 	private flushContext(): Assembler {
 		if (this.buf.context.length === 0) {
@@ -90,6 +122,53 @@ class FileSurfaceAssembler {
 		return new FileSurfaceAssembler(base.draft, base.ready, buf);
 	}
 }
+
+const surfaceLinesOf = (frag: SurfaceFragment): readonly SurfaceLine[] => {
+	const { value } = SurfaceFile.shape.fragments.element.options[0].shape.kind;
+	if (frag.kind === value) {
+		return frag.lines;
+	}
+	return [];
+};
+
+const narrowFragment = (
+	frag: SurfaceFragment,
+	priorLines: readonly SurfaceLine[],
+	anchors: readonly LedgerAnchorOutput[],
+): SpanList => {
+	const { value } = SurfaceFile.shape.fragments.element.options[0].shape.kind;
+	if (frag.kind !== value) {
+		return frag.lines.map((line) =>
+			DiffSpan.fromChange({
+				value: line + checkout.newline,
+				count: minLine,
+				added: false,
+				removed: false,
+			}),
+		);
+	}
+	const anchorIds = anchors.flatMap((a): readonly FileAnchor[] => {
+		if (a.line === undefined) {
+			return [];
+		}
+		return [{ file: a.file + checkout.lineSeparator + a.line }];
+	});
+	const retained = frag.lines.some((sl) =>
+		anchorIds.some((id) => id.file === sl.idToReportViolationOn),
+	);
+	return frag.lines.map((sl) =>
+		DiffSpan.fromChange({
+			value: sl.text + checkout.newline,
+			count: minLine,
+			added:
+				retained ||
+				priorLines.some(
+					(pl) => pl.idToReportViolationOn === sl.idToReportViolationOn,
+				),
+			removed: false,
+		}),
+	);
+};
 
 const removedSpan: DiffSpan = Object.freeze({
 	appendTo: (acc: Assembler): Assembler => acc,
