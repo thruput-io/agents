@@ -4,38 +4,25 @@ import { Effect } from "effect";
 import type {
 	LedgerAnchorOutput,
 	PendingThreadsManifestOutput,
+	ReconciledThreadRecordOutput,
 	ReviewThreadRecordOutput,
 } from "../generated/domain/domain.g.ts";
 import { Archive } from "./archive.ts";
 import { NotValid } from "./errors.ts";
 import { PackagedChange } from "./packaged-change.ts";
 import { PriorReview } from "./prior-review.ts";
-import { manifestsOf } from "./review-threads.test-support.ts";
+import {
+	manifestsOf,
+	sampleClosedCapped,
+	sampleClosedFirst,
+	sampleOpenRecord,
+} from "./review-threads.test-support.ts";
 import { ReviewThreads } from "./review-threads.ts";
 import { TargetUrl } from "./target-url.ts";
 
-const LINE_A = 10;
 const LINE_C = 4;
 const LINE_D = 8;
 const LINE_E = 12;
-
-const openRecord: ReviewThreadRecordOutput = {
-	status: "open",
-	id: "t-open",
-	ruleId: "No silent catch",
-	anchor: { file: "src/a.ts", line: LINE_A },
-	revisit: "firstRevisit",
-	comments: [{ author: "reviewer", body: "Catch swallows error." }],
-};
-
-const closedRecord: ReviewThreadRecordOutput = {
-	status: "authorClosed",
-	id: "t-closed",
-	ruleId: "Private constructor",
-	anchor: { file: "src/b.ts" },
-	revisit: "reopenCapped",
-	comments: [{ author: "author", body: "Tracked in #42" }],
-};
 
 const retainedRecord: ReviewThreadRecordOutput = {
 	status: "retained",
@@ -73,8 +60,8 @@ const activeAnchorsOf = (
 it("ReviewThreads deep-freezes manifest and delivers only open, authorClosed, and retained anchors", () => {
 	const mixed = ReviewThreads.of({
 		threads: [
-			openRecord,
-			closedRecord,
+			sampleOpenRecord,
+			sampleClosedCapped,
 			retainedRecord,
 			settledRecord,
 			cappedRecord,
@@ -91,8 +78,8 @@ it("ReviewThreads deep-freezes manifest and delivers only open, authorClosed, an
 			true,
 			[[true, true]],
 			[
-				{ file: "src/a.ts", line: LINE_A },
-				{ file: "src/b.ts" },
+				{ file: "src/a.ts", line: 1 },
+				{ file: "src/c.ts" },
 				{ file: "src/c.ts", line: LINE_C },
 			],
 		],
@@ -100,7 +87,9 @@ it("ReviewThreads deep-freezes manifest and delivers only open, authorClosed, an
 });
 
 it("ReviewThreads.ensureReadyForDispatch rejects pending threads and allows reconciled or empty sets", async () => {
-	const pending = ReviewThreads.of({ threads: [openRecord, closedRecord] });
+	const pending = ReviewThreads.of({
+		threads: [sampleOpenRecord, sampleClosedFirst],
+	});
 	const reconciled = ReviewThreads.of({
 		threads: [retainedRecord, settledRecord, cappedRecord],
 	});
@@ -161,17 +150,35 @@ const pendingOf = (
 	return out;
 };
 
-it("ReviewThreads delivers frozen pending subset alongside full manifest", () => {
+it("ReviewThreads delivers pending subset and replaces pending records in place", async () => {
 	const mixed = ReviewThreads.of({
-		threads: [openRecord, closedRecord, settledRecord],
+		threads: [sampleOpenRecord, settledRecord],
 	});
-	const delivered = pendingOf(mixed);
+	const settledReplacement: ReconciledThreadRecordOutput = {
+		status: "settled",
+		id: "t-1",
+		ruleId: "No silent catch",
+		anchor: { file: "src/a.ts", line: 1 },
+	};
+	const replaced = await Effect.runPromise(
+		ReviewThreads.replacePending(mixed, "t-1", {
+			transform: () => Effect.succeed(settledReplacement),
+		}),
+	);
+	const missing = await Effect.runPromise(
+		Effect.flip(
+			ReviewThreads.replacePending(mixed, "t-settled", {
+				transform: () => Effect.succeed(settledReplacement),
+			}),
+		),
+	);
 
 	assert.deepEqual(
+		[pendingOf(mixed), manifestsOf(replaced), missing],
 		[
-			delivered.every((m) => Object.isFrozen(m) && Object.isFrozen(m.threads)),
-			delivered,
+			[{ threads: [sampleOpenRecord] }],
+			[{ threads: [settledReplacement, settledRecord] }],
+			NotValid,
 		],
-		[true, [{ threads: [openRecord, closedRecord] }]],
 	);
 });
