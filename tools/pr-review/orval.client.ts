@@ -19,15 +19,9 @@ const GITHUB_SPEC =
 const AZURE_GIT_SPEC =
 	"https://raw.githubusercontent.com/MicrosoftDocs/vsts-rest-api-specs/master/specification/git/7.1/git.json";
 
-const stripMsExamples = (key: string, value: unknown): unknown => {
-	if (key.length >= 0 && typeof value === "object" && value !== null) {
+const stripMsExamples = (_key: string, value: unknown): unknown => {
+	if (typeof value === "object" && value !== null) {
 		Reflect.deleteProperty(value, "x-ms-examples");
-		if (Reflect.get(value, "operationId") === "Items_List") {
-			Reflect.set(value, "produces", ["application/zip"]);
-			Reflect.set(value, "responses", {
-				"200": { description: "zip", schema: { type: "file" } },
-			});
-		}
 	}
 	return value;
 };

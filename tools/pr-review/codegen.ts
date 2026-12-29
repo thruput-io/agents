@@ -9,10 +9,15 @@ const GITHUB_GRAPHQL_SPEC =
 	"https://docs.github.com/public/fpt/schema.docs.graphql";
 const GITHUB_GRAPHQL_OUT = "src/generated/adapters/github/graphql.ts";
 const OBJECT_ID_SCALAR = "GitObjectID";
+const TEXT_SCALAR = "String";
 
 const scalarAliasesPlugin = {
 	plugin: (): string =>
-		`export type GitObjectId = Scalars["${OBJECT_ID_SCALAR}"]["input"];\n`,
+		[
+			`export type GitHubText = Scalars["${TEXT_SCALAR}"]["input"];`,
+			`export type GitObjectId = Scalars["${OBJECT_ID_SCALAR}"]["input"];`,
+			"",
+		].join("\n"),
 };
 
 const generateGitHubGraphql = async (): Promise<void> => {

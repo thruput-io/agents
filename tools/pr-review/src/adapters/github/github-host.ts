@@ -23,7 +23,10 @@ import {
 	pullsGet,
 	reposDownloadZipballArchive,
 } from "../../generated/adapters/github/client.g.ts";
-import type { GitObjectId } from "../../generated/adapters/github/graphql.ts";
+import type {
+	GitHubText,
+	GitObjectId,
+} from "../../generated/adapters/github/graphql.ts";
 import { stripTopDirectory } from "./github-zip.ts";
 
 const HTTP_OK = 200;
@@ -94,7 +97,7 @@ class GitHubHost implements Host {
 	readonly applyThreadOperation = rejectGitHubThread;
 
 	private downloadZipball(
-		repoPair: readonly [GitObjectId, GitObjectId],
+		repoPair: readonly [GitHubText, GitHubText],
 		ref: GitObjectId,
 	): Effect.Effect<Uint8Array, Error> {
 		return Effect.tryPromise(() =>
