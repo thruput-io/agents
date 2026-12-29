@@ -3,13 +3,16 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import { AllRules } from "../domain/all-rules.ts";
 import { DirectoryPath } from "../domain/directory-path.ts";
+import { NotValid } from "../domain/errors.ts";
 import { Forward } from "../domain/forward.ts";
+import { FullContext } from "../domain/full-context.ts";
 import { Instructions } from "../domain/instructions.ts";
 import { LedgerImpl } from "../domain/ledger.ts";
 import { RuleId } from "../domain/rule-id.ts";
 import { Clean } from "../domain/verdict.ts";
 import type { Rule, SurfaceFile } from "../generated/domain/domain.g.ts";
 import { encode as encodeAck } from "./sub/ack-response.ts";
+import { encode as encodeContext } from "./sub/context-response.ts";
 import { encode as encodeDefine } from "./sub/define-response.ts";
 import { encode as encodeInstructions } from "./sub/instructions-response.ts";
 import { encode as encodePage } from "./sub/page-response.ts";
@@ -153,6 +156,29 @@ it("instructions are answered by their four parts, formatting repo context witho
 			},
 			"a task\nRepository: /work/repo",
 			["rules: answers rules"],
+		],
+	);
+});
+
+it("encodeContext encodes manifest and preserves LookupFailure details", () => {
+	const ok = FullContext.of({
+		files: [{ path: "src/a.ts", lines: ["const a = 1;"] }],
+	});
+	const withCause = Effect.runSync(
+		Effect.flip(
+			encodeContext(Effect.fail(NotValid.fromCause(new Error("corrupt yaml")))),
+		),
+	);
+	const bare = Effect.runSync(
+		Effect.flip(encodeContext(Effect.fail(NotValid))),
+	);
+
+	assert.deepEqual(
+		[Effect.runSync(encodeContext(Effect.succeed(ok))), withCause, bare],
+		[
+			{ files: [{ path: "src/a.ts", lines: ["const a = 1;"] }] },
+			{ failure: "notValid", details: "corrupt yaml" },
+			{ failure: "notValid" },
 		],
 	);
 });

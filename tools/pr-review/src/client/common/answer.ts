@@ -8,6 +8,8 @@ import type {
 import type {
 	Ack200Response,
 	AckDefaultResponse,
+	Context200Response,
+	ContextDefaultResponse,
 	Define200Response,
 	DefineDefaultResponse,
 	Instructions200Response,
@@ -44,6 +46,8 @@ type Answer =
 	| InstructionsDefaultResponse
 	| Ack200Response
 	| AckDefaultResponse
+	| Context200Response
+	| ContextDefaultResponse
 	| Rules200Response
 	| Define200Response
 	| DefineDefaultResponse
