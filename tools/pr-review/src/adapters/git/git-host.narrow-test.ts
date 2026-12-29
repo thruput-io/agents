@@ -7,6 +7,7 @@ import { Effect } from "effect";
 import { strFromU8, unzipSync } from "fflate";
 import type { Archive } from "../../domain/archive.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
+import { snapshotsOf } from "../shared/host-fetch.test-support.ts";
 import { GitHost } from "./git-host.ts";
 import { localGitClient } from "./git-tree.ts";
 
@@ -31,19 +32,18 @@ it("get change packs base and head zip archives from a local repository on disk"
 		`${join(fixtureRoot, "first-review.git")}@main..first-review`,
 	);
 	const packaged = await Effect.runPromise(host.getChange(url));
-	const [, base, head] = packaged.archives((pair) => pair);
-	const baseFiles = unzipStrings(base);
-	const headFiles = unzipStrings(head);
-
-	assert.deepEqual(
-		[
+	const checks = snapshotsOf(packaged).map(([, base, head]) => {
+		const baseFiles = unzipStrings(base);
+		const headFiles = unzipStrings(head);
+		return [
 			"src/Orders/LegacyHelper.cs" in baseFiles,
 			"src/Orders/LegacyHelper.cs" in headFiles,
 			"src/Orders/PaymentClient.cs" in headFiles,
 			headFiles["src/Orders/OrderService.cs"]?.includes("ProcessOrder"),
-		],
-		[true, false, true, true],
-	);
+		];
+	});
+
+	assert.deepEqual(checks, [[true, false, true, true]]);
 });
 
 it("get change fails with a host error for a local repository that does not exist", async () => {

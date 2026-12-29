@@ -8,6 +8,7 @@ import { Archive } from "../domain/archive.ts";
 import type { DirectoryPath } from "../domain/directory-path.ts";
 import { HostError } from "../domain/errors.ts";
 import type { PackagedChange } from "../domain/packaged-change.ts";
+import type { TargetUrl } from "../domain/target-url.ts";
 import type { FileAnchor } from "../generated/domain/domain.g.ts";
 
 const ESCAPES_ROOT = /^\.\.(?:\/|$)/u;
@@ -100,11 +101,23 @@ class UnpackedChange {
 		Object.freeze(this);
 	}
 	static unpack(dir: Dir, change: PackagedChange): ChangeEffect {
-		return change.archives((triple) =>
-			Effect.all([
-				decodeArchive(dir, triple[1]),
-				decodeArchive(dir, triple[2]),
-			]).pipe(Effect.map((trees) => new UnpackedChange(trees[0], trees[1]))),
+		const pairs: (readonly [Archive, Archive])[] = [];
+		const target = {
+			acceptSnapshots: (url: TargetUrl, base: Archive, head: Archive): void => {
+				if (url) {
+					pairs.push([base, head]);
+				}
+			},
+		};
+		change.deliverSnapshotsTo(target);
+		return Effect.fromNullishOr(pairs[0]).pipe(
+			Effect.mapError((): HostError => HostError),
+			Effect.flatMap((pair) =>
+				Effect.all([
+					decodeArchive(dir, pair[0]),
+					decodeArchive(dir, pair[1]),
+				]).pipe(Effect.map((trees) => new UnpackedChange(trees[0], trees[1]))),
+			),
 		);
 	}
 	async stageBase(dir: Dir): Promise<void> {

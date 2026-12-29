@@ -1,8 +1,10 @@
 import { mock } from "node:test";
 import { Effect } from "effect";
+import type { Archive } from "../../domain/archive.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import type { UnknownFormat } from "../../domain/errors.ts";
 import type { Host } from "../../domain/host.ts";
+import type { PackagedChange } from "../../domain/packaged-change.ts";
 import { Review } from "../../domain/review.ts";
 import { RuleId } from "../../domain/rule-id.ts";
 import { Session } from "../../domain/session.ts";
@@ -23,6 +25,18 @@ const nextResponse = (responses: Response[]): Promise<Response> => {
 	return Promise.resolve(next);
 };
 
+const snapshotsOf = (
+	change: PackagedChange,
+): readonly (readonly [TargetUrl, Archive, Archive])[] => {
+	const out: (readonly [TargetUrl, Archive, Archive])[] = [];
+	change.deliverSnapshotsTo({
+		acceptSnapshots: (u: TargetUrl, base: Archive, head: Archive): void => {
+			out.push([u, base, head]);
+		},
+	});
+	return out;
+};
+
 const runHostFlow = async (
 	host: Host & {
 		readonly canHandle: (
@@ -33,8 +47,8 @@ const runHostFlow = async (
 	responses: Response[],
 ): Promise<
 	readonly [
-		readonly [TargetUrl, TargetUrl, Review],
-		readonly [TargetUrl, TargetUrl, Review],
+		readonly [TargetUrl, readonly TargetUrl[], Review],
+		readonly [TargetUrl, readonly TargetUrl[], Review],
 	]
 > => {
 	const mocked = mock.method(
@@ -52,9 +66,9 @@ const runHostFlow = async (
 	const posted = await Effect.runPromise(host.postReport(session, review));
 	mocked.mock.restore();
 	return [
-		[handled, change.archives(([u]) => u), posted],
-		[url, url, review],
+		[handled, snapshotsOf(change).map(([u]) => u), posted],
+		[url, [url], review],
 	];
 };
 
-export { HTTP_OK, jsonResponse, runHostFlow };
+export { HTTP_OK, jsonResponse, runHostFlow, snapshotsOf };

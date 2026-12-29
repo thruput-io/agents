@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { Archive } from "../../domain/archive.ts";
 import { HostError, Refused, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
@@ -104,7 +105,14 @@ function decode(
 		fetchPr !== undefined &&
 		fetchZips !== undefined
 	) {
-		return PackagedChange.fromPull([first, fetchPr], decodePr, fetchZips);
+		return fetchPr.pipe(
+			Effect.mapError((err: Error): HostError => HostError.adopt(err)),
+			Effect.flatMap(decodePr),
+			Effect.flatMap((shas) => Archive.loadPair(first, () => fetchZips(shas))),
+			Effect.map((triple) =>
+				PackagedChange.of(triple[0], triple[1], triple[2]),
+			),
+		);
 	}
 	if (first instanceof TargetUrl) {
 		return Effect.fail(UnknownFormat);
