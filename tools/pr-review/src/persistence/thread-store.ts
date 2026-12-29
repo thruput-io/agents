@@ -68,11 +68,13 @@ const readThreadManifest = async (
 	return ThreadManifest.decode(parseYaml(await payload.text()));
 };
 
+const readReviewThreads = async (session: Session): Promise<ReviewThreads> =>
+	ReviewThreads.of(await readThreadManifest(session));
+
 const threadStore: ThreadPersistence = {
 	read: (session: Session): Effect.Effect<ReviewThreads, NotValid> =>
-		Effect.tryPromise(() => readThreadManifest(session)).pipe(
+		Effect.tryPromise(() => readReviewThreads(session)).pipe(
 			Effect.mapError((err: Error): NotValid => NotValid.fromCause(err)),
-			Effect.map((manifest) => ReviewThreads.of(manifest)),
 		),
 	write: (
 		session: Session,
@@ -83,4 +85,4 @@ const threadStore: ThreadPersistence = {
 		),
 };
 
-export { initializeThreads, threadStore };
+export { initializeThreads, readReviewThreads, threadStore };

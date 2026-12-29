@@ -76,6 +76,12 @@
 			"SurfaceFile": {
 				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/SurfaceFile"
 			},
+			"SurfaceFragment": {
+				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/Fragment"
+			},
+			"SurfaceLine": {
+				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/SurfaceLine"
+			},
 			"FullContextManifest": {
 				"$ref": "./context.schema.json"
 			},
