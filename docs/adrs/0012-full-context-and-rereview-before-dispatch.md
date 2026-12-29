@@ -19,7 +19,7 @@ A [Verdict] evaluates [Full context]—the [Checkout] and [Surface] together wit
 
 2. **Collect full context before dispatch.** Before dispatching probes, the main agent **MUST** collect call sites of changed public symbols and covering [Verification code] from the [Checkout] and make them available to subagents alongside every changed [File] in full.
 
-3. **Reconcile threads and surface on re-review.** On a re-review, before dispatching probes, the main agent **MUST** close resolved threads on the host and reduce or extend the [Surface] accordingly.
+3. **Reconcile threads and surface on re-review.** On a re-review, before dispatching probes, the main agent **MUST** close resolved threads on the host and reduce or extend the [Surface] accordingly. Diffs unchanged since the prior review **MUST NOT** be part of the [Surface].
 
 4. **Settle author-closed threads by evidence and rule ladder.** When the author has closed a thread:
    - If the author closed it with a comment, the main agent **MUST** read the comment.
