@@ -150,7 +150,7 @@ const pendingOf = (
 	return out;
 };
 
-it("ReviewThreads delivers pending subset and replaces pending records in place", async () => {
+it("ReviewThreads delivers pending subset, replaces pending records, and rejects empty or settled ids", async () => {
 	const mixed = ReviewThreads.of({
 		threads: [sampleOpenRecord, settledRecord],
 	});
@@ -160,25 +160,27 @@ it("ReviewThreads delivers pending subset and replaces pending records in place"
 		ruleId: "No silent catch",
 		anchor: { file: "src/a.ts", line: 1 },
 	};
+	const settleStep = { transform: () => Effect.succeed("settled" as const) };
 	const replaced = await Effect.runPromise(
-		ReviewThreads.replacePending(mixed, "t-1", {
-			transform: () => Effect.succeed(settledReplacement),
-		}),
+		ReviewThreads.replacePending(mixed, "t-1", settleStep),
 	);
-	const missing = await Effect.runPromise(
-		Effect.flip(
-			ReviewThreads.replacePending(mixed, "t-settled", {
-				transform: () => Effect.succeed(settledReplacement),
-			}),
+	const failures = await Promise.all([
+		Effect.runPromise(
+			Effect.flip(ReviewThreads.replacePending(mixed, "t-settled", settleStep)),
 		),
-	);
+		Effect.runPromise(
+			Effect.flip(
+				ReviewThreads.replacePending(ReviewThreads.empty(), "t-1", settleStep),
+			),
+		),
+	]);
 
 	assert.deepEqual(
-		[pendingOf(mixed), manifestsOf(replaced), missing],
+		[pendingOf(mixed), manifestsOf(replaced), failures],
 		[
 			[{ threads: [sampleOpenRecord] }],
 			[{ threads: [settledReplacement, settledRecord] }],
-			NotValid,
+			[NotValid, NotValid],
 		],
 	);
 });
