@@ -150,17 +150,21 @@ const pendingOf = (
 	return out;
 };
 
+const settledReplacement: ReconciledThreadRecordOutput = {
+	status: "settled",
+	id: "t-1",
+	ruleId: "No silent catch",
+	anchor: { file: "src/a.ts", line: 1 },
+};
+
+const settleStep: Parameters<typeof ReviewThreads.replacePending>[2] = {
+	transform: () => Effect.succeed("settled"),
+};
+
 it("ReviewThreads delivers pending subset, replaces pending records, and rejects empty or settled ids", async () => {
 	const mixed = ReviewThreads.of({
 		threads: [sampleOpenRecord, settledRecord],
 	});
-	const settledReplacement: ReconciledThreadRecordOutput = {
-		status: "settled",
-		id: "t-1",
-		ruleId: "No silent catch",
-		anchor: { file: "src/a.ts", line: 1 },
-	};
-	const settleStep = { transform: () => Effect.succeed("settled" as const) };
 	const replaced = await Effect.runPromise(
 		ReviewThreads.replacePending(mixed, "t-1", settleStep),
 	);
