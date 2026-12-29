@@ -10,6 +10,7 @@ import type {
 	Host,
 	LedgerPersistence,
 	Rule,
+	ThreadPersistence,
 } from "../../domain/index.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
 import { Session } from "../../domain/session.ts";
@@ -48,11 +49,16 @@ const unusedContexts: ContextPersistence = {
 	read: () => Effect.fail(NotValid),
 	write: () => Effect.fail(NotValid),
 };
+const unusedThreads: ThreadPersistence = {
+	read: () => Effect.fail(NotValid),
+	write: () => Effect.fail(NotValid),
+};
 const statusCtrl = (readAll: LedgerPersistence["readAll"]): MainController =>
 	MainController.over({
 		host: unusedHost,
 		changes: unusedSurfaces,
 		contexts: unusedContexts,
+		threads: unusedThreads,
 		ledgers: {
 			readProbe: () => Effect.fail(NotValid),
 			writeProbe: () => Effect.fail(NotValid),

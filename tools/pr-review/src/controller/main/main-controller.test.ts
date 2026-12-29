@@ -27,9 +27,11 @@ import type {
 	LedgerPersistence,
 	Probe,
 	SubAgent,
+	ThreadPersistence,
 } from "../../domain/index.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
+import { ReviewThreads } from "../../domain/review-threads.ts";
 import { Session } from "../../domain/session.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
@@ -78,6 +80,10 @@ const okContexts: ContextPersistence = {
 	read: () => Effect.succeed(FullContext.of({ files: [] })),
 	write: () => Effect.succeed(FullContext.of({ files: [] })),
 };
+const okThreads: ThreadPersistence = {
+	read: () => Effect.succeed(ReviewThreads.empty()),
+	write: () => Effect.succeed(ReviewThreads.empty()),
+};
 const okLedgers: LedgerPersistence = {
 	readProbe: (): Effect.Effect<Ledger, NotValid> => Effect.fail(NotValid),
 	writeProbe: (_session: Session, ledger: Ledger): Effect.Effect<Ledger> =>
@@ -102,18 +108,31 @@ const failingAgents: AgentsProvider = {
 		spawn: (): Effect.Effect<SubAgent, NotStarted> => Effect.fail(NotStarted),
 	}),
 };
+const basePorts: Parameters<typeof MainController.over>[0] = {
+	host: okHost,
+	changes: okSurfaces,
+	contexts: okContexts,
+	ledgers: okLedgers,
+	threads: okThreads,
+	governance,
+	reconciler: { reconcile: (): Effect.Effect<void> => Effect.void },
+};
+const pendingThreads = ReviewThreads.of({
+	threads: [
+		{
+			status: "open",
+			id: "t-1",
+			ruleId: "No silent catch",
+			anchor: { file: "src/a.ts", line: 1 },
+			revisit: "firstRevisit",
+			comments: [{ author: "reviewer", body: "Catch" }],
+		},
+	],
+});
 
 it("prepare fetches change, writes checkout, and returns PreparedReview without spawning", async () => {
-	const ctrl = MainController.over({
-		host: okHost,
-		changes: okSurfaces,
-		contexts: okContexts,
-		ledgers: okLedgers,
-		governance,
-		reconciler: { reconcile: () => Effect.void },
-	});
 	const prepared = await Effect.runPromise(
-		ctrl.prepare(Session.of(workDir, url)),
+		MainController.over(basePorts).prepare(Session.of(workDir, url)),
 	);
 	const delivered: (readonly [Session, ChangedFilesManifestOutput])[] = [];
 	prepared.deliverTo({
@@ -129,67 +148,53 @@ it("prepare fetches change, writes checkout, and returns PreparedReview without 
 
 it("prepare propagates failures from host.getChange, changes.write, and changes.read", async () => {
 	const session = Session.of(workDir, url);
-	const cases = [
-		MainController.over({
-			host: { ...okHost, getChange: () => Effect.fail(UnknownFormat) },
-			changes: okSurfaces,
-			contexts: okContexts,
-			ledgers: okLedgers,
-			governance,
-			reconciler: { reconcile: () => Effect.void },
-		}).prepare(session),
-		MainController.over({
-			host: okHost,
-			changes: { ...okSurfaces, write: () => Effect.fail(HostError) },
-			contexts: okContexts,
-			ledgers: okLedgers,
-			governance,
-			reconciler: { reconcile: () => Effect.void },
-		}).prepare(session),
-		MainController.over({
-			host: okHost,
-			changes: { ...okSurfaces, read: () => Effect.fail(NotValid) },
-			contexts: okContexts,
-			ledgers: okLedgers,
-			governance,
-			reconciler: { reconcile: () => Effect.void },
-		}).prepare(session),
-	];
 	const failed = await Promise.all(
-		cases.map((effect) => Effect.runPromise(Effect.flip(effect))),
+		[
+			MainController.over({
+				...basePorts,
+				host: { ...okHost, getChange: () => Effect.fail(UnknownFormat) },
+			}).prepare(session),
+			MainController.over({
+				...basePorts,
+				changes: { ...okSurfaces, write: () => Effect.fail(HostError) },
+			}).prepare(session),
+			MainController.over({
+				...basePorts,
+				changes: { ...okSurfaces, read: () => Effect.fail(NotValid) },
+			}).prepare(session),
+		].map((effect) => Effect.runPromise(Effect.flip(effect))),
 	);
+
 	assert.deepEqual(failed, [UnknownFormat, HostError, NotValid]);
 });
 
-it("dispatch writes ContextSelection, spawns probes, and propagates failures", async () => {
+it("dispatch rejects pending threads, writes ContextSelection, spawns probes, and propagates failures", async () => {
 	const spawned: Probe[] = [];
 	const saved = Session.of(sessionDir, url);
 	const sel = ContextSelection.of({ paths: ["src/caller.ts"] });
-	const base = {
-		host: okHost,
-		changes: okSurfaces,
-		contexts: okContexts,
-		ledgers: okLedgers,
-		governance,
-		reconciler: { reconcile: (): Effect.Effect<void> => Effect.void },
-	};
 	const ok = await Effect.runPromise(
-		MainController.over(base).dispatch(saved, sel, recordingAgents(spawned)),
-	);
-	const badCtx = await Effect.runPromise(
-		Effect.flip(
-			MainController.over({
-				...base,
-				contexts: { ...okContexts, write: () => Effect.fail(NotValid) },
-			}).dispatch(saved, sel, recordingAgents([])),
+		MainController.over(basePorts).dispatch(
+			saved,
+			sel,
+			recordingAgents(spawned),
 		),
 	);
-	const badSpawn = await Effect.runPromise(
-		Effect.flip(MainController.over(base).dispatch(saved, sel, failingAgents)),
+	const failures = await Promise.all(
+		[
+			MainController.over({
+				...basePorts,
+				threads: { ...okThreads, read: () => Effect.succeed(pendingThreads) },
+			}).dispatch(saved, sel, recordingAgents([])),
+			MainController.over({
+				...basePorts,
+				contexts: { ...okContexts, write: () => Effect.fail(NotValid) },
+			}).dispatch(saved, sel, recordingAgents([])),
+			MainController.over(basePorts).dispatch(saved, sel, failingAgents),
+		].map((effect) => Effect.runPromise(Effect.flip(effect))),
 	);
 
 	assert.deepEqual(
-		[ok, spawned, badCtx, badSpawn],
-		[saved, ["Failure Handling", "Reuse"], NotValid, NotStarted],
+		[ok, spawned, failures],
+		[saved, ["Failure Handling", "Reuse"], [NotValid, NotValid, NotStarted]],
 	);
 });

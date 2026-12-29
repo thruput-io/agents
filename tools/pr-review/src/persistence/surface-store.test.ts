@@ -116,7 +116,7 @@ it("surfaceStore.write initializes repo and strips normalized .git entries", asy
 		"line1\n",
 		"new 0;\nconst x = 1;\nconst y = 99;\n",
 	];
-	const expectedEntries = ["context.yaml", "repo"];
+	const expectedEntries = ["context.yaml", "repo", "threads.yaml"];
 	assert.deepEqual(
 		[fs.readdirSync(sessionRaw).sort(), present],
 		[expectedEntries, [false, false]],
