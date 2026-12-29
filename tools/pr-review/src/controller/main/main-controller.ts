@@ -14,8 +14,10 @@ import type {
 	NotValid,
 	PackagedChange,
 	PreparedReview,
+	ReviewThreads,
 	Rule,
 	Session,
+	ThreadPersistence,
 } from "../../domain/index.ts";
 
 interface MainPorts {
@@ -23,6 +25,7 @@ interface MainPorts {
 	readonly changes: ChangePersistence;
 	readonly contexts: ContextPersistence;
 	readonly ledgers: LedgerPersistence;
+	readonly threads: ThreadPersistence;
 	readonly governance: Governance;
 	readonly reconciler: AgentReconciler;
 }
@@ -74,13 +77,15 @@ class MainController {
 		selection: ContextSelection,
 		agentsProvider: AgentsProvider,
 	): Effect.Effect<Session, NotValid | NotStarted> {
-		return this.ports.contexts
-			.write(session, selection)
-			.pipe(
-				Effect.flatMap(() =>
-					spawnProbes(session, agentsProvider, this.ports.governance),
-				),
-			);
+		return this.ports.threads.read(session).pipe(
+			Effect.flatMap((threads: ReviewThreads) =>
+				threads.ensureReadyForDispatch(),
+			),
+			Effect.flatMap(() => this.ports.contexts.write(session, selection)),
+			Effect.flatMap(() =>
+				spawnProbes(session, agentsProvider, this.ports.governance),
+			),
+		);
 	}
 
 	status(

@@ -95,7 +95,7 @@ it("prepare unpacks checkout and changedFiles without spawning any probe", () =>
 		],
 		[
 			0,
-			["context.yaml", "repo"],
+			["context.yaml", "repo", "threads.yaml"],
 			join(prepared.session, "repo"),
 			["src/Orders/OrderService.cs", "src/Orders/PaymentClient.cs"],
 		],

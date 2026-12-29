@@ -9,6 +9,8 @@
 	"emptyText": "",
 	"contextFile": "context.yaml",
 	"contextTmpFile": "context.yaml.in_progress",
+	"threadsFile": "threads.yaml",
+	"threadsTmpFile": "threads.yaml.in_progress",
 	"author": {
 		"name": "pr-review",
 		"email": "pr-review@localhost"

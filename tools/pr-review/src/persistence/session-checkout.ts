@@ -18,6 +18,7 @@ import { Surface } from "../domain/surface.ts";
 import type { FileAnchor, SurfaceFile } from "../generated/domain/domain.g.ts";
 import { contextStore, initializeContext } from "./context-store.ts";
 import { DiffSpan, FileSurfaceAssembler } from "./file-surface-diff.ts";
+import { initializeThreads } from "./thread-store.ts";
 import { UnpackedChange } from "./unpacked-change.ts";
 
 type Dir = DirectoryPath;
@@ -110,7 +111,12 @@ class SessionCheckout {
 	write(change: PackagedChange): Effect.Effect<Session, HostError> {
 		return this.repo.write(change).pipe(
 			Effect.flatMap(() =>
-				Effect.tryPromise(() => initializeContext(this.session)).pipe(
+				Effect.tryPromise(() =>
+					Promise.all([
+						initializeContext(this.session),
+						initializeThreads(this.session, change),
+					]),
+				).pipe(
 					Effect.mapError((err: Error): HostError => HostError.adopt(err)),
 				),
 			),

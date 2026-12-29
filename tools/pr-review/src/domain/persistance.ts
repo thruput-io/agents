@@ -6,6 +6,7 @@ import type { FullContext } from "./full-context.ts";
 import type { Ledger } from "./ledger.ts";
 import type { PackagedChange } from "./packaged-change.ts";
 import type { Review } from "./review.ts";
+import type { ReviewThreads } from "./review-threads.ts";
 import type { Session } from "./session.ts";
 import type { Surface } from "./surface.ts";
 
@@ -58,9 +59,12 @@ type ContextPersistence = Persistence<
 	NotValid
 >;
 
+type ThreadPersistence = Persistence<ReviewThreads>;
+
 export type {
 	ChangePersistence,
 	ContextPersistence,
 	ContextReader,
 	LedgerPersistence,
+	ThreadPersistence,
 };
