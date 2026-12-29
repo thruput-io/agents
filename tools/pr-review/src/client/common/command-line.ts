@@ -70,7 +70,7 @@ const commandLineOf = (given: Arguments): Effect.Effect<CommandLine, Error> => {
 
 const prepareCommandOf = (
 	commandArguments: Arguments,
-): Effect.Effect<readonly [Session, SpawnSpec], NotValid | WorkdirFailed> =>
+): Effect.Effect<Session, NotValid | WorkdirFailed> =>
 	jsonRequest(PrepareBody, decodePrepare, commandArguments);
 
 const dispatchCommandOf = (

@@ -17,7 +17,6 @@ import {
 	RemainingOutput,
 	runBin,
 	runProbe,
-	stubAgentBin,
 } from "./harness.integration-test.ts";
 
 const firstReviewUrl = `${resolve(dirname(fileURLToPath(import.meta.url)), "../../../build/pr-review-fixture/served/first-review.git")}@main..first-review`;
@@ -33,7 +32,7 @@ const StatusOutput = z.object({
 it("prepare fails with workdirFailed without creating a nonexistent workdir", () => {
 	const root = mkdtempSync(join(tmpdir(), "integration-missing-"));
 	const missingDir = join(root, "does-not-exist");
-	const payload = preparePayload(firstReviewUrl, missingDir, stubAgentBin());
+	const payload = preparePayload(firstReviewUrl, missingDir);
 	const result = runBin(mainBin, ["prepare", payload]);
 	assert.deepEqual(
 		[result.exitCode, failureOf(result.printed), existsSync(missingDir)],

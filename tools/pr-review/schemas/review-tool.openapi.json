@@ -9,7 +9,7 @@
 		"/prepare": {
 			"put": {
 				"operationId": "prepare",
-				"description": "prepare <json>: starts the review of the change at the URL, keeps it in the workdir, spawns each boxed probe from the supplied spawn template (<model>, <permission>, <max-time>) and mappings, and answers how the review stands and the session to ask for its status with.",
+				"description": "prepare '<json>': unpacks checkout and answers { session, checkout, changedFiles }.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -22,7 +22,7 @@
 				},
 				"responses": {
 					"200": {
-						"description": "The prepared review session",
+						"description": "The prepared review session, checkout path, and changed files",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -217,7 +217,7 @@
 				"minLength": 1
 			},
 			"PrepareArguments": {
-				"description": "JSON payload given to prepare: target URL, workdir path, and spawn template with model and permission mappings",
+				"description": "JSON payload given to prepare: target URL and workdir path",
 				"type": "object",
 				"properties": {
 					"url": {
@@ -225,12 +225,9 @@
 					},
 					"workdir": {
 						"$ref": "#/components/schemas/WorkdirPath"
-					},
-					"spawn": {
-						"$ref": "#/components/schemas/SpawnSpec"
 					}
 				},
-				"required": ["url", "workdir", "spawn"],
+				"required": ["url", "workdir"],
 				"additionalProperties": false
 			},
 			"DispatchArguments": {
@@ -264,14 +261,24 @@
 				"required": ["session"]
 			},
 			"Prepared": {
-				"description": "The prepared review session",
+				"description": "The prepared review session, unpacked checkout directory, and changed file paths",
 				"type": "object",
 				"properties": {
 					"session": {
 						"$ref": "#/components/schemas/Session"
+					},
+					"checkout": {
+						"$ref": "#/components/schemas/WorkdirPath"
+					},
+					"changedFiles": {
+						"type": "array",
+						"items": {
+							"$ref": "./ledger.schema.json#/$defs/FilePath"
+						}
 					}
 				},
-				"required": ["session"]
+				"required": ["session", "checkout", "changedFiles"],
+				"additionalProperties": false
 			},
 			"Dispatched": {
 				"description": "The dispatched review session",
@@ -282,23 +289,6 @@
 					}
 				},
 				"required": ["session"],
-				"additionalProperties": false
-			},
-			"DispatchFailure": {
-				"description": "Why dispatch failed",
-				"type": "object",
-				"properties": {
-					"failure": {
-						"type": "string",
-						"enum": ["notValid", "notStarted"]
-					},
-					"details": {
-						"description": "Diagnostic error output when available",
-						"type": "string",
-						"minLength": 1
-					}
-				},
-				"required": ["failure"],
 				"additionalProperties": false
 			},
 			"Status": {
@@ -319,7 +309,7 @@
 				"required": ["session", "remaining"]
 			},
 			"Session": {
-				"description": "What prepare answers for a review, and what status takes to find it again",
+				"description": "What prepare answers for a review, and what dispatch and status take to find it again",
 				"type": "string",
 				"minLength": 1
 			},
@@ -335,17 +325,34 @@
 							"tooLarge",
 							"refused",
 							"hostError",
-							"notStarted",
 							"workdirFailed"
 						]
 					},
 					"details": {
-						"description": "Diagnostic error output (such as stderr or spawn error message) when available",
+						"description": "Diagnostic error output when available",
 						"type": "string",
 						"minLength": 1
 					}
 				},
-				"required": ["failure"]
+				"required": ["failure"],
+				"additionalProperties": false
+			},
+			"DispatchFailure": {
+				"description": "Why dispatch failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "notStarted"]
+					},
+					"details": {
+						"description": "Diagnostic error output when available",
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
 			},
 			"StatusFailure": {
 				"description": "Why status failed",

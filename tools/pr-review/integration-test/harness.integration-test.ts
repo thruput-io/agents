@@ -20,6 +20,11 @@ interface PreparedSession {
 }
 
 const FailureOutput = z.object({ failure: z.string() });
+const PreparedOutput = z.object({
+	session: z.string(),
+	checkout: z.string(),
+	changedFiles: z.array(z.string()),
+});
 const RemainingOutput = z.object({
 	remaining: z.array(z.string()),
 	status: z.string().regex(/^\d+\/\d+ verdicts, time left : \d+ seconds$/u),
@@ -28,7 +33,8 @@ const RemainingOutput = z.object({
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const mainBin = join(root, "skills/pr-review/dist/bin/review-tool.mjs");
 const probeBin = join(root, "skills/pr-review/dist/bin/review-tool-probe.mjs");
-const served = `${join(root, "build/pr-review-fixture/served/first-review.git")}@main..first-review`;
+const fixtureRoot = join(root, "build/pr-review-fixture/served");
+const served = `${join(fixtureRoot, "first-review.git")}@main..first-review`;
 const ackSentence =
 	"By sending this ack I acknowledge I read all instructions and implicitly I know how to use the review tool";
 
@@ -42,10 +48,17 @@ const stubAgentBin = (): string => {
 	return bin;
 };
 
-const preparePayload = (url: string, workdir: string, bin: string): string =>
+const preparePayload = (url: string, workdir: string): string =>
+	JSON.stringify({ url, workdir });
+
+const dispatchPayload = (
+	session: string,
+	contextFiles: readonly string[],
+	bin: string,
+): string =>
 	JSON.stringify({
-		url,
-		workdir,
+		session,
+		contextFiles,
 		spawn: {
 			template: [bin, "<model>", "<max-time>", "<permission>"],
 			models: { fast: "sonnet", reasoning: "opus" },
@@ -79,13 +92,16 @@ const runProbe = (probe: string, args: readonly string[]): Ran => {
 
 const prepareSession = (): PreparedSession => {
 	const workdir = mkdtempSync(join(tmpdir(), "integration-lifecycle-"));
-	runBin(mainBin, ["prepare", preparePayload(served, workdir, stubAgentBin())]);
+	const res = runBin(mainBin, ["prepare", preparePayload(served, workdir)]);
+	const parsed = PreparedOutput.parse(JSON.parse(res.printed));
 	const sessionId = z.string().parse(readdirSync(workdir)[0]);
-
 	const sessionDir = join(workdir, sessionId);
-	const sessionToken = sessionDir;
 
-	return { sessionId, sessionDir, sessionToken };
+	return {
+		sessionId,
+		sessionDir,
+		sessionToken: parsed.session,
+	};
 };
 
 const probeHandleFor = (
@@ -97,6 +113,10 @@ const ackedProbe = (
 	name: string,
 ): { readonly session: PreparedSession; readonly probe: string } => {
 	const session = prepareSession();
+	runBin(mainBin, [
+		"dispatch",
+		dispatchPayload(session.sessionToken, [], stubAgentBin()),
+	]);
 	const probe = probeHandleFor(name, session);
 	RemainingOutput.parse(
 		JSON.parse(runProbe(probe, ["ack", ackSentence]).printed),
@@ -115,12 +135,13 @@ const InstructionsOutput = z.object({
 export {
 	ackedProbe,
 	ackSentence,
+	dispatchPayload,
 	FailureOutput,
 	InstructionsOutput,
 	mainBin,
+	PreparedOutput,
 	preparePayload,
 	prepareSession,
-	probeBin,
 	probeHandleFor,
 	RemainingOutput,
 	runBin,
