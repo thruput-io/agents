@@ -41,7 +41,7 @@ const refusingFormatHost = (asked: string[], name: string): RoutableHost => ({
 const acceptingHost = (
 	asked: string[],
 	name: string,
-	applied: ThreadOperation[] = [],
+	applied: ThreadOperation[],
 ): RoutableHost => ({
 	canHandle: (to: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> =>
 		Effect.sync(() => {
@@ -87,13 +87,13 @@ it("propagates a domain failure from the matching host without asking later host
 	const asked: string[] = [];
 	const refused: Refused = Refused;
 	const failingMatch: RoutableHost = {
-		...acceptingHost(asked, "matching"),
+		...acceptingHost(asked, "matching", []),
 		getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
 			Effect.fail(refused),
 		applyThreadOperation: (): Effect.Effect<void, HostError> =>
 			Effect.fail(HostError),
 	};
-	const hosts = Hosts.over([failingMatch, acceptingHost(asked, "later")]);
+	const hosts = Hosts.over([failingMatch, acceptingHost(asked, "later", [])]);
 	const failedGet = Effect.runSync(Effect.flip(hosts.getChange(url)));
 	const failedOp = Effect.runSync(
 		Effect.flip(
