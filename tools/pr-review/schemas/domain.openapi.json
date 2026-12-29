@@ -126,6 +126,9 @@
 			},
 			"LinkReference": {
 				"$ref": "./threads.schema.json#/$defs/LinkReference"
+			},
+			"PendingThreadsManifest": {
+				"$ref": "./threads.schema.json#/$defs/PendingThreadsManifest"
 			}
 		}
 	}

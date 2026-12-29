@@ -4,11 +4,12 @@ import { Effect } from "effect";
 import { Archive } from "../domain/archive.ts";
 import { DirectoryPath } from "../domain/directory-path.ts";
 import { HostError, Refused, UnknownFormat } from "../domain/errors.ts";
-import { type NotReviewable, ThreadOperation } from "../domain/host.ts";
+import type { NotReviewable } from "../domain/host.ts";
 import { PackagedChange } from "../domain/packaged-change.ts";
 import { Review } from "../domain/review.ts";
 import { Session } from "../domain/session.ts";
 import { TargetUrl } from "../domain/target-url.ts";
+import { ThreadOperation } from "../domain/thread-operation.ts";
 import { Hosts } from "./hosts.ts";
 import { AccessToken } from "./hosts-auth.ts";
 

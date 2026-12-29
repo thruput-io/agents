@@ -3,12 +3,13 @@ import { Effect } from "effect";
 import type { Archive } from "../../domain/archive.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
-import { type Host, ThreadOperation } from "../../domain/host.ts";
+import type { Host } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import { Review } from "../../domain/review.ts";
 import { RuleId } from "../../domain/rule-id.ts";
 import { Session } from "../../domain/session.ts";
 import type { TargetUrl } from "../../domain/target-url.ts";
+import { ThreadOperation } from "../../domain/thread-operation.ts";
 import { Clean } from "../../domain/verdict.ts";
 
 const HTTP_OK = 200;

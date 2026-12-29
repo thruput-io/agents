@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import { HostError } from "./errors.ts";
-import { ThreadOperation } from "./host.ts";
+import { ThreadOperation } from "./thread-operation.ts";
 
 const recordingHandler = (
 	events: string[],

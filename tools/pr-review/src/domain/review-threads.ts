@@ -1,20 +1,35 @@
 import { Effect } from "effect";
 import {
 	type LedgerAnchorOutput,
+	type PendingThreadRecordOutput,
 	PendingThreadStatus,
+	type PendingThreadsManifestOutput,
 	ResolvedThreadStatus,
 	type ReviewThreadRecordOutput,
 	type ThreadCommentOutput,
 	type ThreadManifestOutput,
 } from "../generated/domain/domain.g.ts";
-import { NotValid } from "./errors.ts";
+import { type HostError, NotValid, type UnknownFormat } from "./errors.ts";
+import type { Session } from "./session.ts";
+import type { ThreadOperationPort } from "./thread-operation.ts";
 
 interface ThreadManifestTarget {
-	readonly acceptThreads: (manifest: ThreadManifestOutput) => void;
+	readonly acceptThreads: (
+		manifest: ThreadManifestOutput,
+		pending: PendingThreadsManifestOutput,
+	) => void;
 }
 
 interface ActiveAnchorTarget {
 	readonly acceptActiveAnchor: (anchor: LedgerAnchorOutput) => void;
+}
+
+interface ReconcileRequest {
+	readonly reconcileIn: (
+		threads: ReviewThreads,
+		session: Session,
+		host: ThreadOperationPort,
+	) => Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat>;
 }
 
 const freezeComment = (comment: ThreadCommentOutput): ThreadCommentOutput =>
@@ -54,6 +69,22 @@ const freezeManifest = (
 	manifest: ThreadManifestOutput,
 ): ThreadManifestOutput => {
 	const threads = manifest.threads.map(freezeRecord);
+	Object.freeze(threads);
+	return Object.freeze({ threads });
+};
+
+const extractPending = (
+	manifest: ThreadManifestOutput,
+): PendingThreadsManifestOutput => {
+	const threads = manifest.threads.flatMap((record) => {
+		if (
+			record.status === PendingThreadStatus.enum.open ||
+			record.status === PendingThreadStatus.enum.authorClosed
+		) {
+			return Array.of(record);
+		}
+		return Array.of<PendingThreadRecordOutput>();
+	});
 	Object.freeze(threads);
 	return Object.freeze({ threads });
 };
@@ -107,7 +138,7 @@ class ReviewThreads {
 	}
 
 	deliverTo(target: ThreadManifestTarget): void {
-		target.acceptThreads(this.manifest);
+		target.acceptThreads(this.manifest, extractPending(this.manifest));
 	}
 
 	deliverActiveAnchorsTo(target: ActiveAnchorTarget): void {
@@ -123,4 +154,5 @@ class ReviewThreads {
 	}
 }
 
+export type { ReconcileRequest };
 export { ReviewThreads };

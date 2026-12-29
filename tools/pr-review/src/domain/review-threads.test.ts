@@ -3,7 +3,9 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import type {
 	LedgerAnchorOutput,
+	PendingThreadsManifestOutput,
 	ReviewThreadRecordOutput,
+	ThreadManifestOutput,
 } from "../generated/domain/domain.g.ts";
 import { Archive } from "./archive.ts";
 import { NotValid } from "./errors.ts";
@@ -121,7 +123,10 @@ const collectPriorTrace = (change: PackagedChange): readonly string[] => {
 	});
 	change.deliverThreadsTo({
 		acceptReviewThreads: (attached: ReviewThreads): void => {
-			seen.push(`threads:${manifestsOf(attached)[0]?.threads.length}`);
+			const count = manifestsOf(attached)
+				.map((m) => m.threads.length)
+				.join("");
+			seen.push(`threads:${count}`);
 		},
 	});
 	return seen;
@@ -142,5 +147,35 @@ it("PackagedChange delivers empty threads by default and delivers prior archive 
 	assert.deepEqual(
 		[collectPriorTrace(initial), collectPriorTrace(initial.withPrior(prior))],
 		[["threads:0"], [`prior:${LINE_C}`, "threads:1"]],
+	);
+});
+
+const pendingOf = (
+	threads: ReviewThreads,
+): readonly PendingThreadsManifestOutput[] => {
+	const out: PendingThreadsManifestOutput[] = [];
+	threads.deliverTo({
+		acceptThreads: (
+			_all: ThreadManifestOutput,
+			onlyPending: PendingThreadsManifestOutput,
+		): void => {
+			out.push(onlyPending);
+		},
+	});
+	return out;
+};
+
+it("ReviewThreads delivers frozen pending subset alongside full manifest", () => {
+	const mixed = ReviewThreads.of({
+		threads: [openRecord, closedRecord, settledRecord],
+	});
+	const delivered = pendingOf(mixed);
+
+	assert.deepEqual(
+		[
+			delivered.every((m) => Object.isFrozen(m) && Object.isFrozen(m.threads)),
+			delivered,
+		],
+		[true, [{ threads: [openRecord, closedRecord] }]],
 	);
 });
