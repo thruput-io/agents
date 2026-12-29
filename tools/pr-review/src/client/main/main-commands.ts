@@ -13,6 +13,7 @@ import {
 	prepareCommandOf,
 	statusCommandOf,
 } from "../common/command-line.ts";
+import { encodedAnswer } from "../common/parsing.ts";
 import type { Commands } from "../common/runner.ts";
 
 type MainActions = Pick<MainController, "prepare" | "status">;
@@ -22,7 +23,8 @@ const mainCommands = (
 	agentsFor: (spawn: SpawnSpec) => AgentsProvider,
 ): Commands => ({
 	prepare: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>
-		encodePrepare(
+		encodedAnswer(
+			encodePrepare,
 			prepareCommandOf(commandArguments).pipe(
 				Effect.flatMap(([session, spawn]) =>
 					controller.prepare(session, agentsFor(spawn)),
@@ -30,7 +32,8 @@ const mainCommands = (
 			),
 		),
 	status: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>
-		encodeStatus(
+		encodedAnswer(
+			encodeStatus,
 			statusCommandOf(commandArguments).pipe(
 				Effect.flatMap((directory) => controller.status(directory)),
 			),
