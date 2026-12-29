@@ -1,6 +1,7 @@
 import type { Effect } from "effect";
 import type { Group, Rule } from "../generated/domain/domain.g.ts";
 import type { HostError, NotValid } from "./errors.ts";
+import type { FullContext } from "./full-context.ts";
 import type { Ledger } from "./ledger.ts";
 import type { PackagedChange } from "./packaged-change.ts";
 import type { Review } from "./review.ts";
@@ -19,6 +20,10 @@ interface Persistence<
 		session: Session,
 		value: Write,
 	) => Effect.Effect<Written, WriteErr>;
+}
+
+interface ContextReader {
+	readonly read: (session: Session) => Effect.Effect<FullContext, NotValid>;
 }
 
 interface LedgerPersistence {
@@ -44,4 +49,4 @@ type ChangePersistence = Persistence<
 	HostError
 >;
 
-export type { ChangePersistence, LedgerPersistence };
+export type { ChangePersistence, ContextReader, LedgerPersistence };

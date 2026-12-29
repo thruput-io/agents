@@ -10,10 +10,12 @@ import git, {
 import checkout from "../../schemas/checkout.json" with { type: "json" };
 import type { DirectoryPath } from "../domain/directory-path.ts";
 import { HostError, NotValid } from "../domain/errors.ts";
+import type { FullContext } from "../domain/full-context.ts";
 import type { PackagedChange } from "../domain/packaged-change.ts";
 import type { Session } from "../domain/session.ts";
 import { Surface } from "../domain/surface.ts";
 import type { FileAnchor, SurfaceFile } from "../generated/domain/domain.g.ts";
+import { contextStore, initializeContext } from "./context-store.ts";
 import { DiffSpan, FileSurfaceAssembler } from "./file-surface-diff.ts";
 import { UnpackedChange } from "./unpacked-change.ts";
 
@@ -105,12 +107,22 @@ class SessionCheckout {
 		return new SessionCheckout(session, gitCheckoutRepoAt(repoDir));
 	}
 	write(change: PackagedChange): Effect.Effect<Session, HostError> {
-		return this.repo.write(change).pipe(Effect.as(this.session));
+		return this.repo.write(change).pipe(
+			Effect.flatMap(() =>
+				Effect.tryPromise(() => initializeContext(this.session)).pipe(
+					Effect.mapError((err: Error): HostError => HostError.adopt(err)),
+				),
+			),
+			Effect.as(this.session),
+		);
 	}
 	read(): Effect.Effect<Surface, NotValid> {
 		return Effect.tryPromise(() => this.repo.readSurface()).pipe(
 			Effect.mapError((err: Error): NotValid => NotValid.fromCause(err)),
 		);
+	}
+	readContext(): Effect.Effect<FullContext, NotValid> {
+		return contextStore.read(this.session);
 	}
 }
 
