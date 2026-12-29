@@ -3,6 +3,7 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import type { AgentsFactory } from "../../domain/agent.ts";
 import { Archive } from "../../domain/archive.ts";
+import { ContextSelection } from "../../domain/context-selection.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import {
 	HostError,
@@ -10,6 +11,7 @@ import {
 	NotValid,
 	UnknownFormat,
 } from "../../domain/errors.ts";
+import { FullContext } from "../../domain/full-context.ts";
 import {
 	defaultProbe,
 	probesFileWith,
@@ -19,6 +21,7 @@ import { Governance } from "../../domain/governance.ts";
 import type {
 	AgentsProvider,
 	ChangePersistence,
+	ContextPersistence,
 	Host,
 	Ledger,
 	LedgerPersistence,
@@ -63,6 +66,10 @@ const okSurfaces: ChangePersistence = {
 	read: () => Effect.fail(NotValid),
 	write: () => Effect.succeed(Session.of(sessionDir, url)),
 };
+const okContexts: ContextPersistence = {
+	read: () => Effect.succeed(FullContext.of({ files: [] })),
+	write: () => Effect.succeed(FullContext.of({ files: [] })),
+};
 const okLedgers: LedgerPersistence = {
 	readProbe: (): Effect.Effect<Ledger, NotValid> => Effect.fail(NotValid),
 	writeProbe: (_session: Session, ledger: Ledger): Effect.Effect<Ledger> =>
@@ -93,6 +100,7 @@ it("prepare fetches change, writes session, and spawns every configured probe", 
 	const ctrl = MainController.over({
 		host: okHost,
 		changes: okSurfaces,
+		contexts: okContexts,
 		ledgers: okLedgers,
 		governance,
 		reconciler: { reconcile: () => Effect.void },
@@ -114,6 +122,7 @@ it("prepare propagates failures from host.getChange, changes.write, and agents.s
 		MainController.over({
 			host: { ...okHost, getChange: () => Effect.fail(UnknownFormat) },
 			changes: okSurfaces,
+			contexts: okContexts,
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
@@ -121,6 +130,7 @@ it("prepare propagates failures from host.getChange, changes.write, and agents.s
 		MainController.over({
 			host: okHost,
 			changes: { ...okSurfaces, write: () => Effect.fail(HostError) },
+			contexts: okContexts,
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
@@ -128,6 +138,7 @@ it("prepare propagates failures from host.getChange, changes.write, and agents.s
 		MainController.over({
 			host: okHost,
 			changes: okSurfaces,
+			contexts: okContexts,
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
@@ -137,4 +148,37 @@ it("prepare propagates failures from host.getChange, changes.write, and agents.s
 		cases.map((effect) => Effect.runPromise(Effect.flip(effect))),
 	);
 	assert.deepEqual(failed, [UnknownFormat, HostError, NotStarted]);
+});
+
+it("dispatch writes ContextSelection, spawns probes, and propagates failures", async () => {
+	const spawned: Probe[] = [];
+	const saved = Session.of(sessionDir, url);
+	const sel = ContextSelection.of({ paths: ["src/caller.ts"] });
+	const base = {
+		host: okHost,
+		changes: okSurfaces,
+		contexts: okContexts,
+		ledgers: okLedgers,
+		governance,
+		reconciler: { reconcile: (): Effect.Effect<void> => Effect.void },
+	};
+	const ok = await Effect.runPromise(
+		MainController.over(base).dispatch(saved, sel, recordingAgents(spawned)),
+	);
+	const badCtx = await Effect.runPromise(
+		Effect.flip(
+			MainController.over({
+				...base,
+				contexts: { ...okContexts, write: () => Effect.fail(NotValid) },
+			}).dispatch(saved, sel, recordingAgents([])),
+		),
+	);
+	const badSpawn = await Effect.runPromise(
+		Effect.flip(MainController.over(base).dispatch(saved, sel, failingAgents)),
+	);
+
+	assert.deepEqual(
+		[ok, spawned, badCtx, badSpawn],
+		[saved, ["Failure Handling", "Reuse"], NotValid, NotStarted],
+	);
 });

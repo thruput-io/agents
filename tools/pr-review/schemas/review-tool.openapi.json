@@ -44,6 +44,44 @@
 				}
 			}
 		},
+		"/dispatch": {
+			"put": {
+				"operationId": "dispatch",
+				"description": "dispatch '<json>': persists contextFiles, spawns probes, and answers { session }.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DispatchArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The dispatched review session",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Dispatched"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why dispatch failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DispatchFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/status": {
 			"put": {
 				"operationId": "status",
@@ -195,6 +233,26 @@
 				"required": ["url", "workdir", "spawn"],
 				"additionalProperties": false
 			},
+			"DispatchArguments": {
+				"description": "JSON payload for dispatch: session, contextFiles, and spawn",
+				"type": "object",
+				"properties": {
+					"session": {
+						"$ref": "#/components/schemas/Session"
+					},
+					"contextFiles": {
+						"type": "array",
+						"items": {
+							"$ref": "./context.schema.json#/$defs/CheckoutFilePath"
+						}
+					},
+					"spawn": {
+						"$ref": "#/components/schemas/SpawnSpec"
+					}
+				},
+				"required": ["session", "contextFiles", "spawn"],
+				"additionalProperties": false
+			},
 			"StatusArguments": {
 				"description": "What status is given",
 				"type": "object",
@@ -214,6 +272,34 @@
 					}
 				},
 				"required": ["session"]
+			},
+			"Dispatched": {
+				"description": "The dispatched review session",
+				"type": "object",
+				"properties": {
+					"session": {
+						"$ref": "#/components/schemas/Session"
+					}
+				},
+				"required": ["session"],
+				"additionalProperties": false
+			},
+			"DispatchFailure": {
+				"description": "Why dispatch failed",
+				"type": "object",
+				"properties": {
+					"failure": {
+						"type": "string",
+						"enum": ["notValid", "notStarted"]
+					},
+					"details": {
+						"description": "Diagnostic error output when available",
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": ["failure"],
+				"additionalProperties": false
 			},
 			"Status": {
 				"description": "How a review stands",

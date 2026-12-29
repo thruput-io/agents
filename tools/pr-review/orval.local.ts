@@ -13,6 +13,13 @@ const CORE = [
 	"axioms",
 ].map((name) => `${GOV}/${name}.schema.json`);
 
+const SHARED_REFS: readonly string[] = [
+	"./context.schema.json",
+	"./ledger.schema.json",
+	...CORE,
+	CHANGE_REF,
+];
+
 const ZOD = {
 	version: 4 as const,
 	generateReusableSchemas: true,
@@ -25,17 +32,17 @@ const [main, sub, domain, definitions] = (
 		[
 			"schemas/review-tool.openapi.json",
 			"src/generated/client/review-tool.g.ts",
-			[],
+			SHARED_REFS,
 			{
 				generateEachHttpStatus: true,
 				generateCompanionTypes: true,
-				unsupported: "error",
+				unsupported: "warn",
 			},
 		],
 		[
 			"schemas/review-tool-probe.openapi.json",
 			"src/generated/client/review-tool-probe.g.ts",
-			["./context.schema.json", "./ledger.schema.json", ...CORE, CHANGE_REF],
+			SHARED_REFS,
 			{
 				generateEachHttpStatus: true,
 				generateCompanionTypes: true,
@@ -46,14 +53,11 @@ const [main, sub, domain, definitions] = (
 			"schemas/domain.openapi.json",
 			"src/generated/domain/domain.g.ts",
 			[
-				"./context.schema.json",
+				...SHARED_REFS,
 				"./probes-file.schema.json",
-				"./ledger.schema.json",
-				...CORE,
 				...["values", "standards", "taxonomy"].map(
 					(name) => `${GOV}/${name}.schema.json`,
 				),
-				CHANGE_REF,
 			],
 			{ unsupported: "warn" },
 		],

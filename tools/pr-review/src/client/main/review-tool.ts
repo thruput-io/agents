@@ -34,8 +34,7 @@ const printed: Printed = await Effect.runPromise(
 		mainTool(
 			MainController.over({
 				host: Hosts.create(gh, ado),
-				changes: sessionStores.changes,
-				ledgers: sessionStores.ledgers,
+				...sessionStores,
 				governance,
 				reconciler: AgentFactory.reconciler({ ackSeconds, maxSeconds }),
 			}),

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { encode as encodeDispatch } from "../../codecs/main/dispatch-response.ts";
 import { encode as encodePrepare } from "../../codecs/main/prepare-response.ts";
 import { encode as encodeStatus } from "../../codecs/main/status-response.ts";
 import { encode as ackAnswer } from "../../codecs/sub/ack-response.ts";
@@ -70,6 +71,8 @@ it("every main command failure is answered by its name", () => {
 		failedOf(encodePrepare(Effect.fail(HostError))),
 		failedOf(encodePrepare(Effect.fail(NotStarted))),
 		failedOf(encodePrepare(Effect.fail(WorkdirFailed))),
+		failedOf(encodeDispatch(Effect.fail(NotValid))),
+		failedOf(encodeDispatch(Effect.fail(NotStarted))),
 		failedOf(encodeStatus(Effect.fail(NotValid))),
 	].map(({ failure }) => failure);
 
@@ -81,6 +84,8 @@ it("every main command failure is answered by its name", () => {
 		"hostError",
 		"notStarted",
 		"workdirFailed",
+		"notValid",
+		"notStarted",
 		"notValid",
 	]);
 });

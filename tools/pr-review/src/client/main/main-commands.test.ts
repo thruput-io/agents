@@ -8,6 +8,7 @@ import type { AgentsFactory } from "../../domain/agent.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import type {
 	AgentsProvider,
+	ContextSelection,
 	NotStarted,
 	Probe,
 	Rule,
@@ -49,6 +50,10 @@ const commandsFor = (seen: TargetUrl[]): Commands =>
 				seen.push(session.targetUrl());
 				return Effect.succeed(Session.of(sessionPath, session.targetUrl()));
 			},
+			dispatch: (
+				session: Session,
+				_selection: ContextSelection,
+			): Effect.Effect<Session> => Effect.succeed(session),
 			status: (
 				session: Session,
 			): Effect.Effect<readonly [DirectoryPath, readonly Rule[]]> =>
@@ -83,5 +88,20 @@ it("mainTool routes -h, prepare, and status commands directly to its controller"
 			status.line.includes("No silent catch"),
 		],
 		[expectedSeen, 0, true, 0, true, 0, true],
+	);
+});
+
+it("mainTool routes dispatch to its controller", async () => {
+	const commands = commandsFor([]);
+	const dispatched = await Effect.runPromise(
+		run(commands, [
+			"dispatch",
+			`{"session":"/work/s__%2Frepo%40a..b","contextFiles":["src/a.ts"],"spawn":${spawnSpec}}`,
+		]),
+	);
+
+	assert.deepEqual(
+		[dispatched.exitCode, dispatched.line],
+		[0, '{"session":"/work/s__%2Frepo%40a..b"}\n'],
 	);
 });

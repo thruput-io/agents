@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { decode as decodeDispatch } from "../../codecs/main/dispatch-request.ts";
 import { decode as decodePrepare } from "../../codecs/main/prepare-request.ts";
 import { decode as decodeStatus } from "../../codecs/main/status-request.ts";
 import { decode as decodeAck } from "../../codecs/sub/ack-request.ts";
@@ -10,6 +11,7 @@ import { decode as decodeReport } from "../../codecs/sub/report-request.ts";
 import { decode as decodeRules } from "../../codecs/sub/rules-request.ts";
 import type {
 	AcknowledgementSentence,
+	ContextSelection,
 	Forward,
 	NotValid,
 	Probe,
@@ -21,6 +23,7 @@ import type {
 import {
 	CommandArgument,
 	CommandName,
+	DispatchBody,
 	PrepareBody,
 	type SpawnSpec,
 	StatusBody,
@@ -69,6 +72,11 @@ const prepareCommandOf = (
 	commandArguments: Arguments,
 ): Effect.Effect<readonly [Session, SpawnSpec], NotValid | WorkdirFailed> =>
 	jsonRequest(PrepareBody, decodePrepare, commandArguments);
+
+const dispatchCommandOf = (
+	commandArguments: Arguments,
+): Effect.Effect<readonly [Session, ContextSelection, SpawnSpec], NotValid> =>
+	jsonRequest(DispatchBody, decodeDispatch, commandArguments);
 
 const statusCommandOf = (
 	commandArguments: Arguments,
@@ -142,6 +150,7 @@ export {
 	commandLineOf,
 	contextCommandOf,
 	defineCommandOf,
+	dispatchCommandOf,
 	instructionsCommandOf,
 	pageCommandOf,
 	prepareCommandOf,

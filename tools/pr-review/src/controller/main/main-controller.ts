@@ -3,6 +3,8 @@ import type {
 	AgentReconciler,
 	AgentsProvider,
 	ChangePersistence,
+	ContextPersistence,
+	ContextSelection,
 	DirectoryPath,
 	Governance,
 	Host,
@@ -18,6 +20,7 @@ import type {
 interface MainPorts {
 	readonly host: Host;
 	readonly changes: ChangePersistence;
+	readonly contexts: ContextPersistence;
 	readonly ledgers: LedgerPersistence;
 	readonly governance: Governance;
 	readonly reconciler: AgentReconciler;
@@ -43,6 +46,7 @@ class MainController {
 
 	private constructor(ports: MainPorts) {
 		this.ports = ports;
+		Object.freeze(this);
 	}
 
 	static over(ports: MainPorts): MainController {
@@ -61,6 +65,20 @@ class MainController {
 				spawnProbes(saved, agentsProvider, this.ports.governance),
 			),
 		);
+	}
+
+	dispatch(
+		session: Session,
+		selection: ContextSelection,
+		agentsProvider: AgentsProvider,
+	): Effect.Effect<Session, NotValid | NotStarted> {
+		return this.ports.contexts
+			.write(session, selection)
+			.pipe(
+				Effect.flatMap(() =>
+					spawnProbes(session, agentsProvider, this.ports.governance),
+				),
+			);
 	}
 
 	status(

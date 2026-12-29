@@ -6,6 +6,7 @@ import { HostError, NotValid, UnknownFormat } from "../../domain/errors.ts";
 import { Governance } from "../../domain/governance.ts";
 import type {
 	ChangePersistence,
+	ContextPersistence,
 	Host,
 	LedgerPersistence,
 	Rule,
@@ -43,10 +44,15 @@ const unusedSurfaces: ChangePersistence = {
 	read: () => Effect.fail(NotValid),
 	write: () => Effect.fail(HostError),
 };
+const unusedContexts: ContextPersistence = {
+	read: () => Effect.fail(NotValid),
+	write: () => Effect.fail(NotValid),
+};
 const statusCtrl = (readAll: LedgerPersistence["readAll"]): MainController =>
 	MainController.over({
 		host: unusedHost,
 		changes: unusedSurfaces,
+		contexts: unusedContexts,
 		ledgers: {
 			readProbe: () => Effect.fail(NotValid),
 			writeProbe: () => Effect.fail(NotValid),
