@@ -15,7 +15,7 @@ import type {
 	NotValid,
 	PackagedChange,
 	PreparedReview,
-	ReconciliationChoice,
+	ReconcileRequest,
 	ReviewThreads,
 	Rule,
 	Session,
@@ -77,11 +77,11 @@ class MainController {
 
 	reconcile(
 		session: Session,
-		choice: ReconciliationChoice,
+		request: ReconcileRequest,
 	): Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat> {
 		return this.ports.threads.read(session).pipe(
 			Effect.flatMap((threads: ReviewThreads) =>
-				threads.reconcile(session, choice, this.ports.host),
+				request.reconcileIn(threads, session, this.ports.host),
 			),
 			Effect.flatMap((next: ReviewThreads) =>
 				this.ports.threads.write(session, next),

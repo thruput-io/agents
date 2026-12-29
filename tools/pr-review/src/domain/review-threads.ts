@@ -11,10 +11,7 @@ import {
 } from "../generated/domain/domain.g.ts";
 import { type HostError, NotValid, type UnknownFormat } from "./errors.ts";
 import type { Session } from "./session.ts";
-import type {
-	ReconciliationChoice,
-	ThreadOperationPort,
-} from "./thread-operation.ts";
+import type { ThreadOperationPort } from "./thread-operation.ts";
 
 interface ThreadManifestTarget {
 	readonly acceptThreads: (
@@ -25,6 +22,14 @@ interface ThreadManifestTarget {
 
 interface ActiveAnchorTarget {
 	readonly acceptActiveAnchor: (anchor: LedgerAnchorOutput) => void;
+}
+
+interface ReconcileRequest {
+	readonly reconcileIn: (
+		threads: ReviewThreads,
+		session: Session,
+		host: ThreadOperationPort,
+	) => Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat>;
 }
 
 const freezeComment = (comment: ThreadCommentOutput): ThreadCommentOutput =>
@@ -147,16 +152,7 @@ class ReviewThreads {
 			Effect.asVoid,
 		);
 	}
-
-	reconcile(
-		session: Session,
-		choice: ReconciliationChoice,
-		host: ThreadOperationPort,
-	): Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat> {
-		return choice
-			.applyTo(this.manifest, session, host)
-			.pipe(Effect.map((next) => new ReviewThreads(next)));
-	}
 }
 
+export type { ReconcileRequest };
 export { ReviewThreads };

@@ -32,14 +32,14 @@ export type {
 } from "./persistance.ts";
 export type { PreparedReview } from "./prepared-review.ts";
 export type { Review } from "./review.ts";
-export type { ReviewThreads } from "./review-threads.ts";
+export type {
+	ReconcileRequest,
+	ReviewThreads,
+} from "./review-threads.ts";
 export type { RuleId } from "./rule-id.ts";
 export type { Session } from "./session.ts";
 export type { PageStanding, ValidAnchor } from "./surface.ts";
 export type { TargetUrl } from "./target-url.ts";
 export type { GovernanceEntry, Term } from "./term.ts";
-export type {
-	ReconciliationChoice,
-	ThreadOperation,
-} from "./thread-operation.ts";
+export type { ThreadOperation } from "./thread-operation.ts";
 export type { Description, VerdictTarget } from "./verdict.ts";

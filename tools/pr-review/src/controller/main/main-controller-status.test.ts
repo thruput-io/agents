@@ -13,11 +13,8 @@ import type {
 	ThreadPersistence,
 } from "../../domain/index.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
-import {
-	manifestsOf,
-	sampleOpenThreads,
-} from "../../domain/review-threads.test-support.ts";
-import type { ReviewThreads } from "../../domain/review-threads.ts";
+import { sampleOpenThreads } from "../../domain/review-threads.test-support.ts";
+import { ReviewThreads } from "../../domain/review-threads.ts";
 import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { MainController } from "./main-controller.ts";
@@ -93,23 +90,21 @@ it("status reports unjudged rules and fails with NotValid when unreadable", asyn
 	);
 });
 
-it("reconcile reads threads, applies choice with host, and persists updated threads", async () => {
-	const session = Session.of(sessionDir, TargetUrl.of("/repo@a..b"));
-	const persisted: ReviewThreads[] = [];
-	const settledThread = {
-		status: "settled" as const,
-		id: "t-1",
-		ruleId: "No silent catch",
-		anchor: { file: "src/a.ts", line: 1 },
-	};
-	const ctrl = MainController.over({
+type TraceRow = readonly [string, ...object[]];
+const afterReconcile: ReviewThreads = ReviewThreads.empty();
+
+const reconcileCtrl = (trace: TraceRow[]): MainController =>
+	MainController.over({
 		host: unusedHost,
 		changes: unusedSurfaces,
 		contexts: unusedContexts,
 		threads: {
-			read: () => Effect.succeed(sampleOpenThreads),
-			write: (_s: Session, next: ReviewThreads) => {
-				persisted.push(next);
+			read: (s: Session) => {
+				trace.push(["read", s]);
+				return Effect.succeed(sampleOpenThreads);
+			},
+			write: (s: Session, next: ReviewThreads) => {
+				trace.push(["write", s, next]);
 				return Effect.succeed(next);
 			},
 		},
@@ -117,14 +112,27 @@ it("reconcile reads threads, applies choice with host, and persists updated thre
 		governance,
 		reconciler: { reconcile: () => Effect.void },
 	});
+
+it("reconcile reads threads, applies request with host, and persists updated threads", async () => {
+	const session = Session.of(sessionDir, TargetUrl.of("/repo@a..b"));
+	const trace: TraceRow[] = [];
 	const updated = await Effect.runPromise(
-		ctrl.reconcile(session, {
-			applyTo: () => Effect.succeed({ threads: [settledThread] }),
+		reconcileCtrl(trace).reconcile(session, {
+			reconcileIn: (threads: ReviewThreads, s: Session, host: object) => {
+				trace.push(["reconcile", threads, s, host]);
+				return Effect.succeed(afterReconcile);
+			},
 		}),
 	);
-
 	assert.deepEqual(
-		[persisted.length, manifestsOf(updated)],
-		[1, [{ threads: [settledThread] }]],
+		[trace, updated],
+		[
+			[
+				["read", session],
+				["reconcile", sampleOpenThreads, session, unusedHost],
+				["write", session, afterReconcile],
+			],
+			afterReconcile,
+		],
 	);
 });

@@ -2,9 +2,8 @@ import { Effect } from "effect";
 import type {
 	LinkReferenceOutput,
 	ThreadIdOutput,
-	ThreadManifestOutput,
 } from "../generated/domain/domain.g.ts";
-import { HostError, type NotValid, type UnknownFormat } from "./errors.ts";
+import { HostError, type UnknownFormat } from "./errors.ts";
 import type { Session } from "./session.ts";
 
 interface HostThreadHandler {
@@ -74,16 +73,5 @@ interface ThreadOperationPort {
 	) => Effect.Effect<void, HostError | UnknownFormat>;
 }
 
-interface ReconciliationChoice {
-	readonly applyTo: (
-		manifest: ThreadManifestOutput,
-		session: Session,
-		host: ThreadOperationPort,
-	) => Effect.Effect<
-		ThreadManifestOutput,
-		NotValid | HostError | UnknownFormat
-	>;
-}
-
-export type { ReconciliationChoice, ThreadOperationPort };
+export type { ThreadOperationPort };
 export { ThreadOperation };

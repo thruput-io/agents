@@ -8,13 +8,11 @@ import type {
 	ThreadManifestOutput,
 } from "../generated/domain/domain.g.ts";
 import { Archive } from "./archive.ts";
-import { DirectoryPath } from "./directory-path.ts";
-import { HostError, NotValid } from "./errors.ts";
+import { NotValid } from "./errors.ts";
 import { PackagedChange } from "./packaged-change.ts";
 import { PriorReview } from "./prior-review.ts";
 import { manifestsOf } from "./review-threads.test-support.ts";
 import { ReviewThreads } from "./review-threads.ts";
-import { Session } from "./session.ts";
 import { TargetUrl } from "./target-url.ts";
 
 const LINE_A = 10;
@@ -125,7 +123,10 @@ const collectPriorTrace = (change: PackagedChange): readonly string[] => {
 	});
 	change.deliverThreadsTo({
 		acceptReviewThreads: (attached: ReviewThreads): void => {
-			seen.push(`threads:${manifestsOf(attached)[0]?.threads.length}`);
+			const count = manifestsOf(attached)
+				.map((m) => m.threads.length)
+				.join("");
+			seen.push(`threads:${count}`);
 		},
 	});
 	return seen;
@@ -164,24 +165,17 @@ const pendingOf = (
 	return out;
 };
 
-it("ReviewThreads delivers pending subset and wraps reconciled manifests", async () => {
+it("ReviewThreads delivers frozen pending subset alongside full manifest", () => {
 	const mixed = ReviewThreads.of({
 		threads: [openRecord, closedRecord, settledRecord],
 	});
-	const session = Session.of(
-		Effect.runSync(DirectoryPath.from("/tmp/s")),
-		TargetUrl.of("/r@a..b"),
-	);
-	const updated = await Effect.runPromise(
-		mixed.reconcile(
-			session,
-			{ applyTo: () => Effect.succeed({ threads: [settledRecord] }) },
-			{ applyThreadOperation: () => Effect.fail(HostError) },
-		),
-	);
+	const delivered = pendingOf(mixed);
 
 	assert.deepEqual(
-		[pendingOf(mixed), manifestsOf(updated)],
-		[[{ threads: [openRecord, closedRecord] }], [{ threads: [settledRecord] }]],
+		[
+			delivered.every((m) => Object.isFrozen(m) && Object.isFrozen(m.threads)),
+			delivered,
+		],
+		[true, [{ threads: [openRecord, closedRecord] }]],
 	);
 });
