@@ -113,6 +113,7 @@ rules:
       - pattern: "$X as readonly boolean[]"
       - pattern-regex: ':\s*(?:readonly\s+)?(?:string|number|boolean)\b'
       - pattern-regex: '<[^>\n]*\b(?:string|number|boolean)\b'
+      - pattern-regex: '(?:type\s+\w+\s*=\s*(?:readonly\s+)?\[|:\s*(?:readonly\s+)?\[)[^\]]*\b(?:string|number|boolean|Uint8Array|Buffer|ArrayBuffer)\b'
       - pattern: "$Z.string()"
       - pattern: "$Z.coerce.string()"
       - pattern: "Number(...)"
