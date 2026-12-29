@@ -14,7 +14,6 @@ import { Session } from "../domain/session.ts";
 import { TargetUrl } from "../domain/target-url.ts";
 import type { FullContextManifestOutput } from "../generated/domain/domain.g.ts";
 import { contextStore } from "./context-store.ts";
-import { SessionCheckout } from "./session-checkout.ts";
 import { sessionStores } from "./session-stores.ts";
 import { surfaceStore } from "./surface-store.ts";
 
@@ -57,9 +56,7 @@ it("read returns empty files immediately after session checkout initialization",
 	const session = await preparedSession({
 		"src/a.ts": "export const a = 1;\n",
 	});
-	const actual = await Effect.runPromise(
-		SessionCheckout.forSession(session).readContext(),
-	);
+	const actual = await Effect.runPromise(contextStore.read(session));
 
 	assert.deepEqual(
 		[sessionStores.contexts === contextStore, manifestsOf(actual)],
@@ -76,7 +73,7 @@ it("write persists selected head files and read returns their lines", async () =
 		paths: ["src/caller.ts", "src/empty.ts"],
 	});
 	const written = await Effect.runPromise(
-		SessionCheckout.forSession(session).writeContext(selection),
+		contextStore.write(session, selection),
 	);
 	const reread = await Effect.runPromise(contextStore.read(session));
 	const expected = [

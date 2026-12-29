@@ -93,17 +93,16 @@ const decodeArchive = (dir: Dir, arc: Archive): TreeEffect =>
 		Effect.flatMap((unzipped) => decodeUnzipped(dir, unzipped)),
 	);
 
-const commitPriorTree = async (
+const commitNextBranch = async (
 	repo: Dir,
-	baseTree: UnpackedTree,
-	priorTree: UnpackedTree,
+	branch: FileAnchor,
+	trees: readonly [UnpackedTree, UnpackedTree],
 ): Promise<void> => {
 	const dir = repo.format((raw) => resolve(raw));
-	const { author, priorHeadBranch } = checkout;
-	await git.branch({ fs, dir, ref: priorHeadBranch, checkout: true });
-	await baseTree.pruneRemoved(repo, priorTree);
-	await priorTree.stageInto(repo);
-	await git.commit({ fs, dir, message: priorHeadBranch, author });
+	await git.branch({ fs, dir, ref: branch.file, checkout: true });
+	await trees[0].pruneRemoved(repo, trees[1]);
+	await trees[1].stageInto(repo);
+	await git.commit({ fs, dir, message: branch.file, author: checkout.author });
 };
 
 class UnpackedChange {
@@ -152,23 +151,33 @@ class UnpackedChange {
 			),
 		);
 	}
-	async stageBase(dir: Dir): Promise<void> {
-		await this.baseTree.stageInto(dir);
-	}
-	async commitPriorIfPresent(dir: Dir): Promise<void> {
-		const [priorTree] = this.priorTrees;
-		if (priorTree !== undefined) {
-			await commitPriorTree(dir, this.baseTree, priorTree);
-		}
-	}
-	async transitionToHead(dir: Dir): Promise<void> {
+	async commitToRepo(repo: Dir): Promise<void> {
+		const dir = repo.format((raw) => resolve(raw));
+		await mkdir(dir, { recursive: true });
+		await git.init({ fs, dir, defaultBranch: checkout.baseBranch });
+		await this.baseTree.stageInto(repo);
+		await git.commit({
+			fs,
+			dir,
+			message: checkout.baseBranch,
+			author: checkout.author,
+		});
 		const [priorTree] = this.priorTrees;
 		if (priorTree === undefined) {
-			await this.baseTree.pruneRemoved(dir, this.headTree);
+			await commitNextBranch(repo, { file: checkout.headBranch }, [
+				this.baseTree,
+				this.headTree,
+			]);
 		} else {
-			await priorTree.pruneRemoved(dir, this.headTree);
+			await commitNextBranch(repo, { file: checkout.priorHeadBranch }, [
+				this.baseTree,
+				priorTree,
+			]);
+			await commitNextBranch(repo, { file: checkout.headBranch }, [
+				priorTree,
+				this.headTree,
+			]);
 		}
-		await this.headTree.stageInto(dir);
 	}
 }
 
