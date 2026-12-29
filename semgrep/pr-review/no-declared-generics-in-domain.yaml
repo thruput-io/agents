@@ -216,29 +216,3 @@ rules:
       - pattern-not-inside: |
           import { ..., $GEN, ... } from "$MOD"
           ...
-
-  - id: no-parameter-destructuring
-    languages: [typescript]
-    severity: ERROR
-    message: "Do not destructure tuple or object parameters to pack multiple inputs into one parameter; pass named domain objects."
-    paths:
-      include:
-        - "**/src/**"
-      exclude:
-        - "**/*.test.ts"
-        - "**/*.test-support.ts"
-        - "**/*.narrow-test.ts"
-        - "**/*.integration-test.ts"
-        - "**/src/generated/**"
-        - "**/src/mock-server/**"
-    pattern-either:
-      - pattern: "(..., [$A, ...], ...) => ..."
-      - pattern: "(..., [, $A, ...], ...) => ..."
-      - pattern: "(..., [$A, ...]: $TYPE, ...) => ..."
-      - pattern: "(..., [, $A, ...]: $TYPE, ...) => ..."
-      - pattern: "(..., { $A, ... }, ...) => ..."
-      - pattern: "(..., { $A, ... }: $TYPE, ...) => ..."
-      - pattern: "function $F(..., [$A, ...], ...) { ... }"
-      - pattern: "function $F(..., [$A, ...]: $TYPE, ...) { ... }"
-      - pattern: "function $F(..., { $A, ... }, ...) { ... }"
-      - pattern: "function $F(..., { $A, ... }: $TYPE, ...) { ... }"

@@ -7,7 +7,6 @@ allowed=$(jq -Rn '[inputs | select(length > 0)]' < "$rules_file")
 
 jq -e --argjson allowed "$allowed" --slurpfile ref "$ref_json_file" '
   . as $head
-  | ($ref[0].results | group_by(.check_id) | map({(.[0].check_id): length}) | add // {}) as $ceilings
   | (
       [
         $head.results[]
@@ -19,7 +18,7 @@ jq -e --argjson allowed "$allowed" --slurpfile ref "$ref_json_file" '
         $allowed[]
         | . as $id
         | [$head.results[] | select(.check_id == $id)] as $hits
-        | ($ceilings[$id] // 0) as $limit
+        | ([$ref[0].results[] | select(.check_id == $id)] | length) as $limit
         | select(($hits | length) > $limit)
         | "\($id): \($hits | length) > \($limit) (\($hits | map("\(.path):\(.start.line)") | join(", ")))"
       ]

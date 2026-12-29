@@ -1,7 +1,6 @@
 __pycache__/
 _site/
 build/
-.log/
 .DS_Store
 .idea/
 .claude/

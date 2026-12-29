@@ -2,7 +2,9 @@ rules:
   - id: no-primitive-leakage
     languages: [typescript]
     severity: ERROR
-    message: "Do not use raw primitives, type extraction workarounds, primitive coercions, or manual string parsing. Use a domain or contract type."
+    message: >-
+      Do not use raw primitives, type extraction workarounds, primitive coercions,
+      or manual string parsing. Use a domain or contract type.
     paths:
       include:
         - "**/src/**"

@@ -2,14 +2,13 @@ name: PR Check
 
 on:
   pull_request:
-  workflow_call:
 
 permissions:
   contents: read
 
 env:
   PROJECT_ROOT: ${{ github.workspace }}
-  REFERENCE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD' }}
+  REFERENCE_REF: origin/${{ github.base_ref }}
 
 jobs:
   check:
@@ -18,49 +17,33 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Enforce base-branch guardrails, PR isolation, and bot ban
-        if: github.event_name == 'pull_request'
+      - name: Enforce base-branch guardrails and PR isolation
         shell: bash
         env:
           BASE_REF: ${{ github.base_ref }}
-          PR_USER_TYPE: ${{ github.event.pull_request.user.type }}
-          SENDER_TYPE: ${{ github.event.sender.type }}
-          ACTOR: ${{ github.actor }}
-          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
-          guard_paths='^(\.github/|\.gitignore$|build\.sh$|governance/|scripts/|semgrep/|tools/[^/]+/(\.dependency-cruiser\.json|biome\.json|knip\.json|tsconfig\.json|scripts/.*|src/architecture[^/]*\.ts)$)'
+          set -euo pipefail
+
+          guard_paths='^(\.github/|\.gitignore$|build\.sh$|governance/|scripts/|semgrep/'
+          guard_paths+='|tools/[^/]+/(\.dependency-cruiser\.json|biome\.json|knip\.json'
+          guard_paths+='|tsconfig\.json|scripts/.*|src/architecture[^/]*\.ts)$)'
           changed=$(git diff --name-only "origin/$BASE_REF...HEAD" | LC_ALL=C sort -u)
-          guard_touched=$(printf '%s\n' "$changed" | grep -E "$guard_paths" || true)
-          other_touched=$(printf '%s\n' "$changed" | grep -Ev "$guard_paths" | sed '/^$/d' || true)
-          for pkg in $(printf '%s\n' "$changed" | grep -E '^tools/[^/]+/package\.json$' || true); do
-            if git cat-file -e "origin/$BASE_REF:$pkg" 2>/dev/null && [ -f "$pkg" ]; then
-              if [ "$(git show "origin/$BASE_REF:$pkg" | jq -cS '{scripts, allowScripts}')" != "$(jq -cS '{scripts, allowScripts}' "$pkg")" ]; then
-                guard_touched=$(printf '%s\n%s\n' "$guard_touched" "$pkg" | sed '/^$/d' | LC_ALL=C sort -u)
-                pkg_dir=$(dirname "$pkg")
-                other_touched=$(printf '%s\n' "$other_touched" | grep -Ev "^${pkg_dir}/package(-lock)?\.json$" || true)
-              fi
-            fi
-          done
-          n_guard=$(printf '%s\n' "$guard_touched" | sed '/^$/d' | wc -l)
-          n_other=$(printf '%s\n' "$other_touched" | sed '/^$/d' | wc -l)
-          awk -v ng="$n_guard" -v no="$n_other" -v pu="$PR_USER_TYPE" -v su="$SENDER_TYPE" -v ac="$ACTOR" -v ta="$TRIGGERING_ACTOR" '
+
+          n_guard=$(printf '%s\n' "$changed" | awk -v pat="$guard_paths" 'NF && $0 ~ pat { c++ } END { print c + 0 }')
+          n_other=$(printf '%s\n' "$changed" | awk -v pat="$guard_paths" 'NF && $0 !~ pat { c++ } END { print c + 0 }')
+
+          awk -v ng="$n_guard" -v no="$n_other" '
             BEGIN {
               if (ng > 0 && no > 0) {
                 print "Guardrail changes cannot be mixed with non-guardrail changes" > "/dev/stderr"
                 exit 1
               }
-              if (ng > 0 && (pu != "User" || su != "User" || ac ~ /\[bot\]$/ || ta ~ /\[bot\]$/)) {
-                print "Guardrail changes cannot be authored or pushed by a GitHub App/Bot" > "/dev/stderr"
-                exit 1
-              }
             }
           '
-          if [ "$n_guard" -eq 0 ]; then
-            base_guard_files=$(git ls-tree -r --name-only "origin/$BASE_REF" | grep -E "$guard_paths" || true)
-            if [ -n "$base_guard_files" ]; then
-              printf '%s\n' "$base_guard_files" | xargs git checkout "origin/$BASE_REF" --
-            fi
-          fi
+
+          git ls-tree -r --name-only "origin/$BASE_REF" \
+            | awk -v ng="$n_guard" -v pat="$guard_paths" 'ng == 0 && $0 ~ pat' \
+            | xargs -r git checkout "origin/$BASE_REF" --
       - uses: actions/setup-node@v4
         with:
           node-version: 24

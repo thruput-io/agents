@@ -27,7 +27,9 @@ rules:
   - id: no-effect-runner-outside-entrypoints
     languages: [typescript]
     severity: ERROR
-    message: "Run Effects only in CLI entry points, never inside domain, controller, codecs, adapters, persistence, or common client modules."
+    message: >-
+      Run Effects only in CLI entry points, never inside domain, controller,
+      codecs, adapters, persistence, or common client modules.
     paths:
       include:
         - "**/src/**"

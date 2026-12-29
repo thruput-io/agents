@@ -2,7 +2,11 @@ rules:
   - id: tell-dont-ask
     languages: [typescript]
     severity: ERROR
-    message: "Tell, don't ask: put domain behavior on encapsulated classes instead of unwrapping state or simulating switches via visitor/case interfaces, callback parameters, stored dispatch closures, closure-bag objects, or positional tuples."
+    message: >-
+      Tell, don't ask: put domain behavior on encapsulated classes instead of
+      unwrapping state or simulating switches via visitor/case interfaces,
+      callback parameters, stored dispatch closures, closure-bag objects, or
+      positional tuples.
     paths:
       include:
         - "**/src/domain/**"
@@ -172,7 +176,9 @@ rules:
   - id: no-case-dispatch-or-identity-unwrap
     languages: [typescript]
     severity: ERROR
-    message: "Do not pass case-handler callback objects or identity unwrappers ((x) => x) to extract data or branch outside domain objects; invoke a domain method instead."
+    message: >-
+      Do not pass case-handler callback objects or identity unwrappers ((x) => x)
+      to extract data or branch outside domain objects; invoke a domain method instead.
     paths:
       include:
         - "**/src/**"

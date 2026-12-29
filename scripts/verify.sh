@@ -24,16 +24,11 @@ find "$PROJECT_ROOT/schemas" -name '*.schema.json' \
 "${jsonschema[@]}" validate "$PROJECT_ROOT/schemas/governance/principles.schema.json" "$PROJECT_ROOT/skills/pr-review/rules/Principles.yaml" --resolve "$PROJECT_ROOT/schemas"
 "${jsonschema[@]}" validate "$PROJECT_ROOT/schemas/governance/definitions.schema.json" "$PROJECT_ROOT/skills/pr-review/rules/Definitions.yaml" --resolve "$PROJECT_ROOT/schemas"
 
-if [ -d "$PROJECT_ROOT/tools" ]; then
-  while IFS= read -r tool_verify; do
-    "$tool_verify"
-  done < <(find "$PROJECT_ROOT/tools" -maxdepth 3 -path '*/scripts/verify.sh' | LC_ALL=C sort)
-fi
+tool_verifiers=$(find "$PROJECT_ROOT" -maxdepth 4 -path "$PROJECT_ROOT/tools/*/scripts/verify.sh" | LC_ALL=C sort)
+test -z "$tool_verifiers" || printf '%s\n' "$tool_verifiers" | xargs -n1 bash
 
-if [ -f "$PROJECT_ROOT/skills/pr-review/package.json" ]; then
-  npm --prefix "$PROJECT_ROOT/skills/pr-review" ci --no-audit --no-fund
-  npm --prefix "$PROJECT_ROOT/skills/pr-review" run verify
-fi
+npm --prefix "$PROJECT_ROOT/skills/pr-review" ci --no-audit --no-fund
+npm --prefix "$PROJECT_ROOT/skills/pr-review" run verify
 npx --yes @agentplugins/cli@0.6.1 audit "$PROJECT_ROOT"
 
 "$PROJECT_ROOT/skills/pr-review/dist/bin/review-tool.mjs" -h
