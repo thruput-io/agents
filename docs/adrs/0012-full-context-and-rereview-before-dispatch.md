@@ -28,6 +28,10 @@ A [Verdict] evaluates [Full context]—the [Checkout] and [Surface] together wit
 
 5. **Cap thread reopening.** If a thread remains unsettled on a second revisit, the main agent **MUST NOT** reopen the thread again.
 
+6. **Break ping-pong cycles.** If a second fix on a thread changes code back toward a previously reviewed state and triggers (or would trigger) another violation of the same kind, the main agent **MUST** use dispute settlement to either favor one version as significantly better under the constitution or reject both versions and call for a redesign.
+
+7. **Finality and third-developer precedence.** Once the main agent settles a dispute or ping-pong cycle, no further objections are allowed except from a third [Developer] in the loop. A third [Developer] in the loop **ALWAYS** has highest precedence.
+
 [Verdict]: ../../rules/Definitions.yaml#verdict
 [Full context]: ../../rules/Definitions.yaml#full-context
 [Checkout]: ../../rules/Definitions.yaml#checkout
@@ -35,3 +39,4 @@ A [Verdict] evaluates [Full context]—the [Checkout] and [Surface] together wit
 [File]: ../../rules/Definitions.yaml#file
 [Verification code]: ../../rules/Definitions.yaml#verification-code
 [Change]: ../../rules/Definitions.yaml#change
+[Developer]: ../../rules/Definitions.yaml#developer
