@@ -9,10 +9,8 @@ import { ContextController } from "../../controller/sub/context-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
 import { ProgressController } from "../../controller/sub/progress-controller.ts";
 import type { Governance } from "../../domain/index.ts";
-import { contextStore } from "../../persistence/context-store.ts";
 import { loadGovernance } from "../../persistence/governance.ts";
-import { ledgerPersistence } from "../../persistence/persistance.ts";
-import { surfaceStore } from "../../persistence/surface-store.ts";
+import { sessionStores } from "../../persistence/session-stores.ts";
 import { AgentFactory } from "../../runtime/agent-factory.ts";
 import { readEnv } from "../common/env.ts";
 import { ProbeHandle } from "../common/probe-handle.ts";
@@ -36,11 +34,11 @@ const printed: Printed = await Effect.runPromise(
 				governance,
 				usage: probeUsage,
 			}),
-			context: ContextController.over(contextStore),
-			paging: PagingController.over(surfaceStore),
+			context: ContextController.over(sessionStores.contexts),
+			paging: PagingController.over(sessionStores.changes),
 			progress: ProgressController.over({
-				ledgers: ledgerPersistence,
-				surfaces: surfaceStore,
+				ledgers: sessionStores.ledgers,
+				surfaces: sessionStores.changes,
 				governance,
 				host,
 				subAgentOf: AgentFactory.subAgent,

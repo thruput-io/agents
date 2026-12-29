@@ -6,9 +6,12 @@ import type {
 	SurfaceFile,
 } from "../generated/domain/domain.g.ts";
 import { Anchor } from "./anchor.ts";
+import { DirectoryPath } from "./directory-path.ts";
 import { NoPage, NotValid } from "./errors.ts";
 import { Forward } from "./forward.ts";
+import { Session } from "./session.ts";
 import { Surface, type ValidAnchor } from "./surface.ts";
+import { TargetUrl } from "./target-url.ts";
 
 const fileA: SurfaceFile = {
 	path: "src/a.ts",
@@ -81,4 +84,25 @@ it("Surface.deliverPathsTo delivers frozen changed file paths in order", () => {
 		]),
 		[[true, true, { changedFiles: ["src/a.ts", "src/b.ts"] }]],
 	);
+});
+
+it("Surface.preparedFor binds session with changed file paths into PreparedReview", () => {
+	const session = Session.of(
+		Effect.runSync(DirectoryPath.from("/work/s1")),
+		TargetUrl.of("https://github.com/org/repo/pull/7"),
+	);
+	const surface = Surface.of([fileA, { ...fileA, path: "src/b.ts" }]);
+	const delivered: (readonly [Session, ChangedFilesManifestOutput])[] = [];
+	surface.preparedFor(session).deliverTo({
+		acceptPrepared: (
+			actualSession: Session,
+			changed: ChangedFilesManifestOutput,
+		): void => {
+			delivered.push([actualSession, changed]);
+		},
+	});
+
+	assert.deepEqual(delivered, [
+		[session, { changedFiles: ["src/a.ts", "src/b.ts"] }],
+	]);
 });
