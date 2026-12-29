@@ -3,7 +3,7 @@ references:
   - Definitions: ../../rules/Definitions.yaml
 ---
 
-# ADR 0012: Prepare Full Context and Re-Review State Before Dispatching Probes
+# ADR 0012: Review Lifecycle, Full Context, and Dispute Settlement
 
 ## Date
 
@@ -30,9 +30,11 @@ A [Verdict] evaluates [Full context]—the [Checkout] and [Surface] together wit
 
 6. **Break ping-pong cycles.** If a second fix on a thread changes code back toward a previously reviewed state and triggers (or would trigger) another violation of the same kind, the main agent **MUST** use dispute settlement to either favor one version as significantly better under the constitution or reject both versions and call for a redesign.
 
-7. **Finality and third-developer precedence.** Once the main agent settles a dispute or ping-pong cycle, no further objections are allowed except from a third [Developer] in the loop. A third [Developer] in the loop **ALWAYS** has highest precedence.
+7. **Finality of settled disputes.** Once the main agent settles a dispute or ping-pong cycle, no further objections are allowed except from a third [Developer] in the loop.
 
-[Verdict]: ../../rules/Definitions.yaml#verdict
+8. **Third-developer precedence.** A third [Developer] in the loop **ALWAYS** has highest precedence.
+
+[Verdict]: ../../rules/Definitions.yaml#verdictx
 [Full context]: ../../rules/Definitions.yaml#full-context
 [Checkout]: ../../rules/Definitions.yaml#checkout
 [Surface]: ../../rules/Definitions.yaml#surface
