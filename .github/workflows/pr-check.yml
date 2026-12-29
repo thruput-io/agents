@@ -2,7 +2,6 @@ name: PR Check
 
 on:
   pull_request:
-  workflow_call:
 
 permissions:
   contents: read
@@ -14,11 +13,21 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          node-version: 24
-      - run: "$PROJECT_ROOT/scripts/verify.sh"
+          fetch-depth: 0
+      - name: Enforce base-branch guardrails, PR isolation, and bot ban
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_USER_TYPE: ${{ github.event.pull_request.user.type }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: "$PROJECT_ROOT/scripts/isolate-pr-guardrails.sh"
+      - uses: ./.github/actions/verify
+        with:
+          reference_ref: origin/${{ github.base_ref }}
 
   build-site:
     uses: ./.github/workflows/build-site.yml

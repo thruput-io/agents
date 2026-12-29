@@ -1,0 +1,108 @@
+rules:
+  - id: no-declared-generics-in-domain
+    languages: [typescript]
+    severity: ERROR
+    message: "Do not declare generic type parameters in src/domain; model concrete domain types and methods."
+    paths:
+      include:
+        - "**/src/domain/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/src/generated/**"
+    patterns:
+      - pattern-either:
+          - pattern: |
+              class $C {
+                ...
+                private readonly $F: $GEN;
+                ...
+              }
+          - pattern: |
+              class $C {
+                ...
+                readonly $F: $GEN;
+                ...
+              }
+          - pattern: |
+              class $C {
+                ...
+                $F: $GEN;
+                ...
+              }
+          - pattern: |
+              class $C {
+                ...
+                $M(..., $P: $GEN, ...) { ... }
+                ...
+              }
+          - pattern: |
+              class $C {
+                ...
+                $M(...): $GEN { ... }
+                ...
+              }
+          - pattern: |
+              interface $I {
+                readonly $M: (..., $P: $GEN, ...) => $OUT;
+              }
+          - pattern: |
+              interface $I {
+                readonly $M: (...) => $GEN;
+              }
+          - pattern: |
+              interface $I {
+                $M(..., $P: $GEN, ...): $OUT;
+              }
+          - pattern: |
+              interface $I {
+                $M(...): $GEN;
+              }
+          - pattern: "(..., $P: $GEN, ...) => ..."
+          - pattern: "(...): $GEN => ..."
+          - pattern: "function $F(..., $P: $GEN, ...) { ... }"
+          - pattern: "function $F(...): $GEN { ... }"
+      - focus-metavariable: $GEN
+      - metavariable-regex:
+          metavariable: $GEN
+          regex: '^(?!(?:Error|Uint8Array|Promise|Date|Blob|Response|Request)$)[A-Z]\w*$'
+      - pattern-not-inside: |
+          interface $GEN {}
+          ...
+      - pattern-not-inside: |
+          ...
+          interface $GEN {}
+      - pattern-not-inside: |
+          class $GEN { ... }
+          ...
+      - pattern-not-inside: |
+          ...
+          class $GEN { ... }
+      - pattern-not-inside: |
+          type $GEN = $DEF
+          ...
+      - pattern-not-inside: |
+          ...
+          type $GEN = $DEF
+      - pattern-not-inside: |
+          const $GEN = ...
+          ...
+      - pattern-not-inside: |
+          ...
+          const $GEN = ...
+      - pattern-not-inside: |
+          import type { ..., $GEN, ... } from "$MOD"
+          ...
+      - pattern-not-inside: |
+          import { ..., $GEN, ... } from "$MOD"
+          ...
+      - pattern-not-inside: |
+          import type $GEN from "$MOD"
+          ...
+      - pattern-not-inside: |
+          import $GEN from "$MOD"
+          ...
+      - pattern-not-inside: |
+          import * as $GEN from "$MOD"
+          ...

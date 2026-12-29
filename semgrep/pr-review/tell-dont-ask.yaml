@@ -1,0 +1,198 @@
+rules:
+  - id: tell-dont-ask
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Tell, don't ask: put domain behavior on encapsulated classes instead of
+      unwrapping state or simulating switches via visitor/case interfaces,
+      callback parameters, stored dispatch closures, closure-bag objects, or
+      positional tuples.
+    paths:
+      include:
+        - "**/src/domain/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/src/generated/**"
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  interface $I {
+                    readonly $M1: (...) => $R;
+                    readonly $M2: (...) => $R;
+                  }
+              - pattern: |
+                  interface $I {
+                    $M1: (...) => $R;
+                    $M2: (...) => $R;
+                  }
+              - pattern: |
+                  interface $I {
+                    $M1(...): $R;
+                    $M2(...): $R;
+                  }
+          - pattern-not: |
+              interface $I {
+                readonly $M1: (...) => Effect.Effect<$A, $E>;
+                readonly $M2: (...) => Effect.Effect<$B, $F>;
+              }
+          - pattern-not: |
+              interface $I {
+                $M1: (...) => Effect.Effect<$A, $E>;
+                $M2: (...) => Effect.Effect<$B, $F>;
+              }
+          - pattern-not: |
+              interface $I {
+                $M1(...): Effect.Effect<$A, $E>;
+                $M2(...): Effect.Effect<$B, $F>;
+              }
+          - pattern-not-inside: |
+              interface $R {}
+              ...
+          - pattern-not-inside: |
+              ...
+              interface $R {}
+          - pattern-not-inside: |
+              class $R { ... }
+              ...
+          - pattern-not-inside: |
+              ...
+              class $R { ... }
+      - pattern: |
+          interface $I {
+            readonly $M: (..., $CB: (...) => $R, ...) => $OUT;
+          }
+      - pattern: |
+          interface $I {
+            $M: (..., $CB: (...) => $R, ...) => $OUT;
+          }
+      - pattern: |
+          interface $I {
+            $M(..., $CB: (...) => $R, ...): $OUT;
+          }
+      - pattern: "($P: { readonly $K: (...) => $R }) => ..."
+      - pattern: "($P: { $K: (...) => $R }) => ..."
+      - pattern: |
+          class $C {
+            ...
+            $M(..., $CB: (...) => $R, ...) { ... }
+            ...
+          }
+      - pattern: |
+          class $C {
+            ...
+            private readonly $F: (...) => $R;
+            ...
+          }
+      - pattern: |
+          class $C {
+            ...
+            readonly $F: (...) => $R;
+            ...
+          }
+      - pattern: |
+          class $C {
+            ...
+            $M(..., $CASES: $T, ...) {
+              ...
+              return $CASES.$B();
+            }
+            ...
+          }
+      - patterns:
+          - pattern: |
+              class $C {
+                ...
+                $M(..., $CASES: $T, ...) {
+                  ...
+                  return $CASES.$B(this.$F);
+                }
+                ...
+              }
+          - pattern-not: |
+              class $C {
+                ...
+                $M(..., $COLLAB: $T, ...): Effect.Effect<$OK, $ERR> {
+                  ...
+                  return $COLLAB.$B(this.$F);
+                }
+                ...
+              }
+          - pattern-not: |
+              class $C {
+                ...
+                $M(..., $COLLAB: $T, ...): boolean {
+                  ...
+                  return $COLLAB.$B(this.$F);
+                }
+                ...
+              }
+      - pattern: |
+          class $C {
+            ...
+            $M(..., $CASES: $T, ...) {
+              ...
+              return $CASES.$B(this.$F1, this.$F2, ...);
+            }
+            ...
+          }
+      - pattern: |
+          class $C {
+            ...
+            $M(..., $CASES: $T, ...) {
+              ...
+              if (...) {
+                ...
+                return $CASES.$B1(...);
+              }
+              ...
+              return $CASES.$B2(...);
+            }
+            ...
+          }
+      - pattern: "Object.freeze({ ..., $M: (...) => ..., ... })"
+      - pattern: "return { ..., $M: (...) => ..., ... };"
+      - pattern: "type $T = readonly [$A, $B]"
+      - pattern: "type $T = readonly [$A, $B, $C]"
+      - pattern: "type $T = readonly [$A, $B, $C, $D]"
+      - pattern: "type $T = [$A, $B]"
+      - pattern: "type $T = [$A, $B, $C]"
+      - pattern: "type $T = [$A, $B, $C, $D]"
+      - pattern: |
+          class $C {
+            ...
+            $M(...): readonly [$A, $B] { ... }
+            ...
+          }
+      - pattern: |
+          class $C {
+            ...
+            $M(...): readonly [$A, $B, $C] { ... }
+            ...
+          }
+
+  - id: no-case-dispatch-or-identity-unwrap
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Do not pass case-handler callback objects or identity unwrappers ((x) => x)
+      to extract data or branch outside domain objects; invoke a domain method instead.
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/*.integration-test.ts"
+        - "**/src/generated/**"
+        - "**/src/mock-server/**"
+    pattern-either:
+      - pattern: "$OBJ.$M(($X) => $X)"
+      - patterns:
+          - pattern: "$OBJ.$M(..., { ..., $K: (...) => ..., ... }, ...)"
+          - pattern-not: "Effect.$M(...)"
+          - pattern-not: "Object.freeze(...)"
+          - pattern-not: "z.codec(...)"

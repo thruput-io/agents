@@ -1,0 +1,20 @@
+name: Verify Repository
+description: Set up verification toolchain and run scripts/verify.sh
+
+inputs:
+  reference_ref:
+    description: Git reference used for ratcheted ceilings
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: 24
+    - shell: bash
+      run: pipx install semgrep
+    - shell: bash
+      env:
+        REFERENCE_REF: ${{ inputs.reference_ref }}
+      run: "$PROJECT_ROOT/scripts/verify.sh"

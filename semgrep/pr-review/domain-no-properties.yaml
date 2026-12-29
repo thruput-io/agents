@@ -1,0 +1,71 @@
+rules:
+  - id: domain-no-properties
+    languages: [typescript]
+    severity: ERROR
+    message: "Domain interfaces must not declare data properties; expose methods only."
+    paths:
+      include:
+        - "**/src/domain/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+    patterns:
+      - pattern-either:
+          - pattern: |
+              interface $I {
+                readonly $PROP: $TYPE;
+              }
+          - pattern: |
+              interface $I {
+                $PROP: $TYPE;
+              }
+      - pattern-not: |
+          interface $I {
+            readonly $PROP: (...) => $RET;
+          }
+      - pattern-not: |
+          interface $I {
+            $PROP: (...) => $RET;
+          }
+
+  - id: domain-exports-interfaces-only
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      The domain package entry point (src/domain/index.ts) may only export
+      interfaces/types (export type / export interface), never runtime values or classes.
+    paths:
+      include:
+        - "**/src/domain/index.ts"
+    pattern-either:
+      - pattern: "export const $X = ..."
+      - pattern: "export let $X = ..."
+      - pattern: "export var $X = ..."
+      - pattern: "export function $F(...) { ... }"
+      - pattern: "export class $C { ... }"
+      - pattern: "export default ..."
+      - pattern: "export { $X }"
+      - pattern: "export { $X, $Y, ... }"
+      - pattern: 'export * from "$MOD"'
+      - pattern: 'export * as $X from "$MOD"'
+
+  - id: no-domain-creation-in-controller
+    languages: [typescript]
+    severity: ERROR
+    message: "Controllers must never import runtime values from domain or codecs or instantiate domain objects."
+    paths:
+      include:
+        - "**/src/controller/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+    patterns:
+      - pattern-either:
+          - pattern: 'import { ... } from "$MOD"'
+          - pattern: 'import $X from "$MOD"'
+          - pattern: 'import * as $X from "$MOD"'
+      - pattern-not: 'import type { ... } from "$MOD"'
+      - pattern-not: 'import type $X from "$MOD"'
+      - metavariable-regex:
+          metavariable: $MOD
+          regex: '^(\.\./)+(domain|codecs)/'
