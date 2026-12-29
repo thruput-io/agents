@@ -1,7 +1,7 @@
 ---
 name: pr-review
 description: Reviews a GitHub or Azure DevOps pull request, or a change in a plain git repository, against the thruput-io rules bundled with this skill (published at https://thruput.se/agents/), and posts one review with inline comments on the correct lines. Probes every rule in boxed subagents via controllers, so the reviewing agent never decides a verdict, cites each violation by rule and published URL, and groups comments into one review where the host allows. Use when the user gives a PR URL or asks for a rules-driven PR review.
-compatibility: Requires node. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs use AZURE_DEVOPS_EXT_PAT; local git ranges require no external binaries.
+compatibility: Requires node and git. Private GitHub PRs use GH_TOKEN; Azure DevOps PRs use AZURE_DEVOPS_EXT_PAT.
 ---
 
 # PR Review Instructions
