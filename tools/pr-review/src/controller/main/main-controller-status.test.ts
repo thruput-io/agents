@@ -13,6 +13,11 @@ import type {
 	ThreadPersistence,
 } from "../../domain/index.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
+import {
+	manifestsOf,
+	sampleOpenThreads,
+} from "../../domain/review-threads.test-support.ts";
+import type { ReviewThreads } from "../../domain/review-threads.ts";
 import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { MainController } from "./main-controller.ts";
@@ -54,18 +59,19 @@ const unusedThreads: ThreadPersistence = {
 	read: () => Effect.fail(NotValid),
 	write: () => Effect.fail(NotValid),
 };
+const unusedLedgers: LedgerPersistence = {
+	readProbe: () => Effect.fail(NotValid),
+	writeProbe: () => Effect.fail(NotValid),
+	readAll: () => Effect.fail(NotValid),
+	readReview: () => Effect.fail(NotValid),
+};
 const statusCtrl = (readAll: LedgerPersistence["readAll"]): MainController =>
 	MainController.over({
 		host: unusedHost,
 		changes: unusedSurfaces,
 		contexts: unusedContexts,
 		threads: unusedThreads,
-		ledgers: {
-			readProbe: () => Effect.fail(NotValid),
-			writeProbe: () => Effect.fail(NotValid),
-			readAll,
-			readReview: () => Effect.fail(NotValid),
-		},
+		ledgers: { ...unusedLedgers, readAll },
 		governance,
 		reconciler: { reconcile: () => Effect.void },
 	});
@@ -84,5 +90,41 @@ it("status reports unjudged rules and fails with NotValid when unreadable", asyn
 	assert.deepEqual(
 		[pending, done, missing],
 		[[sessionDir, [sampleRule]], [sessionDir, []], NotValid],
+	);
+});
+
+it("reconcile reads threads, applies choice with host, and persists updated threads", async () => {
+	const session = Session.of(sessionDir, TargetUrl.of("/repo@a..b"));
+	const persisted: ReviewThreads[] = [];
+	const settledThread = {
+		status: "settled" as const,
+		id: "t-1",
+		ruleId: "No silent catch",
+		anchor: { file: "src/a.ts", line: 1 },
+	};
+	const ctrl = MainController.over({
+		host: unusedHost,
+		changes: unusedSurfaces,
+		contexts: unusedContexts,
+		threads: {
+			read: () => Effect.succeed(sampleOpenThreads),
+			write: (_s: Session, next: ReviewThreads) => {
+				persisted.push(next);
+				return Effect.succeed(next);
+			},
+		},
+		ledgers: unusedLedgers,
+		governance,
+		reconciler: { reconcile: () => Effect.void },
+	});
+	const updated = await Effect.runPromise(
+		ctrl.reconcile(session, {
+			applyTo: () => Effect.succeed({ threads: [settledThread] }),
+		}),
+	);
+
+	assert.deepEqual(
+		[persisted.length, manifestsOf(updated)],
+		[1, [{ threads: [settledThread] }]],
 	);
 });

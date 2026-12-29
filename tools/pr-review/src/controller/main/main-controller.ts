@@ -8,16 +8,19 @@ import type {
 	DirectoryPath,
 	Governance,
 	Host,
+	HostError,
 	LedgerPersistence,
 	NotReviewable,
 	NotStarted,
 	NotValid,
 	PackagedChange,
 	PreparedReview,
+	ReconciliationChoice,
 	ReviewThreads,
 	Rule,
 	Session,
 	ThreadPersistence,
+	UnknownFormat,
 } from "../../domain/index.ts";
 
 interface MainPorts {
@@ -68,6 +71,20 @@ class MainController {
 				this.ports.changes
 					.read(saved)
 					.pipe(Effect.map((surface) => surface.preparedFor(saved))),
+			),
+		);
+	}
+
+	reconcile(
+		session: Session,
+		choice: ReconciliationChoice,
+	): Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat> {
+		return this.ports.threads.read(session).pipe(
+			Effect.flatMap((threads: ReviewThreads) =>
+				threads.reconcile(session, choice, this.ports.host),
+			),
+			Effect.flatMap((next: ReviewThreads) =>
+				this.ports.threads.write(session, next),
 			),
 		);
 	}

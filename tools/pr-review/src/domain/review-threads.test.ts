@@ -3,14 +3,18 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import type {
 	LedgerAnchorOutput,
+	PendingThreadsManifestOutput,
 	ReviewThreadRecordOutput,
+	ThreadManifestOutput,
 } from "../generated/domain/domain.g.ts";
 import { Archive } from "./archive.ts";
-import { NotValid } from "./errors.ts";
+import { DirectoryPath } from "./directory-path.ts";
+import { HostError, NotValid } from "./errors.ts";
 import { PackagedChange } from "./packaged-change.ts";
 import { PriorReview } from "./prior-review.ts";
 import { manifestsOf } from "./review-threads.test-support.ts";
 import { ReviewThreads } from "./review-threads.ts";
+import { Session } from "./session.ts";
 import { TargetUrl } from "./target-url.ts";
 
 const LINE_A = 10;
@@ -142,5 +146,42 @@ it("PackagedChange delivers empty threads by default and delivers prior archive 
 	assert.deepEqual(
 		[collectPriorTrace(initial), collectPriorTrace(initial.withPrior(prior))],
 		[["threads:0"], [`prior:${LINE_C}`, "threads:1"]],
+	);
+});
+
+const pendingOf = (
+	threads: ReviewThreads,
+): readonly PendingThreadsManifestOutput[] => {
+	const out: PendingThreadsManifestOutput[] = [];
+	threads.deliverTo({
+		acceptThreads: (
+			_all: ThreadManifestOutput,
+			onlyPending: PendingThreadsManifestOutput,
+		): void => {
+			out.push(onlyPending);
+		},
+	});
+	return out;
+};
+
+it("ReviewThreads delivers pending subset and wraps reconciled manifests", async () => {
+	const mixed = ReviewThreads.of({
+		threads: [openRecord, closedRecord, settledRecord],
+	});
+	const session = Session.of(
+		Effect.runSync(DirectoryPath.from("/tmp/s")),
+		TargetUrl.of("/r@a..b"),
+	);
+	const updated = await Effect.runPromise(
+		mixed.reconcile(
+			session,
+			{ applyTo: () => Effect.succeed({ threads: [settledRecord] }) },
+			{ applyThreadOperation: () => Effect.fail(HostError) },
+		),
+	);
+
+	assert.deepEqual(
+		[pendingOf(mixed), manifestsOf(updated)],
+		[[{ threads: [openRecord, closedRecord] }], [{ threads: [settledRecord] }]],
 	);
 });
