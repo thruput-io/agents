@@ -1,38 +1,23 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import process from "node:process";
+import { join } from "node:path";
 import { test as it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	dispatchPayload,
 	FailureOutput,
+	fixtureRoot,
+	mainBin,
 	PreparedOutput,
 	preparePayload,
+	type Ran,
+	runBin,
+	served,
+	stubAgentBin,
 } from "./harness.integration-test.ts";
 
-interface Ran {
-	readonly exitCode: number | null;
-	readonly printed: string;
-	readonly complained: string;
-}
-
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const tool = join(root, "skills/pr-review/dist/bin/review-tool.mjs");
-const fixtureRoot = join(root, "build/pr-review-fixture/served");
-const served = `${join(fixtureRoot, "first-review.git")}@main..first-review`;
-
-const ran = (commandArguments: readonly string[]): Ran => {
-	const { status, stdout, stderr } = spawnSync(
-		process.execPath,
-		[tool, ...commandArguments],
-		{ encoding: "utf8" },
-	);
-
-	return { exitCode: status, printed: stdout, complained: stderr };
-};
+const ran = (commandArguments: readonly string[]): Ran =>
+	runBin(mainBin, commandArguments);
 
 const emptyWorkdir = (): string =>
 	mkdtempSync(join(tmpdir(), "integration-main-"));
@@ -45,12 +30,17 @@ const failureOf = ({
 	FailureOutput.parse(JSON.parse(printed)).failure,
 ];
 
-it("help answers the two commands of the main agent", () => {
+it("help answers prepare, dispatch, and status commands of the main agent", () => {
 	const { exitCode, printed } = ran(["-h"]);
 
 	assert.deepEqual(
-		[exitCode, printed.includes('"prepare":'), printed.includes('"status":')],
-		[0, true, true],
+		[
+			exitCode,
+			printed.includes('"prepare":'),
+			printed.includes('"dispatch":'),
+			printed.includes('"status":'),
+		],
+		[0, true, true, true],
 	);
 });
 
@@ -89,28 +79,63 @@ it("status for a session that cannot be read is not valid", () => {
 	assert.deepEqual(failureOf(ran(["status", "none"])), [1, "notValid"]);
 });
 
-it("dispatch fails with notStarted and details when the spawn executable does not exist", () => {
-	const prep = PreparedOutput.parse(
-		JSON.parse(
-			ran(["prepare", preparePayload(served, emptyWorkdir())]).printed,
-		),
-	);
-	const result = ran([
-		"dispatch",
-		dispatchPayload(prep.session, [], "/nonexistent/probe-agent"),
-	]);
-
-	assert.deepEqual(
-		[failureOf(result), result.printed.includes('"details":')],
-		[[1, "notStarted"], true],
-	);
-});
-
-it("prepare answers session, checkout, and changedFiles without spawning probes", () => {
-	const { exitCode, printed } = ran([
+it("prepare unpacks checkout and changedFiles without spawning any probe", () => {
+	const prepareResult = ran([
 		"prepare",
 		preparePayload(served, emptyWorkdir()),
 	]);
+	const prepared = PreparedOutput.parse(JSON.parse(prepareResult.printed));
 
-	assert.deepEqual([exitCode, printed.includes('"checkout":')], [0, true]);
+	assert.deepEqual(
+		[
+			prepareResult.exitCode,
+			readdirSync(prepared.session).sort(),
+			prepared.checkout,
+			prepared.changedFiles,
+		],
+		[
+			0,
+			["context.yaml", "repo"],
+			join(prepared.session, "repo"),
+			["src/Orders/OrderService.cs", "src/Orders/PaymentClient.cs"],
+		],
+	);
+});
+
+const prepareFreshSession = (): string =>
+	PreparedOutput.parse(
+		JSON.parse(
+			ran(["prepare", preparePayload(served, emptyWorkdir())]).printed,
+		),
+	).session;
+
+it("dispatch rejects invalid contextFiles and missing executables, and succeeds with valid spawn", () => {
+	const session = prepareFreshSession();
+	const badEscape = ran([
+		"dispatch",
+		dispatchPayload(session, ["../outside.cs"], stubAgentBin()),
+	]);
+	const badMissing = ran([
+		"dispatch",
+		dispatchPayload(session, ["src/Missing.cs"], stubAgentBin()),
+	]);
+	const badSpawn = ran([
+		"dispatch",
+		dispatchPayload(session, [], "/nonexistent/probe-agent"),
+	]);
+	const okDispatch = ran([
+		"dispatch",
+		dispatchPayload(session, [], stubAgentBin()),
+	]);
+
+	assert.deepEqual(
+		[
+			failureOf(badEscape),
+			failureOf(badMissing),
+			failureOf(badSpawn),
+			badSpawn.printed.includes('"details":'),
+			okDispatch.exitCode,
+		],
+		[[1, "notValid"], [1, "notValid"], [1, "notStarted"], true, 0],
+	);
 });
