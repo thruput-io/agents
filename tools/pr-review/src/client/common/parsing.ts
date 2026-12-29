@@ -72,6 +72,25 @@ const jsonParsedBy = <Shape>(
 		Effect.flatMap((value) => parsedBy(shape, value)),
 	);
 
+const namedRequest = <Shape, Domain, Err>(
+	shape: z.ZodType<Shape> & { readonly shape: object },
+	decode: (raw: Effect.Effect<Shape, Error>) => Effect.Effect<Domain, Err>,
+	given: Arguments,
+): Effect.Effect<Domain, Err> => decode(namedBy(shape, given));
+
+const jsonRequest = <Shape, Domain, Err>(
+	shape: z.ZodType<Shape>,
+	decode: (raw: Effect.Effect<Shape, Error>) => Effect.Effect<Domain, Err>,
+	given: Arguments,
+): Effect.Effect<Domain, Err> => decode(jsonParsedBy(shape, given));
+
+const encodedAnswer = <Domain, DomainErr, Ok, Fail>(
+	encode: (
+		outcome: Effect.Effect<Domain, DomainErr>,
+	) => Effect.Effect<Ok, Fail>,
+	outcome: Effect.Effect<Domain, DomainErr>,
+): Effect.Effect<Ok, Fail> => encode(outcome);
+
 export type { CommandName } from "../../generated/client/review-tool.g.ts";
 export type { Arguments };
-export { jsonParsedBy, namedBy, parsedBy };
+export { encodedAnswer, jsonRequest, namedRequest, parsedBy };

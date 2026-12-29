@@ -32,7 +32,12 @@ import {
 	ReportBody,
 	RulesBody,
 } from "../../generated/client/review-tool-probe.g.ts";
-import { type Arguments, jsonParsedBy, namedBy, parsedBy } from "./parsing.ts";
+import {
+	type Arguments,
+	jsonRequest,
+	namedRequest,
+	parsedBy,
+} from "./parsing.ts";
 import type { ProbeHandle } from "./probe-handle.ts";
 
 interface CommandLine {
@@ -61,22 +66,22 @@ const commandLineOf = (given: Arguments): Effect.Effect<CommandLine, Error> => {
 const prepareCommandOf = (
 	commandArguments: Arguments,
 ): Effect.Effect<readonly [Session, SpawnSpec], NotValid | WorkdirFailed> =>
-	decodePrepare(jsonParsedBy(PrepareBody, commandArguments));
+	jsonRequest(PrepareBody, decodePrepare, commandArguments);
 
 const statusCommandOf = (
 	commandArguments: Arguments,
 ): Effect.Effect<Session, NotValid> =>
-	decodeStatus(namedBy(StatusBody, commandArguments));
+	namedRequest(StatusBody, decodeStatus, commandArguments);
 
 const instructionsCommandOf = (
 	probeHandle: ProbeHandle,
 ): Effect.Effect<readonly [Probe, Session], NotValid> =>
-	decodeInstructions(namedBy(InstructionsBody, [probeHandle.toArg()]));
+	namedRequest(InstructionsBody, decodeInstructions, [probeHandle.toArg()]);
 
 const rulesCommandOf = (
 	probeHandle: ProbeHandle,
 ): Effect.Effect<readonly [Probe, Session], NotValid> =>
-	decodeRules(namedBy(RulesBody, [probeHandle.toArg()]));
+	namedRequest(RulesBody, decodeRules, [probeHandle.toArg()]);
 
 const pageCommandOf = (
 	probeHandle: ProbeHandle,
@@ -84,13 +89,20 @@ const pageCommandOf = (
 ): Effect.Effect<
 	readonly [readonly [Probe, Session], readonly Forward[]],
 	NotValid
-> => decodePage(namedBy(PageBody, [probeHandle.toArg(), ...commandArguments]));
+> =>
+	namedRequest(PageBody, decodePage, [
+		probeHandle.toArg(),
+		...commandArguments,
+	]);
 
 const defineCommandOf = (
 	probeHandle: ProbeHandle,
 	commandArguments: Arguments,
 ): Effect.Effect<readonly [readonly [Probe, Session], Term], NotValid> =>
-	decodeDefine(namedBy(DefineBody, [probeHandle.toArg(), ...commandArguments]));
+	namedRequest(DefineBody, decodeDefine, [
+		probeHandle.toArg(),
+		...commandArguments,
+	]);
 
 const ackCommandOf = (
 	probeHandle: ProbeHandle,
@@ -101,7 +113,8 @@ const ackCommandOf = (
 		Effect.Effect<AcknowledgementSentence, NotValid>,
 	],
 	NotValid
-> => decodeAck(namedBy(AckBody, [probeHandle.toArg(), ...commandArguments]));
+> =>
+	namedRequest(AckBody, decodeAck, [probeHandle.toArg(), ...commandArguments]);
 
 const reportCommandOf = (
 	probeHandle: ProbeHandle,
@@ -112,7 +125,7 @@ const reportCommandOf = (
 > =>
 	Effect.all([
 		instructionsCommandOf(probeHandle),
-		decodeReport(jsonParsedBy(ReportBody, commandArguments)),
+		jsonRequest(ReportBody, decodeReport, commandArguments),
 	]);
 
 export type { Arguments } from "./parsing.ts";

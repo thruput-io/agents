@@ -28,6 +28,7 @@ import {
 	reportCommandOf,
 	rulesCommandOf,
 } from "../common/command-line.ts";
+import { encodedAnswer } from "../common/parsing.ts";
 import type { ProbeHandle } from "../common/probe-handle.ts";
 import type { Commands } from "../common/runner.ts";
 
@@ -62,7 +63,8 @@ const briefingCommands = (
 	briefing: BriefingActions,
 ): Commands => ({
 	instructions: (): Answered =>
-		encodeInstructions(
+		encodedAnswer(
+			encodeInstructions,
 			instructionsCommandOf(probeHandle).pipe(
 				Effect.flatMap((probe: readonly [Probe, Session]) =>
 					briefing.instructions(probe),
@@ -70,7 +72,8 @@ const briefingCommands = (
 			),
 		),
 	rules: (): Answered =>
-		encodeRules(
+		encodedAnswer(
+			encodeRules,
 			rulesCommandOf(probeHandle).pipe(
 				Effect.flatMap((probe: readonly [Probe, Session]) =>
 					briefing.rules(probe),
@@ -78,7 +81,8 @@ const briefingCommands = (
 			),
 		),
 	define: (commandArguments: Arguments): Answered =>
-		encodeDefine(
+		encodedAnswer(
+			encodeDefine,
 			defineCommandOf(probeHandle, commandArguments).pipe(
 				Effect.flatMap((pair) => briefing.define(pair[1])),
 			),
@@ -90,7 +94,8 @@ const pagingCommands = (
 	paging: PagingActions,
 ): Commands => ({
 	page: (commandArguments: Arguments): Answered =>
-		encodePage(
+		encodedAnswer(
+			encodePage,
 			pageCommandOf(probeHandle, commandArguments).pipe(
 				Effect.flatMap(([probe, steps]) => paging.page(probe[1], steps)),
 			),
@@ -99,19 +104,20 @@ const pagingCommands = (
 
 const progressCommands = (
 	probeHandle: ProbeHandle,
-	{ briefing, progress }: Pick<SubControllers, "briefing" | "progress">,
+	controllers: Pick<SubControllers, "briefing" | "progress">,
 ): Commands => ({
 	ack: (commandArguments: Arguments): Answered =>
-		encodeAck(
+		encodedAnswer(
+			encodeAck,
 			ackCommandOf(probeHandle, commandArguments).pipe(
 				Effect.flatMap(
-					([probe, sent]): Standing =>
-						sent.pipe(
+					(pair): Standing =>
+						pair[1].pipe(
 							Effect.matchEffect({
-								onSuccess: (): Standing => progress.ack(probe),
+								onSuccess: (): Standing => controllers.progress.ack(pair[0]),
 								onFailure: (): Standing =>
-									briefing
-										.instructions(probe)
+									controllers.briefing
+										.instructions(pair[0])
 										.pipe(Effect.flatMap((told) => Effect.fail(told))),
 							}),
 						),
@@ -119,9 +125,10 @@ const progressCommands = (
 			),
 		),
 	report: (commandArguments: Arguments): Answered =>
-		encodeReport(
+		encodedAnswer(
+			encodeReport,
 			reportCommandOf(probeHandle, commandArguments).pipe(
-				Effect.flatMap(([probe, verdict]) => progress.report(probe, verdict)),
+				Effect.flatMap((pair) => controllers.progress.report(pair[0], pair[1])),
 			),
 		),
 });
