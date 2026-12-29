@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Effect } from "effect";
 import git from "isomorphic-git";
@@ -17,17 +16,19 @@ import {
 	type RequestedContextOutput,
 } from "../generated/domain/domain.g.ts";
 import { LINE_CONTENT } from "./file-surface-diff.ts";
+import { readSessionPayload, writeAtomicPayload } from "./session-yaml.ts";
 
 const writeManifest = async (
 	session: Session,
 	manifest: FullContextManifest,
 ): Promise<FullContextManifestOutput> => {
 	const validated = FullContextManifest.decode(manifest);
-	const dir = session.directory().format((rawPath) => resolve(rawPath));
-	const tmpFile = resolve(dir, checkout.contextTmpFile);
-	const destFile = resolve(dir, checkout.contextFile);
-	await writeFile(tmpFile, stringify(validated));
-	await rename(tmpFile, destFile);
+	const dir = session.directory();
+	await writeAtomicPayload(
+		dir.child(checkout.contextFile),
+		dir.child(checkout.contextTmpFile),
+		new Response(stringify(validated)),
+	);
 	return validated;
 };
 
@@ -38,10 +39,10 @@ const initializeContext = async (session: Session): Promise<void> => {
 const readRawManifest = async (
 	session: Session,
 ): Promise<FullContextManifestOutput> => {
-	const dir = session.directory().format((rawPath) => resolve(rawPath));
-	const bytes = await readFile(resolve(dir, checkout.contextFile));
-	const rawText = await new Response(bytes).text();
-	return FullContextManifest.decode(parseYaml(rawText));
+	const payload = await readSessionPayload(
+		session.directory().child(checkout.contextFile),
+	);
+	return FullContextManifest.decode(parseYaml(await payload.text()));
 };
 
 const writeSelected = async (

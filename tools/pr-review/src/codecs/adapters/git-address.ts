@@ -70,7 +70,7 @@ function decode(
 		Effect.flatMap(() =>
 			Archive.loadPair(first, () => Effect.tryPromise(load)),
 		),
-		Effect.map(PackagedChange.fromPair),
+		Effect.map((triple) => PackagedChange.of(triple[0], triple[1], triple[2])),
 	);
 }
 

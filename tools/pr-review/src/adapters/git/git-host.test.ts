@@ -13,6 +13,7 @@ import { RuleId } from "../../domain/rule-id.ts";
 import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { Clean } from "../../domain/verdict.ts";
+import { snapshotsOf } from "../shared/host-fetch.test-support.ts";
 import { GitHost } from "./git-host.ts";
 
 type GitClient = Parameters<typeof GitHost.create>[0];
@@ -50,32 +51,32 @@ const recordingClient = (asked: Recorded[]): GitClient => ({
 	},
 });
 
+const bytesOf = (archive: Archive): readonly number[] =>
+	archive.readBytes((bytes: Uint8Array) => [...bytes]);
+
 it("get change checks the local repo and packs base and head zip archives without diffing", async () => {
 	const asked: Recorded[] = [];
 	const packaged = await Effect.runPromise(
 		getChange(recordingClient(asked), url),
 	);
-	const [readUrl, baseArchive, headArchive] = packaged.archives((pair) => pair);
-
-	assert.deepEqual(
-		[
-			asked,
+	const projected = snapshotsOf(packaged).map(
+		([readUrl, baseArchive, headArchive]) => [
 			readUrl,
 			baseArchive instanceof Archive,
 			headArchive instanceof Archive,
-			baseArchive.readBytes((bytes) => [...bytes]),
-			headArchive.readBytes((bytes) => [...bytes]),
+			bytesOf(baseArchive),
+			bytesOf(headArchive),
 		],
+	);
+
+	assert.deepEqual(
+		[asked, projected],
 		[
 			[
 				[repoPath, ["main", "feature"]],
 				[repoPath, ["main", "feature"]],
 			],
-			url,
-			true,
-			true,
-			[...baseBytes],
-			[...headBytes],
+			[[url, true, true, [...baseBytes], [...headBytes]]],
 		],
 	);
 });
