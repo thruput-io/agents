@@ -9,15 +9,70 @@ permissions:
 
 env:
   PROJECT_ROOT: ${{ github.workspace }}
+  REFERENCE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD' }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Enforce base-branch guardrails, PR isolation, and bot ban
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_USER_TYPE: ${{ github.event.pull_request.user.type }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          guard_paths='^(\.github/|\.gitignore$|build\.sh$|governance/|scripts/|semgrep/|tools/pr-review/(\.dependency-cruiser\.json|biome\.json|knip\.json|tsconfig\.json|scripts/.*|src/architecture[^/]*\.ts)$)'
+          changed=$(git diff --name-only "origin/$BASE_REF...HEAD" | LC_ALL=C sort -u)
+          pkg_scripts_changed=0
+          if git cat-file -e "origin/$BASE_REF:tools/pr-review/package.json" 2>/dev/null && [ -f tools/pr-review/package.json ]; then
+            if [ "$(git show "origin/$BASE_REF:tools/pr-review/package.json" | jq -cS '{scripts, allowScripts}')" != "$(jq -cS '{scripts, allowScripts}' tools/pr-review/package.json)" ]; then
+              pkg_scripts_changed=1
+            fi
+          fi
+          guard_touched=$(printf '%s\n' "$changed" | grep -E "$guard_paths" || true)
+          other_touched=$(printf '%s\n' "$changed" | grep -Ev "$guard_paths" | sed '/^$/d' || true)
+          if [ "$pkg_scripts_changed" -eq 1 ]; then
+            guard_touched=$(printf '%s\n%s\n' "$guard_touched" "tools/pr-review/package.json" | sed '/^$/d' | LC_ALL=C sort -u)
+            other_touched=$(printf '%s\n' "$other_touched" | grep -Ev '^tools/pr-review/package(-lock)?\.json$' || true)
+          fi
+          n_guard=$(printf '%s\n' "$guard_touched" | sed '/^$/d' | wc -l)
+          n_other=$(printf '%s\n' "$other_touched" | sed '/^$/d' | wc -l)
+          awk -v ng="$n_guard" -v no="$n_other" -v pu="$PR_USER_TYPE" -v su="$SENDER_TYPE" -v ac="$ACTOR" -v ta="$TRIGGERING_ACTOR" '
+            BEGIN {
+              if (ng > 0 && no > 0) {
+                print "Guardrail changes cannot be mixed with non-guardrail changes" > "/dev/stderr"
+                exit 1
+              }
+              if (ng > 0 && (pu != "User" || su != "User" || ac ~ /\[bot\]$/ || ta ~ /\[bot\]$/)) {
+                print "Guardrail changes cannot be authored or pushed by a GitHub App/Bot" > "/dev/stderr"
+                exit 1
+              }
+            }
+          '
+          if [ "$n_guard" -eq 0 ]; then
+            git checkout "origin/$BASE_REF" -- \
+              .gitignore build.sh governance scripts semgrep \
+              tools/pr-review/.dependency-cruiser.json \
+              tools/pr-review/biome.json \
+              tools/pr-review/knip.json \
+              tools/pr-review/tsconfig.json \
+              tools/pr-review/scripts \
+              tools/pr-review/src/architecture.ts \
+              tools/pr-review/src/architecture.test.ts \
+              tools/pr-review/src/architecture-codecs.test.ts \
+              tools/pr-review/src/architecture-separation.test.ts
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: pipx install semgrep
       - run: "$PROJECT_ROOT/scripts/verify.sh"
 
   build-site:

@@ -23,6 +23,9 @@
       "$ref": "#/$defs/DefineResponse"
     },
     {
+      "$ref": "#/$defs/DefineContextSuccess"
+    },
+    {
       "$ref": "#/$defs/PageResponse"
     },
     {
@@ -89,6 +92,27 @@
         "depth": {
           "type": "integer",
           "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "DefineContextCommand": {
+      "description": "CLI arguments to review-tool-probe define context <context-file-url>",
+      "type": "object",
+      "required": [
+        "command",
+        "kind",
+        "url"
+      ],
+      "properties": {
+        "command": {
+          "const": "define"
+        },
+        "kind": {
+          "const": "context"
+        },
+        "url": {
+          "$ref": "change.schema.json#/$defs/ContextFileUrl"
         }
       },
       "additionalProperties": false
@@ -298,6 +322,9 @@
           "$ref": "#/$defs/DefineCommand"
         },
         {
+          "$ref": "#/$defs/DefineContextCommand"
+        },
+        {
           "$ref": "#/$defs/InspectCommand"
         },
         {
@@ -366,6 +393,23 @@
         },
         "definitions": {
           "$ref": "../governance/definitions.schema.json#/properties/definitions"
+        }
+      },
+      "additionalProperties": false
+    },
+    "DefineContextSuccess": {
+      "description": "Returned by review-tool-probe define context <context-file-url> with the requested context file",
+      "type": "object",
+      "required": [
+        "success",
+        "context"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "context": {
+          "$ref": "change.schema.json#/$defs/ContextFile"
         }
       },
       "additionalProperties": false

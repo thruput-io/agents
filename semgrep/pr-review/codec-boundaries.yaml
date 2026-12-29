@@ -1,0 +1,61 @@
+rules:
+  - id: no-inline-object-type-in-codecs
+    languages: [typescript]
+    severity: ERROR
+    message: "Codecs translate one contract type and one domain type without inventing inline object types in signatures."
+    paths:
+      include:
+        - "**/src/codecs/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+    pattern-regex: '(?:[:<,|&]\s*\{\s*readonly\b|\}\s*:\s*\{)'
+
+  - id: single-export-per-client-codec
+    languages: [typescript]
+    severity: ERROR
+    message: "A client command codec exports exactly one codec function."
+    paths:
+      include:
+        - "**/src/codecs/main/**"
+        - "**/src/codecs/sub/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+    pattern-regex: '^export\s*\{\s*[A-Za-z0-9_]+\s*,'
+
+  - id: no-effect-runner-outside-entrypoints
+    languages: [typescript]
+    severity: ERROR
+    message: "Run Effects only in CLI entry points, never inside domain, controller, codecs, adapters, persistence, or common client modules."
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/*.integration-test.ts"
+        - "**/src/client/main/review-tool.ts"
+        - "**/src/client/sub/review-tool-probe.ts"
+        - "**/src/generated/**"
+        - "**/src/mock-server/**"
+    pattern-either:
+      - pattern: "Effect.runSync(...)"
+      - pattern: "Effect.runPromise(...)"
+
+  - id: no-partial-host-adapter
+    languages: [typescript]
+    severity: ERROR
+    message: "Host adapters must implement the full Host interface, never Pick/Omit/Partial."
+    paths:
+      include:
+        - "**/src/adapters/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+    pattern-either:
+      - pattern: "class $C implements Pick<Host, $K> { ... }"
+      - pattern: "class $C implements Omit<Host, $K> { ... }"
+      - pattern: "class $C implements Partial<Host> { ... }"

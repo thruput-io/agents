@@ -297,8 +297,8 @@
       "description": "What the dead-code probe does, said to the probe itself",
       "const": "Probe the pull request in review against every rule in ruleset.rules and report one row per rule. These rules ask what the change leaves behind, and finding what it left dead is your task: search the repository at checkout. Outside the surface, report only code this pull request makes dead: a symbol whose last caller it removes, or a branch it makes unreachable. Omit idToReportViolationOn on such a finding, name the dead code by file and line in the observation, and name in evidence the surface line that killed it"
     },
-    "DeadCodePermissions": {
-      "description": "The tool permissions granted to the dead-code probe, which bound its task",
+    "RepoReadPermissions": {
+      "description": "The tool permissions granted to repository-reading probes, which bound their task",
       "type": "array",
       "minItems": 5,
       "maxItems": 5,
@@ -320,6 +320,10 @@
         }
       ],
       "items": false
+    },
+    "DeadCodePermissions": {
+      "description": "The tool permissions granted to the dead-code probe, which bound its task",
+      "$ref": "#/$defs/RepoReadPermissions"
     },
     "DeadCodeKind": {
       "const": "dead-code"
@@ -372,27 +376,7 @@
     },
     "ContextPermissions": {
       "description": "The tool permissions granted to the context probe, which bound its task",
-      "type": "array",
-      "minItems": 5,
-      "maxItems": 5,
-      "prefixItems": [
-        {
-          "const": "Read"
-        },
-        {
-          "const": "Grep"
-        },
-        {
-          "const": "Glob"
-        },
-        {
-          "const": "Find"
-        },
-        {
-          "$ref": "#/$defs/ProbeBashPermission"
-        }
-      ],
-      "items": false
+      "$ref": "#/$defs/RepoReadPermissions"
     },
     "ContextKind": {
       "const": "context"

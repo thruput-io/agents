@@ -1,0 +1,15 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "pr-review definitions",
+		"version": "0.0.0"
+	},
+	"paths": {},
+	"components": {
+		"schemas": {
+			"Definitions": {
+				"$ref": "https://thruput.se/agents/schemas/governance/definitions.schema.json"
+			}
+		}
+	}
+}

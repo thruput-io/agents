@@ -1,0 +1,60 @@
+{
+	"$schema": "https://raw.githubusercontent.com/sverweij/dependency-cruiser/main/src/schema/configuration.schema.json",
+	"forbidden": [
+		{
+			"name": "no-circular",
+			"severity": "error",
+			"from": {},
+			"to": {
+				"circular": true
+			}
+		},
+		{
+			"name": "not-to-unresolvable",
+			"severity": "error",
+			"from": {},
+			"to": {
+				"couldNotResolve": true
+			}
+		},
+		{
+			"name": "no-orphans",
+			"severity": "error",
+			"from": {
+				"orphan": true,
+				"pathNot": [
+					"^src/generated/",
+					"^src/client/main/review-tool\\.ts$",
+					"^src/client/sub/review-tool-probe\\.ts$"
+				]
+			},
+			"to": {}
+		},
+		{
+			"name": "stable-dependencies",
+			"severity": "warn",
+			"from": {
+				"pathNot": "^src/generated/"
+			},
+			"to": {
+				"pathNot": "^src/generated/",
+				"moreUnstable": true
+			}
+		}
+	],
+	"options": {
+		"doNotFollow": {
+			"path": "(^|/)node_modules/|^src/generated/"
+		},
+		"exclude": {
+			"path": "(\\.(test|narrow-test|test-support)|^src/architecture)\\.ts$"
+		},
+		"enhancedResolveOptions": {
+			"exportsFields": ["exports"],
+			"conditionNames": ["import", "types", "node", "default"],
+			"mainFields": ["module", "main", "types", "typings"]
+		},
+		"metrics": true,
+		"parser": "swc"
+	}
+}
