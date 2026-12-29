@@ -13,6 +13,7 @@ import type {
 	NotStarted,
 	NotValid,
 	PackagedChange,
+	PreparedReview,
 	Rule,
 	Session,
 } from "../../domain/index.ts";
@@ -55,14 +56,15 @@ class MainController {
 
 	prepare(
 		session: Session,
-		agentsProvider: AgentsProvider,
-	): Effect.Effect<Session, NotReviewable | NotStarted> {
+	): Effect.Effect<PreparedReview, NotReviewable | NotValid> {
 		return this.ports.host.getChange(session.targetUrl()).pipe(
 			Effect.flatMap((packaged: PackagedChange) =>
 				this.ports.changes.write(session, packaged),
 			),
 			Effect.flatMap((saved: Session) =>
-				spawnProbes(saved, agentsProvider, this.ports.governance),
+				this.ports.changes
+					.read(saved)
+					.pipe(Effect.map((surface) => surface.preparedFor(saved))),
 			),
 		);
 	}

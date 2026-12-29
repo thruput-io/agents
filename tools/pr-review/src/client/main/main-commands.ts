@@ -28,9 +28,7 @@ const mainCommands = (
 		encodedAnswer(
 			encodePrepare,
 			prepareCommandOf(commandArguments).pipe(
-				Effect.flatMap(([session, spawn]) =>
-					controller.prepare(session, agentsFor(spawn)),
-				),
+				Effect.flatMap((session) => controller.prepare(session)),
 			),
 		),
 	dispatch: (commandArguments: Arguments): Effect.Effect<Answer, Answer> =>

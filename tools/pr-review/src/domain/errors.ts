@@ -135,11 +135,7 @@ const NoPage = DomainError.of(
 type NoPage = typeof NoPage;
 
 type HostErrorResponse = UnknownFormat | TooLarge | Refused | HostError;
-type PrepareErrorResponse =
-	| HostErrorResponse
-	| NotValid
-	| WorkdirFailed
-	| NotStarted;
+type PrepareErrorResponse = HostErrorResponse | NotValid | WorkdirFailed;
 type DispatchErrorResponse = NotValid | NotStarted;
 type StatusErrorResponse = NotValid;
 type LookupErrorResponse = NotValid;

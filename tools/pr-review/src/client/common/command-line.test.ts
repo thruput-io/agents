@@ -9,10 +9,12 @@ import { NotValid } from "../../domain/errors.ts";
 import { Session } from "../../domain/session.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { Term } from "../../domain/term.ts";
+import type { RequestedContextOutput } from "../../generated/domain/domain.g.ts";
 import {
 	ackCommandOf,
 	commandLineOf,
 	defineCommandOf,
+	dispatchCommandOf,
 	prepareCommandOf,
 	rulesCommandOf,
 	statusCommandOf,
@@ -42,25 +44,43 @@ const spawnJson = [
 ].join("");
 
 const prepareJson = (url: string, workdir: string): string =>
-	`{"url":"${url}","workdir":"${workdir}","spawn":${spawnJson}}`;
+	`{"url":"${url}","workdir":"${workdir}"}`;
+
+const dispatchJson = (session: string): string =>
+	`{"session":"${session}","contextFiles":["src/caller.ts"],"spawn":${spawnJson}}`;
 
 const workPath = "/work/s__%2Frepo%40a..b";
 const workSession = Effect.runSync(Session.from(workPath));
 
-it("the arguments of prepare give the target URL, workdir, and spawn template", () => {
+it("the arguments of prepare decode target URL and workdir", () => {
 	const dir = mkdtempSync(join(tmpdir(), "cmd-prepare-"));
-	const [session, spawn] = Effect.runSync(
+	const prepared = Effect.runSync(
 		prepareCommandOf([prepareJson("https://host.test/change", dir)]),
 	);
 
 	assert.deepEqual(
 		[
-			session.targetUrl(),
-			session.directory().format((p) => p.startsWith(dir)),
-			spawn.template[0],
-			spawn.models.fast,
+			prepared.targetUrl(),
+			prepared.directory().format((p) => p.startsWith(dir)),
 		],
-		[TargetUrl.of("https://host.test/change"), true, "claude", "sonnet"],
+		[TargetUrl.of("https://host.test/change"), true],
+	);
+});
+
+it("the arguments of dispatch decode session, contextFiles, and spawn", () => {
+	const [dispatched, selection, spawn] = Effect.runSync(
+		dispatchCommandOf([dispatchJson(workPath)]),
+	);
+	const paths: string[] = [];
+	selection.deliverTo({
+		acceptRequested: (req: RequestedContextOutput): void => {
+			paths.push(...req.paths);
+		},
+	});
+
+	assert.deepEqual(
+		[dispatched, paths, spawn.template[0], spawn.models.fast],
+		[workSession, ["src/caller.ts"], "claude", "sonnet"],
 	);
 });
 
@@ -78,12 +98,18 @@ const prepareFailure = (args: readonly string[]): readonly [string, string] => {
 	];
 };
 
-it("prepare fails with notValid carrying prettified Zod and JSON diagnostic details", () => {
+it("prepare and dispatch fail with notValid carrying prettified Zod and JSON diagnostic details", () => {
 	const [badKind, badMsg] = prepareFailure(["one"]);
 	const [urlKind, urlMsg] = prepareFailure([prepareJson("", "/work")]);
-	const [binKind] = prepareFailure([
-		'{"url":"https://host.test/change","workdir":"/work","spawn":{"template":[""],"models":{"fast":"s","reasoning":"o"},"permissions":{"review-tool":[],"repo-read":[],"web":[]}}}',
-	]);
+	const badDispatchPayload = [
+		'{"session":"/work/s__%2Frepo%40a..b",',
+		'"contextFiles":["../escape.ts"],',
+		'"spawn":{"template":[""],"models":{"fast":"s","reasoning":"o"},',
+		'"permissions":{"review-tool":[],"repo-read":[],"web":[]}}}',
+	].join("");
+	const badDispatch = Effect.runSync(
+		Effect.flip(dispatchCommandOf([badDispatchPayload])),
+	);
 
 	assert.deepEqual(
 		[
@@ -91,7 +117,7 @@ it("prepare fails with notValid carrying prettified Zod and JSON diagnostic deta
 			badMsg.includes("JSON"),
 			urlKind,
 			urlMsg.includes("✖") && urlMsg.includes("url"),
-			binKind,
+			badDispatch.match({ notValid: (): string => "notValid" }),
 		],
 		["notValid", true, "notValid", true, "notValid"],
 	);

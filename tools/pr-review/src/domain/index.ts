@@ -29,6 +29,7 @@ export type {
 	ContextReader,
 	LedgerPersistence,
 } from "./persistance.ts";
+export type { PreparedReview } from "./prepared-review.ts";
 export type { Review } from "./review.ts";
 export type { RuleId } from "./rule-id.ts";
 export type { Session } from "./session.ts";

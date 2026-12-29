@@ -31,7 +31,9 @@ import type {
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
 import { Session } from "../../domain/session.ts";
+import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
+import type { ChangedFilesManifestOutput } from "../../generated/domain/domain.g.ts";
 import { MainController } from "./main-controller.ts";
 
 const url = TargetUrl.of("https://github.com/org/repo/pull/7");
@@ -62,8 +64,14 @@ const okHost: Host = {
 	getChange: () => Effect.succeed(change),
 	postReport: () => Effect.fail(HostError),
 };
+const sampleSurface = Surface.of([
+	{
+		path: "src/a.ts",
+		fragments: [{ kind: "context", lines: ["const a = 1;"] }],
+	},
+]);
 const okSurfaces: ChangePersistence = {
-	read: () => Effect.fail(NotValid),
+	read: () => Effect.succeed(sampleSurface),
 	write: () => Effect.succeed(Session.of(sessionDir, url)),
 };
 const okContexts: ContextPersistence = {
@@ -95,8 +103,7 @@ const failingAgents: AgentsProvider = {
 	}),
 };
 
-it("prepare fetches change, writes session, and spawns every configured probe", async () => {
-	const spawned: Probe[] = [];
+it("prepare fetches change, writes checkout, and returns PreparedReview without spawning", async () => {
 	const ctrl = MainController.over({
 		host: okHost,
 		changes: okSurfaces,
@@ -105,18 +112,22 @@ it("prepare fetches change, writes session, and spawns every configured probe", 
 		governance,
 		reconciler: { reconcile: () => Effect.void },
 	});
-	const session = Session.of(workDir, url);
-	const saved = await Effect.runPromise(
-		ctrl.prepare(session, recordingAgents(spawned)),
+	const prepared = await Effect.runPromise(
+		ctrl.prepare(Session.of(workDir, url)),
 	);
-	assert.deepEqual(
-		[saved.directory(), spawned],
-		[sessionDir, ["Failure Handling", "Reuse"]],
-	);
+	const delivered: (readonly [Session, ChangedFilesManifestOutput])[] = [];
+	prepared.deliverTo({
+		acceptPrepared: (s: Session, c: ChangedFilesManifestOutput): void => {
+			delivered.push([s, c]);
+		},
+	});
+
+	assert.deepEqual(delivered, [
+		[Session.of(sessionDir, url), { changedFiles: ["src/a.ts"] }],
+	]);
 });
 
-it("prepare propagates failures from host.getChange, changes.write, and agents.spawn", async () => {
-	const noSpawn = recordingAgents([]);
+it("prepare propagates failures from host.getChange, changes.write, and changes.read", async () => {
 	const session = Session.of(workDir, url);
 	const cases = [
 		MainController.over({
@@ -126,7 +137,7 @@ it("prepare propagates failures from host.getChange, changes.write, and agents.s
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
-		}).prepare(session, noSpawn),
+		}).prepare(session),
 		MainController.over({
 			host: okHost,
 			changes: { ...okSurfaces, write: () => Effect.fail(HostError) },
@@ -134,20 +145,20 @@ it("prepare propagates failures from host.getChange, changes.write, and agents.s
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
-		}).prepare(session, noSpawn),
+		}).prepare(session),
 		MainController.over({
 			host: okHost,
-			changes: okSurfaces,
+			changes: { ...okSurfaces, read: () => Effect.fail(NotValid) },
 			contexts: okContexts,
 			ledgers: okLedgers,
 			governance,
 			reconciler: { reconcile: () => Effect.void },
-		}).prepare(session, failingAgents),
+		}).prepare(session),
 	];
 	const failed = await Promise.all(
 		cases.map((effect) => Effect.runPromise(Effect.flip(effect))),
 	);
-	assert.deepEqual(failed, [UnknownFormat, HostError, NotStarted]);
+	assert.deepEqual(failed, [UnknownFormat, HostError, NotValid]);
 });
 
 it("dispatch writes ContextSelection, spawns probes, and propagates failures", async () => {

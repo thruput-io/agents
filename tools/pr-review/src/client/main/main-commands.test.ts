@@ -10,11 +10,13 @@ import type {
 	AgentsProvider,
 	ContextSelection,
 	NotStarted,
+	PreparedReview,
 	Probe,
 	Rule,
 	SubAgent,
 } from "../../domain/index.ts";
 import { Session } from "../../domain/session.ts";
+import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { type Commands, run } from "../common/runner.ts";
 import { mainTool } from "./main-commands.ts";
@@ -27,7 +29,21 @@ const sampleRule: Rule = {
 	body: "Never swallow exceptions.",
 };
 
-const sessionPath = Effect.runSync(DirectoryPath.from("/work/s"));
+const sessionPath = Effect.runSync(
+	DirectoryPath.from("/work/s__%2Frepo%40a..b"),
+);
+const sampleSurface = Surface.of([
+	{
+		path: "src/a.ts",
+		fragments: [
+			{
+				kind: "surface",
+				side: "head",
+				lines: [{ idToReportViolationOn: "src/a.ts:1", text: "const a = 1;" }],
+			},
+		],
+	},
+]);
 
 const emptyAgents: AgentsFactory = {
 	spawn: (probe: Probe): Effect.Effect<SubAgent, NotStarted> =>
@@ -46,9 +62,13 @@ const spawnSpec = [
 const commandsFor = (seen: TargetUrl[]): Commands =>
 	mainTool(
 		{
-			prepare: (session: Session): Effect.Effect<Session> => {
+			prepare: (session: Session): Effect.Effect<PreparedReview> => {
 				seen.push(session.targetUrl());
-				return Effect.succeed(Session.of(sessionPath, session.targetUrl()));
+				return Effect.succeed(
+					sampleSurface.preparedFor(
+						Session.of(sessionPath, session.targetUrl()),
+					),
+				);
 			},
 			dispatch: (
 				session: Session,
@@ -62,32 +82,32 @@ const commandsFor = (seen: TargetUrl[]): Commands =>
 		(): AgentsProvider => ({ forSession: (): AgentsFactory => emptyAgents }),
 	);
 
+const expectedPreparedLine =
+	'{"session":"/work/s__%2Frepo%40a..b","checkout":"/work/s__%2Frepo%40a..b/repo","changedFiles":["src/a.ts"]}\n';
+
 it("mainTool routes -h, prepare, and status commands directly to its controller", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "unit-main-cmd-"));
 	const seen: TargetUrl[] = [];
 	const commands = commandsFor(seen);
 	const help = await Effect.runPromise(run(commands, ["-h"]));
 	const prepared = await Effect.runPromise(
-		run(commands, [
-			"prepare",
-			`{"url":"/repo@a..b","workdir":"${dir}","spawn":${spawnSpec}}`,
-		]),
+		run(commands, ["prepare", `{"url":"/repo@a..b","workdir":"${dir}"}`]),
 	);
 	const status = await Effect.runPromise(
 		run(commands, ["status", "/work/s__%2Frepo%40a..b"]),
 	);
-	const expectedSeen = [TargetUrl.of("/repo@a..b")];
+
 	assert.deepEqual(
 		[
 			seen,
 			help.exitCode,
-			help.line.includes("prepare"),
+			help.line.includes('"dispatch":'),
 			prepared.exitCode,
-			prepared.line.includes('"/work/s"'),
+			prepared.line,
 			status.exitCode,
 			status.line.includes("No silent catch"),
 		],
-		[expectedSeen, 0, true, 0, true, 0, true],
+		[[TargetUrl.of("/repo@a..b")], 0, true, 0, expectedPreparedLine, 0, true],
 	);
 });
 

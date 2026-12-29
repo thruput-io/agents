@@ -38,4 +38,5 @@ class PreparedReview {
 	}
 }
 
+export type { PreparedReviewTarget };
 export { PreparedReview };

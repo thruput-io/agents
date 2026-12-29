@@ -7,9 +7,10 @@ import process from "node:process";
 import { test as it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	dispatchPayload,
 	FailureOutput,
+	PreparedOutput,
 	preparePayload,
-	stubAgentBin,
 } from "./harness.integration-test.ts";
 
 interface Ran {
@@ -62,11 +63,7 @@ it("prepare for an address no host recognises is of an unknown format", () => {
 		failureOf(
 			ran([
 				"prepare",
-				preparePayload(
-					join(fixtureRoot, "first-review.git"),
-					emptyWorkdir(),
-					stubAgentBin(),
-				),
+				preparePayload(join(fixtureRoot, "first-review.git"), emptyWorkdir()),
 			]),
 		),
 		[1, "unknownFormat"],
@@ -81,7 +78,6 @@ it("prepare for a repository the host does not serve is a host error", () => {
 				preparePayload(
 					`${join(fixtureRoot, "missing.git")}@main..first-review`,
 					emptyWorkdir(),
-					stubAgentBin(),
 				),
 			]),
 		),
@@ -93,10 +89,15 @@ it("status for a session that cannot be read is not valid", () => {
 	assert.deepEqual(failureOf(ran(["status", "none"])), [1, "notValid"]);
 });
 
-it("prepare fails with notStarted and details when the spawn executable does not exist", () => {
+it("dispatch fails with notStarted and details when the spawn executable does not exist", () => {
+	const prep = PreparedOutput.parse(
+		JSON.parse(
+			ran(["prepare", preparePayload(served, emptyWorkdir())]).printed,
+		),
+	);
 	const result = ran([
-		"prepare",
-		preparePayload(served, emptyWorkdir(), "/nonexistent/probe-agent"),
+		"dispatch",
+		dispatchPayload(prep.session, [], "/nonexistent/probe-agent"),
 	]);
 
 	assert.deepEqual(
@@ -105,11 +106,11 @@ it("prepare fails with notStarted and details when the spawn executable does not
 	);
 });
 
-it("prepare spawns probes and answers pending status with valid spawners", () => {
+it("prepare answers session, checkout, and changedFiles without spawning probes", () => {
 	const { exitCode, printed } = ran([
 		"prepare",
-		preparePayload(served, emptyWorkdir(), stubAgentBin()),
+		preparePayload(served, emptyWorkdir()),
 	]);
 
-	assert.deepEqual([exitCode, printed.includes('"session":')], [0, true]);
+	assert.deepEqual([exitCode, printed.includes('"checkout":')], [0, true]);
 });
