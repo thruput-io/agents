@@ -129,6 +129,15 @@
 			},
 			"PendingThreadsManifest": {
 				"$ref": "./threads.schema.json#/$defs/PendingThreadsManifest"
+			},
+			"SimpleReconcileOutcome": {
+				"$ref": "./threads.schema.json#/$defs/SimpleReconcileOutcome"
+			},
+			"VerifyLinkChoice": {
+				"$ref": "./threads.schema.json#/$defs/VerifyLinkChoice"
+			},
+			"ReconcileChoice": {
+				"$ref": "./threads.schema.json#/$defs/ReconcileChoice"
 			}
 		}
 	}

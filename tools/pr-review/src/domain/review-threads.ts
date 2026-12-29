@@ -6,7 +6,7 @@ import {
 	type PendingThreadsManifestOutput,
 	ResolvedThreadStatus,
 	type ReviewThreadRecordOutput,
-	type ThreadCommentOutput,
+	type ThreadIdOutput,
 	type ThreadManifestOutput,
 } from "../generated/domain/domain.g.ts";
 import { type HostError, NotValid, type UnknownFormat } from "./errors.ts";
@@ -27,6 +27,15 @@ interface ActiveAnchorTarget {
 	readonly acceptActiveAnchor: (anchor: LedgerAnchorOutput) => void;
 }
 
+interface PendingRecordTransform {
+	readonly transform: (
+		entry: PendingThreadRecordOutput,
+	) => Effect.Effect<
+		ResolvedThreadStatus,
+		NotValid | HostError | UnknownFormat
+	>;
+}
+
 interface ReconcileRequest {
 	readonly reconcileIn: (
 		threads: ReviewThreads,
@@ -35,37 +44,21 @@ interface ReconcileRequest {
 	) => Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat>;
 }
 
-const freezeComment = (comment: ThreadCommentOutput): ThreadCommentOutput =>
-	Object.freeze({ author: comment.author, body: comment.body });
-
-const freezeAnchor = (anchor: LedgerAnchorOutput): LedgerAnchorOutput =>
-	Object.freeze({ ...anchor });
-
 const freezeRecord = (
 	record: ReviewThreadRecordOutput,
 ): ReviewThreadRecordOutput => {
-	const anchor = freezeAnchor(record.anchor);
+	const anchor = Object.freeze({ ...record.anchor });
 	if (
 		record.status === PendingThreadStatus.enum.open ||
 		record.status === PendingThreadStatus.enum.authorClosed
 	) {
-		const comments = record.comments.map(freezeComment);
+		const comments = record.comments.map((c) =>
+			Object.freeze({ author: c.author, body: c.body }),
+		);
 		Object.freeze(comments);
-		return Object.freeze({
-			status: record.status,
-			id: record.id,
-			ruleId: record.ruleId,
-			anchor,
-			revisit: record.revisit,
-			comments,
-		});
+		return Object.freeze({ ...record, anchor, comments });
 	}
-	return Object.freeze({
-		status: record.status,
-		id: record.id,
-		ruleId: record.ruleId,
-		anchor,
-	});
+	return Object.freeze({ ...record, anchor });
 };
 
 const freezeManifest = (
@@ -92,37 +85,41 @@ const extractPending = (
 	return Object.freeze({ threads });
 };
 
-const checkRecordReady = (
+const selectPending = (
 	record: ReviewThreadRecordOutput,
-): Effect.Effect<void, NotValid> => {
+	id: ThreadIdOutput,
+): Effect.Effect<PendingThreadRecordOutput, NotValid> => {
 	if (
-		record.status === PendingThreadStatus.enum.open ||
-		record.status === PendingThreadStatus.enum.authorClosed
+		(record.status === PendingThreadStatus.enum.open ||
+			record.status === PendingThreadStatus.enum.authorClosed) &&
+		record.id === id
 	) {
-		return Effect.fail(NotValid);
+		return Effect.succeed(record);
 	}
-	return Effect.void;
+	return Effect.fail(NotValid);
 };
 
-const emitActiveAnchor = (
-	record: ReviewThreadRecordOutput,
-	target: ActiveAnchorTarget,
-): void => {
-	if (
-		record.status !== ResolvedThreadStatus.enum.settled &&
-		record.status !== ResolvedThreadStatus.enum.capped
-	) {
-		target.acceptActiveAnchor(record.anchor);
-	}
-};
+const rebuildManifest = (
+	manifest: ThreadManifestOutput,
+	entry: PendingThreadRecordOutput,
+	status: ResolvedThreadStatus,
+): ThreadManifestOutput => ({
+	threads: manifest.threads.map((item) => {
+		if (item.id === entry.id) {
+			return Object.freeze({
+				status,
+				id: entry.id,
+				ruleId: entry.ruleId,
+				anchor: entry.anchor,
+			});
+		}
+		return item;
+	}),
+});
 
-const createEmptyManifest = (): ThreadManifestOutput => {
-	const threads = Array.of<ReviewThreadRecordOutput>();
-	Object.freeze(threads);
-	return Object.freeze({ threads });
-};
-
-const EMPTY_MANIFEST: ThreadManifestOutput = createEmptyManifest();
+const EMPTY_MANIFEST: ThreadManifestOutput = freezeManifest({
+	threads: Array.of<ReviewThreadRecordOutput>(),
+});
 
 class ReviewThreads {
 	private readonly manifest: ThreadManifestOutput;
@@ -140,6 +137,32 @@ class ReviewThreads {
 		return new ReviewThreads(EMPTY_MANIFEST);
 	}
 
+	static replacePending(
+		threads: ReviewThreads,
+		id: ThreadIdOutput,
+		step: PendingRecordTransform,
+	): Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat> {
+		return Effect.firstSuccessOf(
+			Array.of(
+				...threads.manifest.threads.map((item) => selectPending(item, id)),
+				Effect.fail(NotValid),
+			),
+		).pipe(
+			Effect.flatMap((entry) =>
+				step
+					.transform(entry)
+					.pipe(
+						Effect.map(
+							(status) =>
+								new ReviewThreads(
+									rebuildManifest(threads.manifest, entry, status),
+								),
+						),
+					),
+			),
+		);
+	}
+
 	deliverTo(target: ThreadManifestTarget): void {
 		target.acceptThreads(this.manifest);
 	}
@@ -150,14 +173,25 @@ class ReviewThreads {
 
 	deliverActiveAnchorsTo(target: ActiveAnchorTarget): void {
 		for (const record of this.manifest.threads) {
-			emitActiveAnchor(record, target);
+			if (
+				record.status !== ResolvedThreadStatus.enum.settled &&
+				record.status !== ResolvedThreadStatus.enum.capped
+			) {
+				target.acceptActiveAnchor(record.anchor);
+			}
 		}
 	}
 
 	ensureReadyForDispatch(): Effect.Effect<void, NotValid> {
-		return Effect.forEach(this.manifest.threads, checkRecordReady).pipe(
-			Effect.asVoid,
-		);
+		for (const record of this.manifest.threads) {
+			if (
+				record.status === PendingThreadStatus.enum.open ||
+				record.status === PendingThreadStatus.enum.authorClosed
+			) {
+				return Effect.fail(NotValid);
+			}
+		}
+		return Effect.void;
 	}
 }
 
