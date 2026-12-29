@@ -5,9 +5,11 @@ import { Effect } from "effect";
 import { Hosts } from "../../adapters/hosts.ts";
 import { AccessToken } from "../../adapters/hosts-auth.ts";
 import { BriefingController } from "../../controller/sub/briefing-controller.ts";
+import { ContextController } from "../../controller/sub/context-controller.ts";
 import { PagingController } from "../../controller/sub/paging-controller.ts";
 import { ProgressController } from "../../controller/sub/progress-controller.ts";
 import type { Governance } from "../../domain/index.ts";
+import { contextStore } from "../../persistence/context-store.ts";
 import { loadGovernance } from "../../persistence/governance.ts";
 import { ledgerPersistence } from "../../persistence/persistance.ts";
 import { surfaceStore } from "../../persistence/surface-store.ts";
@@ -34,6 +36,7 @@ const printed: Printed = await Effect.runPromise(
 				governance,
 				usage: probeUsage,
 			}),
+			context: ContextController.over(contextStore),
 			paging: PagingController.over(surfaceStore),
 			progress: ProgressController.over({
 				ledgers: ledgerPersistence,

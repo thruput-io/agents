@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test as it } from "node:test";
 import { Effect } from "effect";
+import { NotValid } from "../../domain/errors.ts";
 import { Forward } from "../../domain/forward.ts";
+import { FullContext } from "../../domain/full-context.ts";
 import type {
 	GovernanceEntry,
 	PageStanding,
@@ -49,12 +51,20 @@ const pageStanding: PageStanding = [
 ];
 
 const MAX_TIME = 300;
-const commands = subTool(handle, {
+const baseControllers = {
 	briefing: {
 		instructions: (): Effect.Effect<Instructions> => Effect.succeed(told),
 		rules: (): Effect.Effect<readonly Rule[]> => Effect.succeed([sampleRule]),
 		define: (): Effect.Effect<GovernanceEntry> =>
 			Effect.succeed({ id: "Primitive", specification: "A scalar." }),
+	},
+	context: {
+		context: (): Effect.Effect<FullContext, NotValid> =>
+			Effect.succeed(
+				FullContext.of({
+					files: [{ path: "src/caller.ts", lines: ["run();"] }],
+				}),
+			),
 	},
 	paging: {
 		page: (): Effect.Effect<PageStanding> => Effect.succeed(pageStanding),
@@ -65,7 +75,8 @@ const commands = subTool(handle, {
 		report: (): Effect.Effect<readonly [Ledger, number]> =>
 			Effect.succeed([LedgerImpl.of("Failure Handling"), MAX_TIME] as const),
 	},
-});
+};
+const commands = subTool(handle, baseControllers);
 
 it("subTool routes -h, instructions, rules, define, and page without exposing handle", async () => {
 	const help = await Effect.runPromise(run(commands, ["-h"]));
@@ -85,6 +96,28 @@ it("subTool routes -h, instructions, rules, define, and page without exposing ha
 			page.line.includes('"path":"src/a.ts"'),
 		],
 		[true, 0, 0, 0, 0, 0, true],
+	);
+});
+
+it("subTool routes context and encodes NotValid failure when lookup fails", async () => {
+	const ctx = await Effect.runPromise(run(commands, ["context"]));
+	const failing = subTool(handle, {
+		...baseControllers,
+		context: {
+			context: (): Effect.Effect<FullContext, NotValid> =>
+				Effect.fail(NotValid),
+		},
+	});
+	const res = await Effect.runPromise(run(failing, ["context"]));
+
+	assert.deepEqual(
+		[ctx.exitCode, ctx.line, res.exitCode, res.line],
+		[
+			0,
+			'{"files":[{"path":"src/caller.ts","lines":["run();"]}]}\n',
+			1,
+			'{"failure":"notValid"}\n',
+		],
 	);
 });
 

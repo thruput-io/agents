@@ -3,12 +3,14 @@ import document from "../../../schemas/review-tool-probe.openapi.json" with {
 	type: "json",
 };
 import { encode as encodeAck } from "../../codecs/sub/ack-response.ts";
+import { encode as encodeContext } from "../../codecs/sub/context-response.ts";
 import { encode as encodeDefine } from "../../codecs/sub/define-response.ts";
 import { encode as encodeInstructions } from "../../codecs/sub/instructions-response.ts";
 import { encode as encodePage } from "../../codecs/sub/page-response.ts";
 import { encode as encodeReport } from "../../codecs/sub/report-response.ts";
 import { encode as encodeRules } from "../../codecs/sub/rules-response.ts";
 import type { BriefingController } from "../../controller/sub/briefing-controller.ts";
+import type { ContextController } from "../../controller/sub/context-controller.ts";
 import type { PagingController } from "../../controller/sub/paging-controller.ts";
 import type { ProgressController } from "../../controller/sub/progress-controller.ts";
 import type {
@@ -22,6 +24,7 @@ import { type Answer, helpAnswer } from "../common/answer.ts";
 import {
 	type Arguments,
 	ackCommandOf,
+	contextCommandOf,
 	defineCommandOf,
 	instructionsCommandOf,
 	pageCommandOf,
@@ -42,11 +45,13 @@ type BriefingActions = Pick<
 	BriefingController,
 	"instructions" | "rules" | "define"
 >;
+type ContextActions = Pick<ContextController, "context">;
 type PagingActions = Pick<PagingController, "page">;
 type ProgressActions = Pick<ProgressController, "ack" | "report">;
 
 interface SubControllers {
 	readonly briefing: BriefingActions;
+	readonly context: ContextActions;
 	readonly paging: PagingActions;
 	readonly progress: ProgressActions;
 }
@@ -92,7 +97,15 @@ const briefingCommands = (
 const pagingCommands = (
 	probeHandle: ProbeHandle,
 	paging: PagingActions,
+	context: ContextActions,
 ): Commands => ({
+	context: (): Answered =>
+		encodedAnswer(
+			encodeContext,
+			contextCommandOf(probeHandle).pipe(
+				Effect.flatMap((session: Session) => context.context(session)),
+			),
+		),
 	page: (commandArguments: Arguments): Answered =>
 		encodedAnswer(
 			encodePage,
@@ -138,7 +151,7 @@ const subTool = (
 	controllers: SubControllers,
 ): Commands => ({
 	...briefingCommands(probeHandle, controllers.briefing),
-	...pagingCommands(probeHandle, controllers.paging),
+	...pagingCommands(probeHandle, controllers.paging, controllers.context),
 	...progressCommands(probeHandle, controllers),
 	"-h": (): Answered => Effect.succeed(helpAnswer(document)),
 });

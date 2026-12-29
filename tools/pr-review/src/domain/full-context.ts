@@ -38,4 +38,5 @@ class FullContext {
 	}
 }
 
+export type { FullContextTarget };
 export { FullContext };

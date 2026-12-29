@@ -17,7 +17,9 @@ probes:
     permissions: &review-only
       - review-tool
     workflow: &diff-workflow
-      - Read every changed file in full by asking page 1 up to total
+      - >-
+        Read every changed file in full by asking page 1 up to total, and read
+        collected call sites and verification code with context
     task: &diff-task >-
       Probe the pull request in review against every rule the rules command answers and report each rule. Work from the review tool alone
   - id: Conventions

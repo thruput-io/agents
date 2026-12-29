@@ -16,12 +16,17 @@ export type {
 	WorkdirFailed,
 } from "./errors.ts";
 export type { Forward } from "./forward.ts";
+export type { FullContext } from "./full-context.ts";
 export type { Governance } from "./governance.ts";
 export type { Host, NotReviewable } from "./host.ts";
 export type { Instructions } from "./instructions.ts";
 export type { Ledger, ReportRequest } from "./ledger.ts";
 export type { PackagedChange } from "./packaged-change.ts";
-export type { ChangePersistence, LedgerPersistence } from "./persistance.ts";
+export type {
+	ChangePersistence,
+	ContextReader,
+	LedgerPersistence,
+} from "./persistance.ts";
 export type { Review } from "./review.ts";
 export type { RuleId } from "./rule-id.ts";
 export type { Session } from "./session.ts";

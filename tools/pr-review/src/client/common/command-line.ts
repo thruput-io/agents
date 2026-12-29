@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { decode as decodePrepare } from "../../codecs/main/prepare-request.ts";
 import { decode as decodeStatus } from "../../codecs/main/status-request.ts";
 import { decode as decodeAck } from "../../codecs/sub/ack-request.ts";
+import { decode as decodeContext } from "../../codecs/sub/context-request.ts";
 import { decode as decodeDefine } from "../../codecs/sub/define-request.ts";
 import { decode as decodeInstructions } from "../../codecs/sub/instructions-request.ts";
 import { decode as decodePage } from "../../codecs/sub/page-request.ts";
@@ -26,6 +27,7 @@ import {
 } from "../../generated/client/review-tool.g.ts";
 import {
 	AckBody,
+	ContextBody,
 	DefineBody,
 	InstructionsBody,
 	PageBody,
@@ -83,6 +85,11 @@ const rulesCommandOf = (
 ): Effect.Effect<readonly [Probe, Session], NotValid> =>
 	namedRequest(RulesBody, decodeRules, [probeHandle.toArg()]);
 
+const contextCommandOf = (
+	probeHandle: ProbeHandle,
+): Effect.Effect<Session, NotValid> =>
+	namedRequest(ContextBody, decodeContext, [probeHandle.toArg()]);
+
 const pageCommandOf = (
 	probeHandle: ProbeHandle,
 	commandArguments: Arguments,
@@ -133,6 +140,7 @@ export type { CommandLine };
 export {
 	ackCommandOf,
 	commandLineOf,
+	contextCommandOf,
 	defineCommandOf,
 	instructionsCommandOf,
 	pageCommandOf,

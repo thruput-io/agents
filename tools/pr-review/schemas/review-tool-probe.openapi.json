@@ -72,6 +72,44 @@
 				}
 			}
 		},
+		"/context": {
+			"put": {
+				"operationId": "context",
+				"description": "context: answers the collected call-site and verification-code files as { files }.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProbeArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The collected Full context files",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContextView"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why context failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LookupFailure"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/define": {
 			"put": {
 				"operationId": "define",
@@ -274,6 +312,9 @@
 			},
 			"CitedDefinition": {
 				"$ref": "https://thruput.se/agents/schemas/governance/rules.schema.json#/$defs/CitedDefinition"
+			},
+			"ContextView": {
+				"$ref": "./context.schema.json"
 			},
 			"CommandReport": {
 				"description": "What report is given: a violation (rule, anchor, description), clean, or N/A",
