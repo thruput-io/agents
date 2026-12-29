@@ -15,6 +15,7 @@ import type {
 	Review,
 	Session,
 	TargetUrl,
+	ThreadOperation,
 	UnknownFormat,
 } from "../../domain/index.ts";
 import {
@@ -30,6 +31,10 @@ const checkAzureUrl = (
 ): Effect.Effect<TargetUrl, UnknownFormat> =>
 	encodeAddress(url).pipe(Effect.as(url));
 
+const rejectAzureThread = (
+	operation: ThreadOperation,
+): Effect.Effect<void, HostError> => operation.unsupported();
+
 class AzureHost implements Host {
 	private readonly init: RequestInit;
 
@@ -43,6 +48,7 @@ class AzureHost implements Host {
 	}
 
 	readonly canHandle = checkAzureUrl;
+	readonly applyThreadOperation = rejectAzureThread;
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
 		return encodeAddress(url).pipe(

@@ -64,6 +64,7 @@ const controllerFor = (
 			getChange: () => Effect.fail(UnknownFormat),
 			postReport: (_session: Session, r: Review): Effect.Effect<Review> =>
 				Effect.succeed(r),
+			applyThreadOperation: () => Effect.fail(HostError),
 		},
 		subAgentOf: (probe: Probe): SubAgent => ({
 			terminate: (): Effect.Effect<Probe> => Effect.succeed(probe),

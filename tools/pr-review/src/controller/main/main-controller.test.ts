@@ -31,6 +31,7 @@ import type {
 } from "../../domain/index.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
 import { ProbeCatalog } from "../../domain/probes.ts";
+import { sampleOpenThreads } from "../../domain/review-threads.test-support.ts";
 import { ReviewThreads } from "../../domain/review-threads.ts";
 import { Session } from "../../domain/session.ts";
 import { Surface } from "../../domain/surface.ts";
@@ -65,6 +66,7 @@ const change = PackagedChange.of(
 const okHost: Host = {
 	getChange: () => Effect.succeed(change),
 	postReport: () => Effect.fail(HostError),
+	applyThreadOperation: () => Effect.fail(HostError),
 };
 const sampleSurface = Surface.of([
 	{
@@ -117,18 +119,6 @@ const basePorts: Parameters<typeof MainController.over>[0] = {
 	governance,
 	reconciler: { reconcile: (): Effect.Effect<void> => Effect.void },
 };
-const pendingThreads = ReviewThreads.of({
-	threads: [
-		{
-			status: "open",
-			id: "t-1",
-			ruleId: "No silent catch",
-			anchor: { file: "src/a.ts", line: 1 },
-			revisit: "firstRevisit",
-			comments: [{ author: "reviewer", body: "Catch" }],
-		},
-	],
-});
 
 it("prepare fetches change, writes checkout, and returns PreparedReview without spawning", async () => {
 	const prepared = await Effect.runPromise(
@@ -183,7 +173,10 @@ it("dispatch rejects pending threads, writes ContextSelection, spawns probes, an
 		[
 			MainController.over({
 				...basePorts,
-				threads: { ...okThreads, read: () => Effect.succeed(pendingThreads) },
+				threads: {
+					...okThreads,
+					read: () => Effect.succeed(sampleOpenThreads),
+				},
 			}).dispatch(saved, sel, recordingAgents([])),
 			MainController.over({
 				...basePorts,

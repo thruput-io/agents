@@ -2,8 +2,8 @@ import { mock } from "node:test";
 import { Effect } from "effect";
 import type { Archive } from "../../domain/archive.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
-import type { UnknownFormat } from "../../domain/errors.ts";
-import type { Host } from "../../domain/host.ts";
+import { HostError, type UnknownFormat } from "../../domain/errors.ts";
+import { type Host, ThreadOperation } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import { Review } from "../../domain/review.ts";
 import { RuleId } from "../../domain/rule-id.ts";
@@ -47,8 +47,18 @@ const runHostFlow = async (
 	responses: Response[],
 ): Promise<
 	readonly [
-		readonly [TargetUrl, readonly TargetUrl[], Review],
-		readonly [TargetUrl, readonly TargetUrl[], Review],
+		readonly [
+			TargetUrl,
+			readonly TargetUrl[],
+			Review,
+			HostError | UnknownFormat,
+		],
+		readonly [
+			TargetUrl,
+			readonly TargetUrl[],
+			Review,
+			HostError | UnknownFormat,
+		],
 	]
 > => {
 	const mocked = mock.method(
@@ -64,10 +74,15 @@ const runHostFlow = async (
 	);
 	const review = Review.of([Clean.of(RuleId.of("No silent catch"))]);
 	const posted = await Effect.runPromise(host.postReport(session, review));
+	const opErr = await Effect.runPromise(
+		Effect.flip(
+			host.applyThreadOperation(ThreadOperation.resolve("t-1"), session),
+		),
+	);
 	mocked.mock.restore();
 	return [
-		[handled, snapshotsOf(change).map(([u]) => u), posted],
-		[url, [url], review],
+		[handled, snapshotsOf(change).map(([u]) => u), posted, opErr],
+		[url, [url], review, HostError],
 	];
 };
 

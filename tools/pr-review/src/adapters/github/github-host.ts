@@ -8,6 +8,9 @@ import {
 	encode as encodeReview,
 } from "../../codecs/adapters/github-review.ts";
 import type {
+	GitHubOwner,
+	GitHubRepository,
+	GitRef,
 	Host,
 	HostError,
 	NotReviewable,
@@ -15,6 +18,7 @@ import type {
 	Review,
 	Session,
 	TargetUrl,
+	ThreadOperation,
 	UnknownFormat,
 } from "../../domain/index.ts";
 import {
@@ -72,6 +76,10 @@ const checkGitHubUrl = (
 ): Effect.Effect<TargetUrl, UnknownFormat> =>
 	encodeAddress(url).pipe(Effect.as(url));
 
+const rejectGitHubThread = (
+	operation: ThreadOperation,
+): Effect.Effect<void, HostError> => operation.unsupported();
+
 class GitHubHost implements Host {
 	private readonly init: RequestInit;
 
@@ -85,13 +93,14 @@ class GitHubHost implements Host {
 	}
 
 	readonly canHandle = checkGitHubUrl;
+	readonly applyThreadOperation = rejectGitHubThread;
 
 	private downloadZipball(
-		[owner, repo]: readonly [string, string],
-		ref: string,
+		repoPair: readonly [GitHubOwner, GitHubRepository],
+		ref: GitRef,
 	): Effect.Effect<Uint8Array, Error> {
 		return Effect.tryPromise(() =>
-			reposDownloadZipballArchive(owner, repo, ref, {
+			reposDownloadZipballArchive(repoPair[0], repoPair[1], ref, {
 				...this.init,
 				redirect: "manual",
 			}),
