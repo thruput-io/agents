@@ -4,6 +4,7 @@ export type {
 	Rule,
 } from "../generated/domain/domain.g.ts";
 export type { AgentReconciler, AgentsProvider, SubAgent } from "./agent.ts";
+export type { ContextSelection } from "./context-selection.ts";
 export type { DirectoryPath } from "./directory-path.ts";
 export type {
 	HostError,
@@ -24,6 +25,7 @@ export type { Ledger, ReportRequest } from "./ledger.ts";
 export type { PackagedChange } from "./packaged-change.ts";
 export type {
 	ChangePersistence,
+	ContextPersistence,
 	ContextReader,
 	LedgerPersistence,
 } from "./persistance.ts";

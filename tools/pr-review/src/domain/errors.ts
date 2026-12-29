@@ -140,6 +140,7 @@ type PrepareErrorResponse =
 	| NotValid
 	| WorkdirFailed
 	| NotStarted;
+type DispatchErrorResponse = NotValid | NotStarted;
 type StatusErrorResponse = NotValid;
 type LookupErrorResponse = NotValid;
 type DefineErrorResponse = NotValid | NotDefined;
@@ -148,6 +149,7 @@ type ReportErrorResponse = NotValid | NotAssigned | HostError;
 
 export type {
 	DefineErrorResponse,
+	DispatchErrorResponse,
 	LookupErrorResponse,
 	PageErrorResponse,
 	PrepareErrorResponse,

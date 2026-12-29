@@ -1,5 +1,7 @@
 import { EOL } from "node:os";
 import type {
+	Dispatch200Response,
+	DispatchDefaultResponse,
 	Prepare200Response,
 	PrepareDefaultResponse,
 	PrintedLine,
@@ -41,6 +43,8 @@ interface ClientDocument {
 type Answer =
 	| Prepare200Response
 	| PrepareDefaultResponse
+	| Dispatch200Response
+	| DispatchDefaultResponse
 	| StatusDefaultResponse
 	| Instructions200Response
 	| InstructionsDefaultResponse
