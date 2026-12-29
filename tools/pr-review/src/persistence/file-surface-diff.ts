@@ -115,4 +115,4 @@ const DiffSpan: DiffSpanCatalog = Object.freeze({
 	},
 });
 
-export { DiffSpan, FileSurfaceAssembler };
+export { DiffSpan, FileSurfaceAssembler, LINE_CONTENT };

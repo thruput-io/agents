@@ -42,6 +42,34 @@
 				}
 			},
 			"required": ["path", "lines"]
+		},
+		"RequestedContext": {
+			"description": "Normalized checkout-relative paths selected for Full context",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"paths": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/CheckoutFilePath"
+					}
+				}
+			},
+			"required": ["paths"]
+		},
+		"ChangedFilesManifest": {
+			"description": "Repository-relative paths of changed files on the Surface",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"changedFiles": {
+					"type": "array",
+					"items": {
+						"$ref": "./ledger.schema.json#/$defs/FilePath"
+					}
+				}
+			},
+			"required": ["changedFiles"]
 		}
 	}
 }

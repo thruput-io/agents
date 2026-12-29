@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import type { SurfaceFile } from "../generated/domain/domain.g.ts";
+import type {
+	ChangedFilesManifestOutput,
+	SurfaceFile,
+} from "../generated/domain/domain.g.ts";
 import { Anchor } from "./anchor.ts";
 import { NoPage, NotValid } from "./errors.ts";
 import { Forward } from "./forward.ts";
@@ -58,5 +61,24 @@ it("Surface verifies line/file surface anchors and rejects context lines", () =>
 			Effect.runSync(Effect.flip(surface.anchor(ctxA))),
 		],
 		[{ file: "src/a.ts", line: 2 }, { file: "src/a.ts" }, NotValid],
+	);
+});
+
+it("Surface.deliverPathsTo delivers frozen changed file paths in order", () => {
+	const surface = Surface.of([fileA, { ...fileA, path: "src/b.ts" }]);
+	const delivered: ChangedFilesManifestOutput[] = [];
+	surface.deliverPathsTo({
+		acceptPaths: (manifest: ChangedFilesManifestOutput): void => {
+			delivered.push(manifest);
+		},
+	});
+
+	assert.deepEqual(
+		delivered.map((item) => [
+			Object.isFrozen(item),
+			Object.isFrozen(item.changedFiles),
+			item,
+		]),
+		[[true, true, { changedFiles: ["src/a.ts", "src/b.ts"] }]],
 	);
 });
