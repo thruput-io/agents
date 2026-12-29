@@ -117,6 +117,73 @@
 					"$ref": "#/$defs/ReconciledThreadRecord"
 				}
 			]
+		},
+		"LinkReference": {
+			"description": "Work-item or pull-request reference cited when closing a thread",
+			"type": "string",
+			"minLength": 1
+		},
+		"SimpleReconcileOutcome": {
+			"description": "Direct reconciliation outcome without link verification",
+			"type": "string",
+			"enum": ["resolved", "retained", "reopen", "capped"]
+		},
+		"DirectReconcileChoice": {
+			"description": "Reconcile a pending thread with a direct outcome",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/ThreadId"
+				},
+				"outcome": {
+					"$ref": "#/$defs/SimpleReconcileOutcome"
+				}
+			},
+			"required": ["id", "outcome"]
+		},
+		"VerifyLinkChoice": {
+			"description": "Accept an author-closed thread after verifying its work-item or pull-request link",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/ThreadId"
+				},
+				"outcome": {
+					"type": "string",
+					"const": "verifiedLink"
+				},
+				"link": {
+					"$ref": "#/$defs/LinkReference"
+				}
+			},
+			"required": ["id", "outcome", "link"]
+		},
+		"ReconcileChoice": {
+			"description": "Closed sum type of main-agent reconciliation choices for one pending thread",
+			"oneOf": [
+				{
+					"$ref": "#/$defs/DirectReconcileChoice"
+				},
+				{
+					"$ref": "#/$defs/VerifyLinkChoice"
+				}
+			]
+		},
+		"PendingThreadsManifest": {
+			"description": "Prior review threads still awaiting reconciliation",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"threads": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/PendingThreadRecord"
+					}
+				}
+			},
+			"required": ["threads"]
 		}
 	}
 }

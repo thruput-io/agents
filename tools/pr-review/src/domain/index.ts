@@ -1,5 +1,8 @@
 export type {
 	AcknowledgementSentence,
+	GitHubOwnerOutput as GitHubOwner,
+	GitHubRepositoryOutput as GitHubRepository,
+	GitRefOutput as GitRef,
 	ProbeId as Probe,
 	Rule,
 } from "../generated/domain/domain.g.ts";
@@ -19,7 +22,11 @@ export type {
 export type { Forward } from "./forward.ts";
 export type { FullContext } from "./full-context.ts";
 export type { Governance } from "./governance.ts";
-export type { Host, NotReviewable } from "./host.ts";
+export type {
+	Host,
+	NotReviewable,
+	ThreadOperation,
+} from "./host.ts";
 export type { Instructions } from "./instructions.ts";
 export type { Ledger, ReportRequest } from "./ledger.ts";
 export type { PackagedChange } from "./packaged-change.ts";

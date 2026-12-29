@@ -9,6 +9,7 @@ import type {
 	Review,
 	Session,
 	TargetUrl,
+	ThreadOperation,
 	UnknownFormat,
 } from "../domain/index.ts";
 import { AzureHost } from "./azure/azure-host.ts";
@@ -64,6 +65,17 @@ class Hosts implements Host {
 				Effect.flatMap((host: RoutableHost) =>
 					host.postReport(session, review),
 				),
+			),
+		);
+	}
+
+	applyThreadOperation(
+		operation: ThreadOperation,
+		session: Session,
+	): Effect.Effect<void, HostError | UnknownFormat> {
+		return this.findHost(session.targetUrl()).pipe(
+			Effect.flatMap((host: RoutableHost) =>
+				host.applyThreadOperation(operation, session),
 			),
 		);
 	}

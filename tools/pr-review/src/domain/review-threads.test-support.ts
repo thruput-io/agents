@@ -1,5 +1,5 @@
 import type { ThreadManifestOutput } from "../generated/domain/domain.g.ts";
-import type { ReviewThreads } from "./review-threads.ts";
+import { ReviewThreads } from "./review-threads.ts";
 
 const manifestsOf = (
 	threads: ReviewThreads,
@@ -13,4 +13,17 @@ const manifestsOf = (
 	return out;
 };
 
-export { manifestsOf };
+const sampleOpenThreads: ReviewThreads = ReviewThreads.of({
+	threads: [
+		{
+			status: "open",
+			id: "t-1",
+			ruleId: "No silent catch",
+			anchor: { file: "src/a.ts", line: 1 },
+			revisit: "firstRevisit",
+			comments: [{ author: "reviewer", body: "Catch" }],
+		},
+	],
+});
+
+export { manifestsOf, sampleOpenThreads };

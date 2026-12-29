@@ -7,6 +7,7 @@ import { Archive } from "../../domain/archive.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import { HostError, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
+import { ThreadOperation } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import { Review } from "../../domain/review.ts";
 import { RuleId } from "../../domain/rule-id.ts";
@@ -134,4 +135,15 @@ it("post report fails with a host error without printing for an unknown URL", ()
 	);
 
 	assert.deepEqual([failed, output.readableLength], [HostError, 0]);
+});
+
+it("applyThreadOperation fails with HostError on local git repositories", () => {
+	const host = GitHost.create(recordingClient([]), new PassThrough());
+	const errors = [
+		ThreadOperation.resolve("t-1"),
+		ThreadOperation.reopen("t-2"),
+		ThreadOperation.verifyLink("#1"),
+	].map((op) => Effect.runSync(Effect.flip(host.applyThreadOperation(op))));
+
+	assert.deepEqual(errors, [HostError, HostError, HostError]);
 });

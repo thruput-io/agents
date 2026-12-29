@@ -82,6 +82,15 @@
 			"SurfaceLine": {
 				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/SurfaceLine"
 			},
+			"GitHubOwner": {
+				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/Owner"
+			},
+			"GitHubRepository": {
+				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/Repository"
+			},
+			"GitRef": {
+				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/Ref"
+			},
 			"FullContextManifest": {
 				"$ref": "./context.schema.json"
 			},
@@ -123,6 +132,9 @@
 			},
 			"ThreadComment": {
 				"$ref": "./threads.schema.json#/$defs/ThreadComment"
+			},
+			"LinkReference": {
+				"$ref": "./threads.schema.json#/$defs/LinkReference"
 			}
 		}
 	}

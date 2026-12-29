@@ -11,6 +11,7 @@ import type {
 	RuleId,
 	Session,
 	TargetUrl,
+	ThreadOperation,
 	UnknownFormat,
 	ValidAnchor,
 	VerdictTarget,
@@ -32,6 +33,10 @@ const canHandleLocalGit = (
 	url: TargetUrl,
 ): Effect.Effect<TargetUrl, UnknownFormat> =>
 	encode(url).pipe(Effect.map((): TargetUrl => url));
+
+const applyLocalGitThread = (
+	operation: ThreadOperation,
+): Effect.Effect<void, HostError> => operation.unsupported();
 
 type AnchorCases = Parameters<ValidAnchor["classify"]>[0];
 type FileTarget = Parameters<AnchorCases["file"]>[0];
@@ -99,6 +104,7 @@ class GitHost implements Host {
 	}
 
 	readonly canHandle = canHandleLocalGit;
+	readonly applyThreadOperation = applyLocalGitThread;
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
 		return encode(url).pipe(

@@ -40,6 +40,7 @@ const governance = Governance.of(
 const unusedHost: Host = {
 	getChange: () => Effect.fail(UnknownFormat),
 	postReport: () => Effect.fail(HostError),
+	applyThreadOperation: () => Effect.fail(HostError),
 };
 const unusedSurfaces: ChangePersistence = {
 	read: () => Effect.fail(NotValid),
