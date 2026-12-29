@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type {
+	ChangedFilesManifestOutput,
 	FileAnchor,
 	LineAnchor,
 	SurfaceFile,
@@ -31,8 +32,13 @@ type PageStanding = readonly [
 	SurfaceFile,
 ];
 
+interface ChangedPathsTarget {
+	readonly acceptPaths: (manifest: ChangedFilesManifestOutput) => void;
+}
+
 interface Surface {
 	readonly anchor: (anchor: Anchor) => Effect.Effect<ValidAnchor, NotValid>;
+	readonly deliverPathsTo: (target: ChangedPathsTarget) => void;
 	readonly page: (
 		steps: readonly Forward[],
 	) => Effect.Effect<PageStanding, NoPage>;
@@ -85,6 +91,12 @@ class SurfaceImpl implements Surface {
 				line: validLineAnchor,
 			}),
 		);
+	}
+
+	deliverPathsTo(target: ChangedPathsTarget): void {
+		const changedFiles = this.files.map((entry) => entry.path);
+		Object.freeze(changedFiles);
+		target.acceptPaths(Object.freeze({ changedFiles }));
 	}
 }
 

@@ -1,5 +1,6 @@
 import type { Effect } from "effect";
 import type { Group, Rule } from "../generated/domain/domain.g.ts";
+import type { ContextSelection } from "./context-selection.ts";
 import type { HostError, NotValid } from "./errors.ts";
 import type { FullContext } from "./full-context.ts";
 import type { Ledger } from "./ledger.ts";
@@ -49,4 +50,17 @@ type ChangePersistence = Persistence<
 	HostError
 >;
 
-export type { ChangePersistence, ContextReader, LedgerPersistence };
+type ContextPersistence = Persistence<
+	FullContext,
+	ContextSelection,
+	FullContext,
+	NotValid,
+	NotValid
+>;
+
+export type {
+	ChangePersistence,
+	ContextPersistence,
+	ContextReader,
+	LedgerPersistence,
+};

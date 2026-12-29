@@ -81,6 +81,12 @@
 			},
 			"ContextFile": {
 				"$ref": "./context.schema.json#/$defs/ContextFile"
+			},
+			"RequestedContext": {
+				"$ref": "./context.schema.json#/$defs/RequestedContext"
+			},
+			"ChangedFilesManifest": {
+				"$ref": "./context.schema.json#/$defs/ChangedFilesManifest"
 			}
 		}
 	}

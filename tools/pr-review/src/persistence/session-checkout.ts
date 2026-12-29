@@ -8,6 +8,7 @@ import git, {
 	type WalkerMap,
 } from "isomorphic-git";
 import checkout from "../../schemas/checkout.json" with { type: "json" };
+import type { ContextSelection } from "../domain/context-selection.ts";
 import type { DirectoryPath } from "../domain/directory-path.ts";
 import { HostError, NotValid } from "../domain/errors.ts";
 import type { FullContext } from "../domain/full-context.ts";
@@ -123,6 +124,11 @@ class SessionCheckout {
 	}
 	readContext(): Effect.Effect<FullContext, NotValid> {
 		return contextStore.read(this.session);
+	}
+	writeContext(
+		selection: ContextSelection,
+	): Effect.Effect<FullContext, NotValid> {
+		return contextStore.write(this.session, selection);
 	}
 }
 
