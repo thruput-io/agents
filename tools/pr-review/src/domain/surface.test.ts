@@ -3,7 +3,6 @@ import { test as it } from "node:test";
 import { Effect } from "effect";
 import type {
 	ChangedFilesManifestOutput,
-	PendingThreadsManifestOutput,
 	SurfaceFile,
 } from "../generated/domain/domain.g.ts";
 import { Anchor } from "./anchor.ts";
@@ -93,23 +92,24 @@ it("Surface.preparedFor binds session, changed paths, and threads into PreparedR
 		Effect.runSync(DirectoryPath.from("/work/s1")),
 		TargetUrl.of("https://github.com/org/repo/pull/7"),
 	);
+	const empty = ReviewThreads.empty();
 	const surface = Surface.of([fileA, { ...fileA, path: "src/b.ts" }]);
 	const delivered: (readonly [
 		Session,
 		ChangedFilesManifestOutput,
-		PendingThreadsManifestOutput,
+		ReviewThreads,
 	])[] = [];
-	surface.preparedFor(session, ReviewThreads.empty()).deliverTo({
+	surface.preparedFor(session, empty).deliverTo({
 		acceptPrepared: (
 			actualSession: Session,
 			changed: ChangedFilesManifestOutput,
-			pending: PendingThreadsManifestOutput,
+			threads: ReviewThreads,
 		): void => {
-			delivered.push([actualSession, changed, pending]);
+			delivered.push([actualSession, changed, threads]);
 		},
 	});
 
 	assert.deepEqual(delivered, [
-		[session, { changedFiles: ["src/a.ts", "src/b.ts"] }, { threads: [] }],
+		[session, { changedFiles: ["src/a.ts", "src/b.ts"] }, empty],
 	]);
 });

@@ -84,8 +84,11 @@ const commandsFor = (seen: TargetUrl[]): Commands =>
 		(): AgentsProvider => ({ forSession: (): AgentsFactory => emptyAgents }),
 	);
 
-const expectedPreparedLine =
-	'{"session":"/work/s__%2Frepo%40a..b","checkout":"/work/s__%2Frepo%40a..b/repo","changedFiles":["src/a.ts"],"threads":[]}\n';
+const expectedPreparedLine = [
+	'{"session":"/work/s__%2Frepo%40a..b",',
+	'"checkout":"/work/s__%2Frepo%40a..b/repo",',
+	'"changedFiles":["src/a.ts"],"threads":[]}\n',
+].join("");
 
 it("mainTool routes -h, prepare, and status commands directly to its controller", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "unit-main-cmd-"));

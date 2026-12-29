@@ -35,10 +35,7 @@ import { ReviewThreads } from "../../domain/review-threads.ts";
 import { Session } from "../../domain/session.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
-import type {
-	ChangedFilesManifestOutput,
-	PendingThreadsManifestOutput,
-} from "../../generated/domain/domain.g.ts";
+import type { ChangedFilesManifestOutput } from "../../generated/domain/domain.g.ts";
 import { MainController } from "./main-controller.ts";
 
 const url = TargetUrl.of("https://github.com/org/repo/pull/7");
@@ -110,7 +107,7 @@ const basePorts: Parameters<typeof MainController.over>[0] = {
 type PreparedRow = readonly [
 	Session,
 	ChangedFilesManifestOutput,
-	PendingThreadsManifestOutput,
+	ReviewThreads,
 ];
 
 it("prepare fetches change, writes checkout, and returns PreparedReview without spawning", async () => {
@@ -122,16 +119,16 @@ it("prepare fetches change, writes checkout, and returns PreparedReview without 
 		acceptPrepared: (
 			s: Session,
 			c: ChangedFilesManifestOutput,
-			p: PendingThreadsManifestOutput,
+			t: ReviewThreads,
 		): void => {
-			delivered.push([s, c, p]);
+			delivered.push([s, c, t]);
 		},
 	});
 	assert.deepEqual(delivered, [
 		[
 			Session.of(sessionDir, url),
 			{ changedFiles: ["src/a.ts"] },
-			{ threads: [] },
+			ReviewThreads.empty(),
 		],
 	]);
 });

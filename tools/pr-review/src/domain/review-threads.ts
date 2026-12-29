@@ -161,5 +161,5 @@ class ReviewThreads {
 	}
 }
 
-export type { ReconcileRequest };
+export type { PendingThreadsTarget, ReconcileRequest };
 export { ReviewThreads };

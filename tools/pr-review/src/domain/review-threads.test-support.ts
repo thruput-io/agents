@@ -1,7 +1,4 @@
-import type {
-	PendingThreadRecordOutput,
-	ThreadManifestOutput,
-} from "../generated/domain/domain.g.ts";
+import type { ThreadManifestOutput } from "../generated/domain/domain.g.ts";
 import { ReviewThreads } from "./review-threads.ts";
 
 const manifestsOf = (
@@ -16,17 +13,17 @@ const manifestsOf = (
 	return out;
 };
 
-const sampleOpenRecord: PendingThreadRecordOutput = {
-	status: "open",
-	id: "t-1",
-	ruleId: "No silent catch",
-	anchor: { file: "src/a.ts", line: 1 },
-	revisit: "firstRevisit",
-	comments: [{ author: "reviewer", body: "Catch" }],
-};
-
 const sampleOpenThreads: ReviewThreads = ReviewThreads.of({
-	threads: [sampleOpenRecord],
+	threads: [
+		{
+			status: "open",
+			id: "t-1",
+			ruleId: "No silent catch",
+			anchor: { file: "src/a.ts", line: 1 },
+			revisit: "firstRevisit",
+			comments: [{ author: "reviewer", body: "Catch" }],
+		},
+	],
 });
 
-export { manifestsOf, sampleOpenRecord, sampleOpenThreads };
+export { manifestsOf, sampleOpenThreads };

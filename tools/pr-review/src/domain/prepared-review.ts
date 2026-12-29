@@ -1,7 +1,4 @@
-import type {
-	ChangedFilesManifestOutput,
-	PendingThreadsManifestOutput,
-} from "../generated/domain/domain.g.ts";
+import type { ChangedFilesManifestOutput } from "../generated/domain/domain.g.ts";
 import type { ReviewThreads } from "./review-threads.ts";
 import type { Session } from "./session.ts";
 
@@ -9,7 +6,7 @@ interface PreparedReviewTarget {
 	readonly acceptPrepared: (
 		session: Session,
 		changed: ChangedFilesManifestOutput,
-		pending: PendingThreadsManifestOutput,
+		threads: ReviewThreads,
 	) => void;
 }
 
@@ -46,11 +43,7 @@ class PreparedReview {
 	}
 
 	deliverTo(target: PreparedReviewTarget): void {
-		this.threads.deliverPendingTo({
-			acceptPendingThreads: (pending: PendingThreadsManifestOutput): void => {
-				target.acceptPrepared(this.session, this.changed, pending);
-			},
-		});
+		target.acceptPrepared(this.session, this.changed, this.threads);
 	}
 }
 

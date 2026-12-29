@@ -1,16 +1,11 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import type {
-	ChangedFilesManifestOutput,
-	PendingThreadsManifestOutput,
-} from "../generated/domain/domain.g.ts";
+import type { ChangedFilesManifestOutput } from "../generated/domain/domain.g.ts";
 import { DirectoryPath } from "./directory-path.ts";
 import { PreparedReview } from "./prepared-review.ts";
-import {
-	sampleOpenRecord,
-	sampleOpenThreads,
-} from "./review-threads.test-support.ts";
+import { sampleOpenThreads } from "./review-threads.test-support.ts";
+import type { ReviewThreads } from "./review-threads.ts";
 import { Session } from "./session.ts";
 import { TargetUrl } from "./target-url.ts";
 
@@ -19,7 +14,7 @@ interface PreparedSnapshot {
 	readonly manifestFrozen: boolean;
 	readonly pathsFrozen: boolean;
 	readonly changed: ChangedFilesManifestOutput;
-	readonly pending: PendingThreadsManifestOutput;
+	readonly threads: ReviewThreads;
 }
 
 const sampleSession = Session.of(
@@ -27,31 +22,27 @@ const sampleSession = Session.of(
 	TargetUrl.of("https://github.com/org/repo/pull/7"),
 );
 
-const expectedPending: PendingThreadsManifestOutput = {
-	threads: [sampleOpenRecord],
-};
-
 const snapshotsOf = (prepared: PreparedReview): readonly PreparedSnapshot[] => {
 	const delivered: PreparedSnapshot[] = [];
 	prepared.deliverTo({
 		acceptPrepared: (
 			session: Session,
 			changed: ChangedFilesManifestOutput,
-			pending: PendingThreadsManifestOutput,
+			threads: ReviewThreads,
 		): void => {
 			delivered.push({
 				session,
 				manifestFrozen: Object.isFrozen(changed),
 				pathsFrozen: Object.isFrozen(changed.changedFiles),
 				changed,
-				pending,
+				threads,
 			});
 		},
 	});
 	return delivered;
 };
 
-it("PreparedReview.of deep-freezes and delivers session, changed paths, and pending threads", () => {
+it("PreparedReview.of deep-freezes and delivers session, changed paths, and threads", () => {
 	const rawFiles = ["src/a.ts", "src/b.ts"];
 	const prepared = PreparedReview.of(
 		sampleSession,
@@ -70,7 +61,7 @@ it("PreparedReview.of deep-freezes and delivers session, changed paths, and pend
 					manifestFrozen: true,
 					pathsFrozen: true,
 					changed: { changedFiles: ["src/a.ts", "src/b.ts"] },
-					pending: expectedPending,
+					threads: sampleOpenThreads,
 				},
 			],
 		],
