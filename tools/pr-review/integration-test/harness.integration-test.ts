@@ -132,11 +132,13 @@ const InstructionsOutput = z.object({
 	request: z.string(),
 });
 
+export type { Ran };
 export {
 	ackedProbe,
 	ackSentence,
 	dispatchPayload,
 	FailureOutput,
+	fixtureRoot,
 	InstructionsOutput,
 	mainBin,
 	PreparedOutput,
@@ -146,5 +148,6 @@ export {
 	RemainingOutput,
 	runBin,
 	runProbe,
+	served,
 	stubAgentBin,
 };

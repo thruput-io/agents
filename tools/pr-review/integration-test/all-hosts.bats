@@ -25,14 +25,17 @@ teardown_file() {
 }
 
 prepare_payload() {
+	jq -nc --arg url "$TARGET_URL" --arg workdir "$1" '{ url: $url, workdir: $workdir }'
+}
+
+dispatch_payload() {
 	jq -nc \
-		--arg url "$TARGET_URL" \
-		--arg workdir "$1" \
+		--arg session "$1" \
 		--arg agent "$2" \
 		--arg probe "$PROBE_BIN" \
 		'{
-			url: $url,
-			workdir: $workdir,
+			session: $session,
+			contextFiles: [],
 			spawn: {
 				template: [$agent, $probe],
 				models: { fast: "f", reasoning: "r" },
@@ -56,17 +59,27 @@ wait_for_posted() {
 	[ "$remaining" -eq 0 ]
 }
 
-@test "prepare, 12 parallel probes, and status complete end-to-end" {
+prepare_and_dispatch() {
 	local workdir
 	workdir="$(mktemp -d "${TMPDIR:-/tmp}/bats-review-XXXXXX")"
-	local payload
-	payload="$(prepare_payload "$workdir" "$AGENT_SCRIPT")"
-
+	local prep_arg
+	prep_arg="$(prepare_payload "$workdir")"
 	local prepared
-	prepared="$(GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" prepare "$payload")"
+	prepared="$(GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" prepare "$prep_arg")"
 	local session
 	session="$(printf '%s' "$prepared" | jq -r '.session')"
 	[ -n "$session" ]
+	local disp_arg
+	disp_arg="$(dispatch_payload "$session" "$1")"
+	local dispatched
+	dispatched="$(GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" dispatch "$disp_arg")"
+	[ "$(printf '%s' "$dispatched" | jq -r '.session')" = "$session" ]
+	printf '%s\n' "$session"
+}
+
+@test "prepare, dispatch, 12 parallel probes, and status complete end-to-end" {
+	local session
+	session="$(prepare_and_dispatch "$AGENT_SCRIPT")"
 
 	wait_for_posted "$session"
 
@@ -81,26 +94,19 @@ wait_for_posted() {
 	local root
 	root="$(mktemp -d "${TMPDIR:-/tmp}/bats-missing-XXXXXX")"
 	local missing="$root/does-not-exist"
-	local payload
-	payload="$(prepare_payload "$missing" "$AGENT_SCRIPT")"
+	local prep_arg
+	prep_arg="$(prepare_payload "$missing")"
 
-	run env GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" prepare "$payload"
+	run env GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" \
+		node "$MAIN_BIN" prepare "$prep_arg"
 	[ "$status" -eq 1 ]
 	[ "$(printf '%s' "$output" | jq -r '.failure')" = "workdirFailed" ]
 	[ ! -e "$missing" ]
 }
 
 @test "stalled probes without ack are terminated and respawned after REVIEW_ACK_TIMEOUT_SECONDS" {
-	local workdir
-	workdir="$(mktemp -d "${TMPDIR:-/tmp}/bats-timeout-XXXXXX")"
-	local payload
-	payload="$(prepare_payload "$workdir" "$TOOL_DIR/integration-test/stall-once-agent.sh")"
-
-	local prepared
-	prepared="$(GH_TOKEN="test-token" AZURE_DEVOPS_EXT_PAT="test-pat" node "$MAIN_BIN" prepare "$payload")"
 	local session
-	session="$(printf '%s' "$prepared" | jq -r '.session')"
-	[ -n "$session" ]
+	session="$(prepare_and_dispatch "$TOOL_DIR/integration-test/stall-once-agent.sh")"
 
 	sleep 1.5
 	REVIEW_ACK_TIMEOUT_SECONDS=1 wait_for_posted "$session"

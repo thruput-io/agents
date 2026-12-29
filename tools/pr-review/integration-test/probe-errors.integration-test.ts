@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { test as it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
 	ackedProbe,
@@ -17,9 +16,8 @@ import {
 	RemainingOutput,
 	runBin,
 	runProbe,
+	served,
 } from "./harness.integration-test.ts";
-
-const firstReviewUrl = `${resolve(dirname(fileURLToPath(import.meta.url)), "../../../build/pr-review-fixture/served/first-review.git")}@main..first-review`;
 
 const failureOf = (printed: string): string =>
 	FailureOutput.parse(JSON.parse(printed)).failure;
@@ -32,7 +30,7 @@ const StatusOutput = z.object({
 it("prepare fails with workdirFailed without creating a nonexistent workdir", () => {
 	const root = mkdtempSync(join(tmpdir(), "integration-missing-"));
 	const missingDir = join(root, "does-not-exist");
-	const payload = preparePayload(firstReviewUrl, missingDir);
+	const payload = preparePayload(served, missingDir);
 	const result = runBin(mainBin, ["prepare", payload]);
 	assert.deepEqual(
 		[result.exitCode, failureOf(result.printed), existsSync(missingDir)],
