@@ -7,6 +7,8 @@
 	"blobType": "blob",
 	"lineSeparator": ":",
 	"emptyText": "",
+	"contextFile": "context.yaml",
+	"contextTmpFile": "context.yaml.in_progress",
 	"author": {
 		"name": "pr-review",
 		"email": "pr-review@localhost"

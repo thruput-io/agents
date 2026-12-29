@@ -75,6 +75,12 @@
 			"FileAnchor": { "$ref": "./ledger.schema.json#/$defs/FileAnchor" },
 			"SurfaceFile": {
 				"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/SurfaceFile"
+			},
+			"FullContextManifest": {
+				"$ref": "./context.schema.json"
+			},
+			"ContextFile": {
+				"$ref": "./context.schema.json#/$defs/ContextFile"
 			}
 		}
 	}

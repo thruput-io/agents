@@ -116,9 +116,10 @@ it("surfaceStore.write initializes repo and strips normalized .git entries", asy
 		"line1\n",
 		"new 0;\nconst x = 1;\nconst y = 99;\n",
 	];
+	const expectedEntries = ["context.yaml", "repo"];
 	assert.deepEqual(
-		[fs.readdirSync(sessionRaw), present],
-		[["repo"], [false, false]],
+		[fs.readdirSync(sessionRaw).sort(), present],
+		[expectedEntries, [false, false]],
 	);
 	assert.deepEqual(await inspectRepo(dir), expected);
 });

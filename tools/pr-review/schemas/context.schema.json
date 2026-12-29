@@ -1,0 +1,47 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "FullContextManifest",
+	"description": "Collected call-site and verification-code files persisted for probes",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"files": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/ContextFile"
+			}
+		}
+	},
+	"required": ["files"],
+	"$defs": {
+		"CheckoutFilePath": {
+			"description": "Normalized repository-relative POSIX path of a non-.git file inside the checkout",
+			"allOf": [
+				{
+					"$ref": "./ledger.schema.json#/$defs/FilePath"
+				},
+				{
+					"type": "string",
+					"pattern": "^(?!(?:\\.{1,2}|\\.git)(?:/|$))(?!.*/(?:\\.{1,2}|\\.git)(?:/|$)).+$"
+				}
+			]
+		},
+		"ContextFile": {
+			"description": "Collected call-site or verification file with relative path and lines",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"path": {
+					"$ref": "#/$defs/CheckoutFilePath"
+				},
+				"lines": {
+					"type": "array",
+					"items": {
+						"$ref": "https://thruput.se/agents/schemas/review/change.schema.json#/$defs/LineText"
+					}
+				}
+			},
+			"required": ["path", "lines"]
+		}
+	}
+}

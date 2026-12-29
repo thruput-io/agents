@@ -35,7 +35,7 @@ const [main, sub, domain, definitions] = (
 		[
 			"schemas/review-tool-probe.openapi.json",
 			"src/generated/client/review-tool-probe.g.ts",
-			["./ledger.schema.json", ...CORE, CHANGE_REF],
+			["./context.schema.json", "./ledger.schema.json", ...CORE, CHANGE_REF],
 			{
 				generateEachHttpStatus: true,
 				generateCompanionTypes: true,
@@ -46,6 +46,7 @@ const [main, sub, domain, definitions] = (
 			"schemas/domain.openapi.json",
 			"src/generated/domain/domain.g.ts",
 			[
+				"./context.schema.json",
 				"./probes-file.schema.json",
 				"./ledger.schema.json",
 				...CORE,
