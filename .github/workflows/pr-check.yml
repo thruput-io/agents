@@ -8,47 +8,26 @@ permissions:
 
 env:
   PROJECT_ROOT: ${{ github.workspace }}
-  REFERENCE_REF: origin/${{ github.base_ref }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-      - name: Enforce base-branch guardrails and PR isolation
+      - name: Enforce base-branch guardrails, PR isolation, and bot ban
         shell: bash
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-
-          guard_paths='^(\.github/|\.gitignore$|build\.sh$|governance/|scripts/|semgrep/'
-          guard_paths+='|tools/[^/]+/(\.dependency-cruiser\.json|biome\.json|knip\.json'
-          guard_paths+='|tsconfig\.json|scripts/.*|src/architecture[^/]*\.ts)$)'
-          changed=$(git diff --name-only "origin/$BASE_REF...HEAD" | LC_ALL=C sort -u)
-
-          n_guard=$(printf '%s\n' "$changed" | awk -v pat="$guard_paths" 'NF && $0 ~ pat { c++ } END { print c + 0 }')
-          n_other=$(printf '%s\n' "$changed" | awk -v pat="$guard_paths" 'NF && $0 !~ pat { c++ } END { print c + 0 }')
-
-          awk -v ng="$n_guard" -v no="$n_other" '
-            BEGIN {
-              if (ng > 0 && no > 0) {
-                print "Guardrail changes cannot be mixed with non-guardrail changes" > "/dev/stderr"
-                exit 1
-              }
-            }
-          '
-
-          git ls-tree -r --name-only "origin/$BASE_REF" \
-            | awk -v ng="$n_guard" -v pat="$guard_paths" 'ng == 0 && $0 ~ pat' \
-            | xargs -r git checkout "origin/$BASE_REF" --
-      - uses: actions/setup-node@v4
+          PR_USER_TYPE: ${{ github.event.pull_request.user.type }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: "$PROJECT_ROOT/scripts/isolate-pr-guardrails.sh"
+      - uses: ./.github/actions/verify
         with:
-          node-version: 24
-      - run: pipx install semgrep
-      - run: "$PROJECT_ROOT/scripts/verify.sh"
+          reference_ref: origin/${{ github.base_ref }}
 
   build-site:
     uses: ./.github/workflows/build-site.yml

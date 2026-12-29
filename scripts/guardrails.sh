@@ -36,7 +36,7 @@ semgrep scan --json --metrics=off \
 rm -f "$ref_json"
 
 jscpd_out="$PROJECT_ROOT/build/jscpd"
-jscpd_cmd="npx --yes jscpd@5.4.3 --no-tips --silent --reporters json"
+jscpd_cmd="npx --yes jscpd@5.5.0 --no-tips --silent --reporters json"
 jscpd_cmd+=" --output \"$jscpd_out\" --ignore '**/package-lock.json,build/**' . >/dev/null"
 jscpd_cmd+=" && jq '.statistics.total.clones' \"$jscpd_out/jscpd-report.json\""
 "$PROJECT_ROOT/scripts/ratchet.sh" jscpd . "$jscpd_cmd"

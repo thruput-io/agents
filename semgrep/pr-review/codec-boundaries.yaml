@@ -2,19 +2,28 @@ rules:
   - id: no-inline-object-type-in-codecs
     languages: [typescript]
     severity: ERROR
-    message: "Codecs translate one contract type and one domain type without inventing inline object types in signatures."
+    message: >-
+      Codecs translate one contract type and one domain type without inventing
+      inline object types in signatures.
     paths:
       include:
         - "**/src/codecs/**"
       exclude:
         - "**/*.test.ts"
         - "**/*.test-support.ts"
-    pattern-either:
-      - pattern: "function $F(..., $X: { $K: $V }, ...) { ... }"
-      - pattern: "(..., $X: { $K: $V }, ...) => ..."
-      - pattern: "function $F(...): { $K: $V } { ... }"
-      - pattern: "(...): { $K: $V } => ..."
-      - pattern: "type $T = $G<{ $K: $V }>"
+    patterns:
+      - pattern-either:
+          - pattern: "function $F(..., $X: $TYPE, ...) { ... }"
+          - pattern: "(..., $X: $TYPE, ...) => ..."
+          - pattern: "function $F(...): $TYPE { ... }"
+          - pattern: "(...): $TYPE => ..."
+          - pattern: "type $T = $G<$TYPE>"
+          - pattern: "type $T = $G<$A, $TYPE>"
+          - pattern: "type $T = $G<$TYPE, $B>"
+      - focus-metavariable: $TYPE
+      - metavariable-regex:
+          metavariable: $TYPE
+          regex: '^\s*\{'
 
   - id: single-export-per-client-codec
     languages: [typescript]

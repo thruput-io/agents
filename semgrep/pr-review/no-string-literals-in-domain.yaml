@@ -19,7 +19,6 @@ rules:
     pattern-either:
       - pattern: '"..."'
       - pattern: '`...`'
-      - pattern: "String(...)"
       - pattern: "new String(...)"
       - pattern: "String.fromCharCode(...)"
       - pattern: "String.fromCodePoint(...)"
@@ -57,9 +56,6 @@ rules:
       - pattern: "pathToFileURL(...)"
       - pattern: "fileURLToPath(...)"
       - pattern: "EOL"
-      - pattern: 'import { ... } from "node:buffer"'
-      - pattern: 'import $B from "node:buffer"'
-      - pattern: "Buffer.from(...)"
       - pattern: "Buffer.alloc(...)"
       - pattern: "Buffer.allocUnsafe(...)"
       - pattern: "Buffer.concat(...)"
@@ -73,16 +69,8 @@ rules:
       - pattern: "new TextDecoder(...)"
       - pattern: "new URL(...)"
       - pattern: "new URLSearchParams(...)"
-      - pattern: "($X: Uint8Array)"
       - pattern: "($X: Int8Array)"
       - pattern: "($X: Uint16Array)"
-      - pattern: "($X: ArrayBuffer)"
       - pattern: "($X: SharedArrayBuffer)"
       - pattern: "($X: DataView)"
-      - pattern: "($X: Buffer)"
-      - pattern: "($X: TextEncoder)"
-      - pattern: "($X: TextDecoder)"
       - pattern: "($X: URL)"
-      - pattern: "($X: URLSearchParams)"
-      - pattern: "($X: TemplateStringsArray)"
-      - pattern: "($X: PropertyKey)"

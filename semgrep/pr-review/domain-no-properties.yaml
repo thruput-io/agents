@@ -46,6 +46,8 @@ rules:
       - pattern: "export default ..."
       - pattern: "export { $X }"
       - pattern: "export { $X, $Y, ... }"
+      - pattern: 'export * from "$MOD"'
+      - pattern: 'export * as $X from "$MOD"'
 
   - id: no-domain-creation-in-controller
     languages: [typescript]
