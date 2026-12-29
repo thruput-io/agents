@@ -40,6 +40,13 @@ const getAzurePull = (
 		}),
 	);
 
+const readOkBlob = (res: Response): Effect.Effect<Blob, Error> => {
+	if (!res.ok) {
+		return Effect.fail(new Error(res.statusText));
+	}
+	return Effect.tryPromise(() => res.blob());
+};
+
 const downloadAzureZip = (
 	repoCoords: readonly [string, string, string],
 	commit: GitCommitRef,
@@ -62,12 +69,7 @@ const downloadAzureZip = (
 				),
 			),
 		),
-		Effect.flatMap((res) => {
-			if (!res.ok) {
-				return Effect.fail(new Error(res.statusText));
-			}
-			return Effect.tryPromise(() => res.blob());
-		}),
+		Effect.flatMap(readOkBlob),
 		Effect.flatMap((blob) =>
 			Effect.tryPromise(async () => new Uint8Array(await blob.arrayBuffer())),
 		),
