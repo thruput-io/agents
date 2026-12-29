@@ -1,8 +1,5 @@
 export type {
 	AcknowledgementSentence,
-	GitHubOwnerOutput as GitHubOwner,
-	GitHubRepositoryOutput as GitHubRepository,
-	GitRefOutput as GitRef,
 	ProbeId as Probe,
 	Rule,
 } from "../generated/domain/domain.g.ts";

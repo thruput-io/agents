@@ -1,39 +1,38 @@
 import type { Options } from "orval";
+import { azureClient, githubClient } from "./orval.client.ts";
 
-const entries: [string, string[], string, string][] = [
-	[
-		"https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
-		["pulls/get", "pulls/create-review", "repos/download-zipball-archive"],
-		"https://api.github.com",
-		"mock-server/generated/github-mocks.ts",
-	],
-	[
-		"../../skills/pr-review/references/hosts/azure-devops-git.json",
-		[
-			"Pull Requests_Get Pull Request",
-			"Pull Request Attachments_Create",
-			"Pull Request Threads_Create",
-			"Pull Request Reviewers_Create Pull Request Reviewer",
-			"Items_List",
-		],
-		"https://dev.azure.com",
-		"mock-server/generated/azure-mocks.ts",
-	],
-];
+type ClientInput = (typeof githubClient)["input"];
 
-const [githubMocks, azureMocks] = entries.map(
-	([input, operationIds, baseUrl, target]): Options => ({
-		input: {
-			target: input,
-			filters: { mode: "include", operationIds },
+const buildMock = (
+	input: ClientInput,
+	baseUrl: string,
+	target: string,
+): Options => ({
+	input: {
+		target: input.target,
+		filters: {
+			mode: "include",
+			operationIds: input.filters.operationIds,
 		},
-		output: {
-			client: "fetch",
-			mode: "single",
-			baseUrl,
-			target,
-		},
-	}),
+	},
+	output: {
+		client: "fetch",
+		mode: "single",
+		baseUrl,
+		target,
+	},
+});
+
+const githubMocks: Options = buildMock(
+	githubClient.input,
+	"https://api.github.com",
+	"mock-server/generated/github-mocks.ts",
+);
+
+const azureMocks: Options = buildMock(
+	azureClient.input,
+	"https://dev.azure.com",
+	"mock-server/generated/azure-mocks.ts",
 );
 
 export { azureMocks, githubMocks };

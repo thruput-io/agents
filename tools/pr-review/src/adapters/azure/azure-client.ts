@@ -13,8 +13,6 @@ type AzureCoords = readonly [string, string, string, number];
 
 const API_VERSION = { "api-version": "7.1" } as const;
 const HTTP_OK = 200;
-const HTTP_CREATED = 201;
-const HTTP_ACCEPTED = 202;
 
 const toBlob = (
 	data: Awaited<ReturnType<typeof itemsList>>["data"],
@@ -75,8 +73,8 @@ const downloadAzureZip = (
 	);
 
 const uploadAzureAttachment = (
-	[org, proj, repo, prId]: AzureCoords,
-	[fileName, content]: readonly [string, string],
+	coords: AzureCoords,
+	pair: readonly [string, string],
 	init: RequestInit,
 ): Effect.Effect<
 	Extract<
@@ -87,23 +85,16 @@ const uploadAzureAttachment = (
 > =>
 	Effect.tryPromise(() =>
 		pullRequestAttachmentsCreate(
-			org,
-			proj,
-			repo,
-			prId,
-			fileName,
-			new Blob([content]),
+			coords[0],
+			coords[1],
+			coords[2],
+			coords[3],
+			pair[0],
+			new Blob([pair[1]]),
 			API_VERSION,
 			init,
 		),
-	).pipe(
-		Effect.flatMap((res) => {
-			if (res.status === HTTP_CREATED || res.status === HTTP_ACCEPTED) {
-				return Effect.succeed(res.data);
-			}
-			return Effect.fail(new Error(`Azure DevOps HTTP ${res.status}`));
-		}),
-	);
+	).pipe(Effect.map((res) => res.data));
 
 const publishAzureThreadsAndVote = (
 	[org, proj, repo, prId]: AzureCoords,
