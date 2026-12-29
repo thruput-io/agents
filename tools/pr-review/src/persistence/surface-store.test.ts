@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import fs, { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as it } from "node:test";
@@ -24,12 +24,21 @@ import type { FileAnchor, LineAnchor } from "../generated/domain/domain.g.ts";
 import { surfaceStore } from "./surface-store.ts";
 
 const EXPECTED_PAGES = 3;
-
-const makeSession = (): Session =>
-	Session.of(
-		Effect.runSync(DirectoryPath.from(mkdtempSync(join(tmpdir(), "surface-")))),
-		TargetUrl.of("https://github.com/org/repo/pull/2"),
-	);
+interface LineItem {
+	readonly idToReportViolationOn: string;
+	readonly text: string;
+}
+const rawDir = (session: Session): string =>
+	session.directory().format((raw: string): string => raw);
+const lineOf = (id: string, text: string): LineItem => ({
+	idToReportViolationOn: id,
+	text,
+});
+const makeSession = (): Session => {
+	const dir = fs.mkdtempSync(join(tmpdir(), "surface-"));
+	const url = TargetUrl.of("https://github.com/org/repo/pull/2");
+	return Session.of(Effect.runSync(DirectoryPath.from(dir)), url);
+};
 
 const makeSampleChange = (url: TargetUrl): PackagedChange => {
 	const base = Archive.of(
@@ -38,7 +47,7 @@ const makeSampleChange = (url: TargetUrl): PackagedChange => {
 			".": new Uint8Array(0),
 			".git/HEAD": strToU8("ref: refs/heads/bogus\n"),
 			"./.git/HEAD": strToU8("corrupt\n"),
-			"src/a.ts": strToU8("const x = 1;\nconst y = 2;\n"),
+			"src/a.ts": strToU8("old 0;\nconst x = 1;\nconst y = 2;\n"),
 			"src/b.ts": strToU8("top 1\ntop 2\nold 3\nkeep 4"),
 			"src/same.ts": strToU8("export const z = 3;\n"),
 			"src/shrunk.ts": strToU8("keep 1\nremove\nkeep 2\n"),
@@ -50,24 +59,23 @@ const makeSampleChange = (url: TargetUrl): PackagedChange => {
 			"src/": new Uint8Array(0),
 			"./.git/HEAD": strToU8("corrupt\n"),
 			"src/../.git/hooks/pre-commit": strToU8("#!/bin/sh\nexit 1\n"),
-			"src/a.ts": strToU8("const x = 1;\nconst y = 99;\n"),
+			"src/a.ts": strToU8("new 0;\nconst x = 1;\nconst y = 99;\n"),
 			"src/b.ts": strToU8("top 1\ntop 2\nnew 3\nnew 4\nkeep 4"),
 			"src/same.ts": strToU8("export const z = 3;\n"),
 			"src/shrunk.ts": strToU8("keep 1\nkeep 2\n"),
-			"src/new.ts": strToU8("export const added = true;\n"),
+			"src/new.ts": strToU8("const added = 1;\r\n\r\nconst end = 2;\r\n"),
 		}),
 	);
 	return PackagedChange.of(url, base, head);
 };
 
+const writeSample = (s: Session): Promise<Session> =>
+	Effect.runPromise(surfaceStore.write(s, makeSampleChange(s.targetUrl())));
 const writeAndReadSurface = async (): Promise<Surface> => {
 	const s = makeSession();
-	await Effect.runPromise(
-		surfaceStore.write(s, makeSampleChange(s.targetUrl())),
-	);
+	await writeSample(s);
 	return Effect.runPromise(surfaceStore.read(s));
 };
-
 const unwrapAnchor = (anchor: ValidAnchor): FileAnchor | LineAnchor =>
 	anchor.classify<FileAnchor | LineAnchor>({
 		file: (fa: ReturnType<typeof ValidFileAnchor.of>): FileAnchor =>
@@ -75,47 +83,44 @@ const unwrapAnchor = (anchor: ValidAnchor): FileAnchor | LineAnchor =>
 		line: (la: ReturnType<typeof ValidLineAnchor.of>): LineAnchor =>
 			la.format((d: LineAnchor): LineAnchor => d),
 	});
-
-const blobAt = async (
-	dir: string,
-	oid: string,
-	filepath: string,
-): Promise<string> =>
-	strFromU8((await git.readBlob({ fs, dir, oid, filepath })).blob);
-
-const inspectRepo = async (
-	dir: string,
-): Promise<readonly [string[], string, string[], string, string]> => {
+const blobAt = async (dir: string, oid: string, f: string): Promise<string> =>
+	strFromU8((await git.readBlob({ fs, dir, oid, filepath: f })).blob);
+const inspectRepo = async (dir: string): Promise<readonly string[]> => {
 	const branches = await git.listBranches({ fs, dir });
 	const current = String(await git.currentBranch({ fs, dir }));
 	const baseOid = await git.resolveRef({ fs, dir, ref: "refs/heads/base" });
 	const headOid = await git.resolveRef({ fs, dir, ref: "refs/heads/head" });
-	const headCommit = await git.readCommit({ fs, dir, oid: headOid });
+	const { parent } = (await git.readCommit({ fs, dir, oid: headOid })).commit;
 	const baseText = await blobAt(dir, baseOid, "src/removed.ts");
 	const headText = await blobAt(dir, headOid, "src/a.ts");
-	return [branches, current, headCommit.commit.parent, baseText, headText];
+	return [...branches, current, ...parent, baseText, headText];
 };
+const failWrite = (s: Session, c: PackagedChange): Promise<HostError> =>
+	Effect.runPromise(Effect.flip(surfaceStore.write(s, c)));
 
 it("surfaceStore.write initializes repo and strips normalized .git entries", async () => {
 	const s = makeSession();
-	await Effect.runPromise(
-		surfaceStore.write(s, makeSampleChange(s.targetUrl())),
-	);
-	const sessionRaw = s.directory().format((raw: string): string => raw);
+	await writeSample(s);
+	const sessionRaw = rawDir(s);
 	const dir = join(sessionRaw, "repo");
 	const baseOid = await git.resolveRef({ fs, dir, ref: "refs/heads/base" });
-	const flags = [
-		!existsSync(join(dir, "src/removed.ts")),
-		!existsSync(join(dir, ".git/hooks/pre-commit")),
+	const present = [
+		fs.existsSync(join(dir, "src/removed.ts")),
+		fs.existsSync(join(dir, ".git/hooks/pre-commit")),
 	];
-	assert.deepEqual([readdirSync(sessionRaw), flags], [["repo"], [true, true]]);
-	assert.deepEqual(await inspectRepo(dir), [
-		["base", "head"],
+	const expected = [
+		"base",
 		"head",
-		[baseOid],
+		"head",
+		baseOid,
 		"line1\n",
-		"const x = 1;\nconst y = 99;\n",
-	]);
+		"new 0;\nconst x = 1;\nconst y = 99;\n",
+	];
+	assert.deepEqual(
+		[fs.readdirSync(sessionRaw), present],
+		[["repo"], [false, false]],
+	);
+	assert.deepEqual(await inspectRepo(dir), expected);
 });
 
 it("surfaceStore.read returns whole-file fragments for modified and new files", async () => {
@@ -123,23 +128,23 @@ it("surfaceStore.read returns whole-file fragments for modified and new files", 
 	const step = Forward.create();
 	const [, total, first] = Effect.runSync(surface.page([step]));
 	const [, , third] = Effect.runSync(surface.page([step, step, step]));
-	const lineA = { idToReportViolationOn: "src/a.ts:2", text: "const y = 99;" };
-	const lineNew = {
-		idToReportViolationOn: "src/new.ts:1",
-		text: "export const added = true;",
-	};
+	const newLines = [
+		lineOf("src/new.ts:1", "const added = 1;"),
+		lineOf("src/new.ts:2", ""),
+		lineOf("src/new.ts:3", "const end = 2;"),
+	];
+	const a3 = lineOf("src/a.ts:3", "const y = 99;");
+	const fragsA = [
+		{ kind: "surface", side: "head", lines: [lineOf("src/a.ts:1", "new 0;")] },
+		{ kind: "context", lines: ["const x = 1;"] },
+		{ kind: "surface", side: "head", lines: [a3] },
+	];
+	const fragsNew = [{ kind: "surface", side: "head", lines: newLines }];
 	assert.equal(total.length, EXPECTED_PAGES);
-	assert.deepEqual(first, {
-		path: "src/a.ts",
-		fragments: [
-			{ kind: "context", lines: ["const x = 1;"] },
-			{ kind: "surface", side: "head", lines: [lineA] },
-		],
-	});
-	assert.deepEqual(third, {
-		path: "src/new.ts",
-		fragments: [{ kind: "surface", side: "head", lines: [lineNew] }],
-	});
+	assert.deepEqual(
+		[first.path, first.fragments, third.path, third.fragments],
+		["src/a.ts", fragsA, "src/new.ts", fragsNew],
+	);
 });
 
 it("surfaceStore.read interleaves multi-line fragments and checks anchors", async () => {
@@ -147,18 +152,15 @@ it("surfaceStore.read interleaves multi-line fragments and checks anchors", asyn
 	const step = Forward.create();
 	const [, , second] = Effect.runSync(surface.page([step, step]));
 	const valid = await Effect.runPromise(
-		surface.anchor(Anchor.line({ file: "src/a.ts", line: 2 })),
+		surface.anchor(Anchor.line({ file: "src/a.ts", line: 3 })),
 	);
 	const ctxErr = await Effect.runPromise(
-		Effect.flip(surface.anchor(Anchor.line({ file: "src/a.ts", line: 1 }))),
+		Effect.flip(surface.anchor(Anchor.line({ file: "src/a.ts", line: 2 }))),
 	);
-	const bLines = [
-		{ idToReportViolationOn: "src/b.ts:3", text: "new 3" },
-		{ idToReportViolationOn: "src/b.ts:4", text: "new 4" },
-	];
+	const bLines = [lineOf("src/b.ts:3", "new 3"), lineOf("src/b.ts:4", "new 4")];
 	assert.deepEqual(
 		[unwrapAnchor(valid), ctxErr.match],
-		[{ file: "src/a.ts", line: 2 }, NotValid.match],
+		[{ file: "src/a.ts", line: 3 }, NotValid.match],
 	);
 	assert.deepEqual(second, {
 		path: "src/b.ts",
@@ -170,28 +172,27 @@ it("surfaceStore.read interleaves multi-line fragments and checks anchors", asyn
 	});
 });
 
-it("surfaceStore fails with NotValid on missing session and HostError on bad zip", async () => {
-	const s = makeSession();
-	rmSync(
-		s.directory().format((r: string): string => r),
-		{ recursive: true, force: true },
-	);
-	const readErr = await Effect.runPromise(Effect.flip(surfaceStore.read(s)));
+it("surfaceStore fails on missing session, corrupt or escaping zip, and blocked repo", async () => {
+	const missing = makeSession();
+	fs.rmSync(rawDir(missing), { recursive: true, force: true });
+	const blocked = makeSession();
+	fs.writeFileSync(join(rawDir(blocked), "repo"), "blocker");
 	const bad = Archive.of(strToU8("not-a-zip"));
-	const corrupt = PackagedChange.of(s.targetUrl(), bad, bad);
+	const slipSession = makeSession();
 	const slip = PackagedChange.of(
-		s.targetUrl(),
+		slipSession.targetUrl(),
 		Archive.of(zipSync({ "../evil.ts": strToU8("bad\n") })),
 		Archive.of(zipSync({ "src/ok.ts": strToU8("ok\n") })),
 	);
-	const e1 = await Effect.runPromise(
-		Effect.flip(surfaceStore.write(makeSession(), corrupt)),
-	);
-	const e2 = await Effect.runPromise(
-		Effect.flip(surfaceStore.write(makeSession(), slip)),
-	);
+	const [e0, e1, e2, e3] = await Promise.all([
+		Effect.runPromise(Effect.flip(surfaceStore.read(missing))),
+		failWrite(makeSession(), PackagedChange.of(missing.targetUrl(), bad, bad)),
+		failWrite(slipSession, slip),
+		failWrite(blocked, makeSampleChange(blocked.targetUrl())),
+	]);
+	const escaped = fs.existsSync(join(rawDir(slipSession), "evil.ts"));
 	assert.deepEqual(
-		[readErr.match, e1.match, e2.match],
-		[NotValid.match, HostError.match, HostError.match],
+		[e0.match, e1.match, e2.match, e3.match, escaped],
+		[NotValid.match, HostError.match, HostError.match, HostError.match, false],
 	);
 });
