@@ -48,6 +48,20 @@ const spawnProbes = (
 	).pipe(Effect.as(session));
 };
 
+const prepareSaved = (
+	saved: Session,
+	ports: MainPorts,
+): Effect.Effect<PreparedReview, NotValid> =>
+	ports.changes
+		.read(saved)
+		.pipe(
+			Effect.flatMap((surface) =>
+				ports.threads
+					.read(saved)
+					.pipe(Effect.map((threads) => surface.preparedFor(saved, threads))),
+			),
+		);
+
 class MainController {
 	private readonly ports: MainPorts;
 
@@ -67,11 +81,7 @@ class MainController {
 			Effect.flatMap((packaged: PackagedChange) =>
 				this.ports.changes.write(session, packaged),
 			),
-			Effect.flatMap((saved: Session) =>
-				this.ports.changes
-					.read(saved)
-					.pipe(Effect.map((surface) => surface.preparedFor(saved))),
-			),
+			Effect.flatMap((saved: Session) => prepareSaved(saved, this.ports)),
 		);
 	}
 

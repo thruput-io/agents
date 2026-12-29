@@ -9,6 +9,7 @@ import type { Anchor } from "./anchor.ts";
 import { NoPage, NotValid } from "./errors.ts";
 import { Forward } from "./forward.ts";
 import { PreparedReview } from "./prepared-review.ts";
+import type { ReviewThreads } from "./review-threads.ts";
 import type { Session } from "./session.ts";
 
 interface ValidAnchorMatch<Result> {
@@ -44,7 +45,10 @@ interface Surface {
 	readonly page: (
 		steps: readonly Forward[],
 	) => Effect.Effect<PageStanding, NoPage>;
-	readonly preparedFor: (session: Session) => PreparedReview;
+	readonly preparedFor: (
+		session: Session,
+		threads: ReviewThreads,
+	) => PreparedReview;
 }
 
 const validFileAnchor = (data: FileAnchor): ValidFileAnchor =>
@@ -102,9 +106,9 @@ class SurfaceImpl implements Surface {
 		target.acceptPaths(Object.freeze({ changedFiles }));
 	}
 
-	preparedFor(session: Session): PreparedReview {
+	preparedFor(session: Session, threads: ReviewThreads): PreparedReview {
 		const changedFiles = this.files.map((entry) => entry.path);
-		return PreparedReview.of(session, { changedFiles });
+		return PreparedReview.of(session, { changedFiles }, threads);
 	}
 }
 

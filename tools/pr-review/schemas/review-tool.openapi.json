@@ -9,7 +9,7 @@
 		"/prepare": {
 			"put": {
 				"operationId": "prepare",
-				"description": "prepare '<json>': unpacks checkout and answers { session, checkout, changedFiles }.",
+				"description": "prepare '<json>': unpacks checkout and answers { session, checkout, changedFiles, threads }.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -261,7 +261,7 @@
 				"required": ["session"]
 			},
 			"Prepared": {
-				"description": "The prepared review session, unpacked checkout directory, and changed file paths",
+				"description": "The prepared review session, unpacked checkout directory, changed file paths, and pending threads",
 				"type": "object",
 				"properties": {
 					"session": {
@@ -275,9 +275,15 @@
 						"items": {
 							"$ref": "./ledger.schema.json#/$defs/FilePath"
 						}
+					},
+					"threads": {
+						"type": "array",
+						"items": {
+							"$ref": "./threads.schema.json#/$defs/PendingThreadRecord"
+						}
 					}
 				},
-				"required": ["session", "checkout", "changedFiles"],
+				"required": ["session", "checkout", "changedFiles", "threads"],
 				"additionalProperties": false
 			},
 			"Dispatched": {

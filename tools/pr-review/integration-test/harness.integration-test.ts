@@ -24,6 +24,7 @@ const PreparedOutput = z.object({
 	session: z.string(),
 	checkout: z.string(),
 	changedFiles: z.array(z.string()),
+	threads: z.array(z.object({ id: z.string(), status: z.string() })),
 });
 const RemainingOutput = z.object({
 	remaining: z.array(z.string()),

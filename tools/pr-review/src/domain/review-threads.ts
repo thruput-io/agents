@@ -14,8 +14,11 @@ import type { Session } from "./session.ts";
 import type { ThreadOperationPort } from "./thread-operation.ts";
 
 interface ThreadManifestTarget {
-	readonly acceptThreads: (
-		manifest: ThreadManifestOutput,
+	readonly acceptThreads: (manifest: ThreadManifestOutput) => void;
+}
+
+interface PendingThreadsTarget {
+	readonly acceptPendingThreads: (
 		pending: PendingThreadsManifestOutput,
 	) => void;
 }
@@ -138,7 +141,11 @@ class ReviewThreads {
 	}
 
 	deliverTo(target: ThreadManifestTarget): void {
-		target.acceptThreads(this.manifest, extractPending(this.manifest));
+		target.acceptThreads(this.manifest);
+	}
+
+	deliverPendingTo(target: PendingThreadsTarget): void {
+		target.acceptPendingThreads(extractPending(this.manifest));
 	}
 
 	deliverActiveAnchorsTo(target: ActiveAnchorTarget): void {

@@ -26,6 +26,15 @@ const defaultProbe: ProbeEntry = {
 	task: "Inspect",
 };
 
+const reasoningProbe: ProbeEntry = {
+	id: "Reuse",
+	surface: "repo",
+	tier: "reasoning",
+	permissions: ["review-tool", "repo-read"],
+	workflow: ["Read repo"],
+	task: "Inspect",
+};
+
 const probesFileWith = (
 	probes: readonly ProbeEntry[] = [defaultProbe],
 ): ProbesFile => ({
@@ -47,4 +56,4 @@ const governanceOf = (
 		[...rules],
 	);
 
-export { defaultProbe, failureRule, governanceOf, probesFileWith, testWorkDir };
+export { defaultProbe, failureRule, governanceOf, reasoningProbe, testWorkDir };

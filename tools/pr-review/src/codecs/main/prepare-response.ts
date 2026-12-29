@@ -12,7 +12,10 @@ import {
 	Prepare200Response,
 	PrepareDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
-import type { ChangedFilesManifestOutput } from "../../generated/domain/domain.g.ts";
+import type {
+	ChangedFilesManifestOutput,
+	PendingThreadsManifestOutput,
+} from "../../generated/domain/domain.g.ts";
 
 const presentPrepared = (
 	prepared: PreparedReview,
@@ -22,6 +25,7 @@ const presentPrepared = (
 		acceptPrepared: (
 			session: Session,
 			changed: ChangedFilesManifestOutput,
+			pending: PendingThreadsManifestOutput,
 		): void => {
 			rows.push(
 				Prepare200Response.encode({
@@ -31,6 +35,7 @@ const presentPrepared = (
 						.child(checkout.repoDir)
 						.format((rawPath) => resolve(rawPath)),
 					changedFiles: [...changed.changedFiles],
+					threads: [...pending.threads],
 				}),
 			);
 		},
