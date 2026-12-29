@@ -68,6 +68,7 @@ const initRepo = async (repo: Dir, change: UnpackedChange): Promise<void> => {
 	await git.init({ fs, dir, defaultBranch: baseBranch });
 	await change.stageBase(repo);
 	await git.commit({ fs, dir, message: baseBranch, author });
+	await change.commitPriorIfPresent(repo);
 	await git.branch({ fs, dir, ref: headBranch, checkout: true });
 	await change.transitionToHead(repo);
 	await git.commit({ fs, dir, message: headBranch, author });
