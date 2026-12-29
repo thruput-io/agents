@@ -1,0 +1,14 @@
+{
+	"repoDir": "repo",
+	"baseBranch": "base",
+	"headBranch": "head",
+	"baseRef": "refs/heads/base",
+	"headRef": "refs/heads/head",
+	"blobType": "blob",
+	"lineSeparator": ":",
+	"emptyText": "",
+	"author": {
+		"name": "pr-review",
+		"email": "pr-review@localhost"
+	}
+}

@@ -1,0 +1,119 @@
+import fs from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, relative, resolve } from "node:path";
+import { Effect } from "effect";
+import { type Unzipped, unzipSync } from "fflate";
+import git from "isomorphic-git";
+import { Archive } from "../domain/archive.ts";
+import type { DirectoryPath } from "../domain/directory-path.ts";
+import { HostError } from "../domain/errors.ts";
+import type { PackagedChange } from "../domain/packaged-change.ts";
+import type { FileAnchor } from "../generated/domain/domain.g.ts";
+
+const ESCAPES_ROOT = /^\.\.(?:\/|$)/u;
+const DIRECTORY_ENTRY = /\/$/u;
+const IGNORED_REL = /^(?:$|\.git(?:\/|$))/u;
+
+type Dir = DirectoryPath;
+type Anchors = readonly FileAnchor[];
+type TreeEffect = Effect.Effect<UnpackedTree, HostError>;
+type ChangeEffect = Effect.Effect<UnpackedChange, HostError>;
+
+interface ArchiveEntry {
+	readonly location: FileAnchor;
+	readonly writeToCheckout: (dir: Dir) => Promise<void>;
+	readonly prune: (dir: Dir, kept: Anchors) => Promise<void>;
+}
+
+interface UnpackedTree {
+	readonly locations: Anchors;
+	readonly stageInto: (dir: Dir) => Promise<void>;
+	readonly pruneRemoved: (dir: Dir, next: UnpackedTree) => Promise<void>;
+}
+
+const entryOf = (location: FileAnchor, content: Archive): ArchiveEntry =>
+	Object.freeze({
+		location,
+		async writeToCheckout(repoDir: Dir): Promise<void> {
+			const out = repoDir.child(location.file).format((raw) => resolve(raw));
+			await mkdir(dirname(out), { recursive: true });
+			await content.readBytes((bytes) => writeFile(out, bytes));
+		},
+		async prune(repoDir: Dir, kept: Anchors): Promise<void> {
+			if (kept.some((item) => item.file === location.file)) {
+				return;
+			}
+			const dir = repoDir.format((raw) => resolve(raw));
+			await rm(resolve(dir, location.file), { force: true });
+			await git.remove({ fs, dir, filepath: location.file });
+		},
+	});
+
+const treeOf = (entries: readonly ArchiveEntry[]): UnpackedTree => {
+	const locations = Object.freeze(entries.map((entry) => entry.location));
+	return Object.freeze({
+		locations,
+		async stageInto(repoDir: Dir): Promise<void> {
+			const dir = repoDir.format((raw) => resolve(raw));
+			await Promise.all(entries.map((item) => item.writeToCheckout(repoDir)));
+			const filepath = locations.map((anchor) => anchor.file);
+			await git.add({ fs, dir, filepath, force: true });
+		},
+		async pruneRemoved(repoDir: Dir, next: UnpackedTree): Promise<void> {
+			await entries.reduce(async (prev, entry) => {
+				await prev;
+				await entry.prune(repoDir, next.locations);
+			}, Promise.resolve());
+		},
+	});
+};
+
+const decodeUnzipped = (repoDir: Dir, unzipped: Unzipped): TreeEffect => {
+	const root = repoDir.format((raw) => resolve(raw));
+	const items = Object.entries(unzipped).map((entry) => ({
+		raw: entry[0],
+		rel: relative(root, resolve(root, entry[0])),
+		content: Archive.of(entry[1]),
+	}));
+	if (items.some((item) => ESCAPES_ROOT.test(item.rel))) {
+		return Effect.fail(HostError);
+	}
+	const kept = items.filter(
+		(item) => !(DIRECTORY_ENTRY.test(item.raw) || IGNORED_REL.test(item.rel)),
+	);
+	const list = kept.map((el) => entryOf({ file: el.rel }, el.content));
+	return Effect.succeed(treeOf(list));
+};
+
+const decodeArchive = (dir: Dir, arc: Archive): TreeEffect =>
+	Effect.try(() => arc.readBytes((bytes) => unzipSync(bytes))).pipe(
+		Effect.mapError((err: Error): HostError => HostError.adopt(err)),
+		Effect.flatMap((unzipped) => decodeUnzipped(dir, unzipped)),
+	);
+
+class UnpackedChange {
+	private readonly baseTree: UnpackedTree;
+	private readonly headTree: UnpackedTree;
+	private constructor(baseTree: UnpackedTree, headTree: UnpackedTree) {
+		this.baseTree = baseTree;
+		this.headTree = headTree;
+		Object.freeze(this);
+	}
+	static unpack(dir: Dir, change: PackagedChange): ChangeEffect {
+		return change.archives((triple) =>
+			Effect.all([
+				decodeArchive(dir, triple[1]),
+				decodeArchive(dir, triple[2]),
+			]).pipe(Effect.map((trees) => new UnpackedChange(trees[0], trees[1]))),
+		);
+	}
+	async stageBase(dir: Dir): Promise<void> {
+		await this.baseTree.stageInto(dir);
+	}
+	async transitionToHead(dir: Dir): Promise<void> {
+		await this.baseTree.pruneRemoved(dir, this.headTree);
+		await this.headTree.stageInto(dir);
+	}
+}
+
+export { UnpackedChange };
