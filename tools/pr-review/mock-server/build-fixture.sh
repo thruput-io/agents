@@ -9,7 +9,7 @@ export GIT_COMMITTER_NAME="Fixture" GIT_COMMITTER_EMAIL="fixture@example.invalid
 export GIT_AUTHOR_DATE="2026-01-01T00:00:00Z" GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"
 
 rm -rf "$1"
-mkdir -p "$work/src/Orders" "$work/tests" "$1/served"
+mkdir -p "$work/src/Orders" "$work/tests/Orders" "$1/served"
 
 git -C "$work" init --quiet --initial-branch=main
 
@@ -28,6 +28,15 @@ namespace Orders;
 public static class LegacyHelper
 {
     public static bool IsEmpty(string value) => string.IsNullOrEmpty(value);
+}
+EOF
+
+cat <<'EOF' > "$work/tests/Orders/OrderServiceTests.cs"
+namespace Orders.Tests;
+
+public sealed class OrderServiceTests
+{
+    public string Run(OrderService svc) => svc.Summarize("1");
 }
 EOF
 

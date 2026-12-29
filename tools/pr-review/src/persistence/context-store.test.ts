@@ -15,6 +15,7 @@ import { TargetUrl } from "../domain/target-url.ts";
 import type { FullContextManifestOutput } from "../generated/domain/domain.g.ts";
 import { contextStore } from "./context-store.ts";
 import { SessionCheckout } from "./session-checkout.ts";
+import { sessionStores } from "./session-stores.ts";
 import { surfaceStore } from "./surface-store.ts";
 
 const url = TargetUrl.of("https://github.com/org/repo/pull/9");
@@ -60,7 +61,10 @@ it("read returns empty files immediately after session checkout initialization",
 		SessionCheckout.forSession(session).readContext(),
 	);
 
-	assert.deepEqual(manifestsOf(actual), [{ files: [] }]);
+	assert.deepEqual(
+		[sessionStores.contexts === contextStore, manifestsOf(actual)],
+		[true, [{ files: [] }]],
+	);
 });
 
 it("write persists selected head files and read returns their lines", async () => {
