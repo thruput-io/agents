@@ -87,6 +87,36 @@
 			},
 			"ChangedFilesManifest": {
 				"$ref": "./context.schema.json#/$defs/ChangedFilesManifest"
+			},
+			"ThreadManifest": {
+				"$ref": "./threads.schema.json"
+			},
+			"PendingThreadRecord": {
+				"$ref": "./threads.schema.json#/$defs/PendingThreadRecord"
+			},
+			"ReconciledThreadRecord": {
+				"$ref": "./threads.schema.json#/$defs/ReconciledThreadRecord"
+			},
+			"ReviewThreadRecord": {
+				"$ref": "./threads.schema.json#/$defs/ReviewThreadRecord"
+			},
+			"PendingThreadStatus": {
+				"$ref": "./threads.schema.json#/$defs/PendingThreadStatus"
+			},
+			"ResolvedThreadStatus": {
+				"$ref": "./threads.schema.json#/$defs/ResolvedThreadStatus"
+			},
+			"RevisitStage": {
+				"$ref": "./threads.schema.json#/$defs/RevisitStage"
+			},
+			"DeveloperRole": {
+				"$ref": "./threads.schema.json#/$defs/DeveloperRole"
+			},
+			"ThreadId": {
+				"$ref": "./threads.schema.json#/$defs/ThreadId"
+			},
+			"ThreadComment": {
+				"$ref": "./threads.schema.json#/$defs/ThreadComment"
 			}
 		}
 	}

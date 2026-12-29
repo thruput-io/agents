@@ -55,6 +55,7 @@ const [main, sub, domain, definitions] = (
 			[
 				...SHARED_REFS,
 				"./probes-file.schema.json",
+				"./threads.schema.json",
 				...["values", "standards", "taxonomy"].map(
 					(name) => `${GOV}/${name}.schema.json`,
 				),

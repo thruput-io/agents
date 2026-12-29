@@ -1,0 +1,122 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "ThreadManifest",
+	"description": "Prior review threads and their reconciliation state persisted for a review session",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"threads": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/ReviewThreadRecord"
+			}
+		}
+	},
+	"required": ["threads"],
+	"$defs": {
+		"ThreadId": {
+			"description": "Host identifier of a review thread",
+			"type": "string",
+			"minLength": 1
+		},
+		"DeveloperRole": {
+			"description": "Participant role in the review loop",
+			"type": "string",
+			"enum": ["reviewer", "author", "thirdDeveloper"]
+		},
+		"CommentBody": {
+			"description": "Text body of a thread comment",
+			"type": "string",
+			"minLength": 1
+		},
+		"ThreadComment": {
+			"description": "One comment in a prior review thread with its participant role",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"author": {
+					"$ref": "#/$defs/DeveloperRole"
+				},
+				"body": {
+					"$ref": "#/$defs/CommentBody"
+				}
+			},
+			"required": ["author", "body"]
+		},
+		"RevisitStage": {
+			"description": "Whether reopening is permitted or capped on a second revisit",
+			"type": "string",
+			"enum": ["firstRevisit", "reopenCapped"]
+		},
+		"PendingThreadStatus": {
+			"description": "Host state of a prior thread awaiting reconciliation",
+			"type": "string",
+			"enum": ["open", "authorClosed"]
+		},
+		"ResolvedThreadStatus": {
+			"description": "Reconciled outcome of a prior thread",
+			"type": "string",
+			"enum": ["retained", "settled", "capped"]
+		},
+		"PendingThreadRecord": {
+			"description": "A prior review thread awaiting reconciliation before dispatch",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"status": {
+					"$ref": "#/$defs/PendingThreadStatus"
+				},
+				"id": {
+					"$ref": "#/$defs/ThreadId"
+				},
+				"ruleId": {
+					"$ref": "./ledger.schema.json#/$defs/LedgerRuleId"
+				},
+				"anchor": {
+					"$ref": "./ledger.schema.json#/$defs/LedgerAnchor"
+				},
+				"revisit": {
+					"$ref": "#/$defs/RevisitStage"
+				},
+				"comments": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ThreadComment"
+					}
+				}
+			},
+			"required": ["status", "id", "ruleId", "anchor", "revisit", "comments"]
+		},
+		"ReconciledThreadRecord": {
+			"description": "A prior review thread whose reconciliation outcome is recorded",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"status": {
+					"$ref": "#/$defs/ResolvedThreadStatus"
+				},
+				"id": {
+					"$ref": "#/$defs/ThreadId"
+				},
+				"ruleId": {
+					"$ref": "./ledger.schema.json#/$defs/LedgerRuleId"
+				},
+				"anchor": {
+					"$ref": "./ledger.schema.json#/$defs/LedgerAnchor"
+				}
+			},
+			"required": ["status", "id", "ruleId", "anchor"]
+		},
+		"ReviewThreadRecord": {
+			"description": "One prior review thread in either pending or reconciled state",
+			"oneOf": [
+				{
+					"$ref": "#/$defs/PendingThreadRecord"
+				},
+				{
+					"$ref": "#/$defs/ReconciledThreadRecord"
+				}
+			]
+		}
+	}
+}
