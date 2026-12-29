@@ -2,10 +2,17 @@
 set -euo pipefail
 
 if [ "$#" -eq 1 ] && [ "$1" = "--ref" ]; then
-  git -C "$PROJECT_ROOT" status --porcelain=v2 --branch | awk '
-    /^# branch\.upstream / { u = $3 }
-    END { r = ENVIRON["REFERENCE_REF"]; print (r != "" ? r : (u != "" ? u : "origin/main")) }
-  '
+  explicit=$(awk 'BEGIN { r = ENVIRON["REFERENCE_REF"]; print r }')
+  if [ -n "$explicit" ]; then
+    printf '%s\n' "$explicit"
+    exit 0
+  fi
+  if git -C "$PROJECT_ROOT" rev-parse --verify --quiet origin/review-tool >/dev/null \
+    && [ "$(git -C "$PROJECT_ROOT" merge-base HEAD origin/review-tool)" != "$(git -C "$PROJECT_ROOT" merge-base HEAD origin/main)" ]; then
+    printf '%s\n' "origin/review-tool"
+  else
+    printf '%s\n' "origin/main"
+  fi
   exit 0
 fi
 
@@ -28,12 +35,12 @@ if [ -d "$ref_dir/tools/pr-review" ]; then
   fi
 fi
 
-limit=$(cd "$ref_dir" && bash -c "$metric_cmd")
+limit=$(bash -c "cd \"\$1\" && $metric_cmd" _ "$ref_dir")
 rm -rf "$ref_dir"
 if [ "$#" -ge 4 ]; then
   actual=$(bash -c "$4")
 else
-  actual=$(cd "$PROJECT_ROOT" && bash -c "$metric_cmd")
+  actual=$(bash -c "cd \"\$1\" && $metric_cmd" _ "$PROJECT_ROOT")
 fi
 
 if [ "$actual" -gt "$limit" ]; then

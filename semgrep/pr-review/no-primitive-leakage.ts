@@ -28,6 +28,27 @@ interface RawInterface {
 }
 
 // ruleid: no-primitive-leakage
+type TextTriple = readonly [string, string, string];
+
+// ruleid: no-primitive-leakage
+type DiffRun = readonly [boolean, readonly string[]];
+
+// ruleid: no-primitive-leakage
+type OidBox = readonly [string];
+
+// ruleid: no-primitive-leakage
+type ByteTuple = readonly [Page, Uint8Array];
+
+// ruleid: no-primitive-leakage
+type MultiLineTuple = readonly [
+	TargetUrl,
+	string,
+];
+
+// ok: no-primitive-leakage
+type DomainTuple = readonly [TargetUrl, Page];
+
+// ruleid: no-primitive-leakage
 const inlineExtracted = (param: NonNullable<Page | undefined>): Page => param;
 
 const castLeakage = (page: Page): readonly [unknown, unknown] => [
@@ -62,12 +83,18 @@ const manualParse = (address: TargetUrl): void => {
 const typed = (url: TargetUrl, page: Page): Page => page;
 
 export type {
+	ByteTuple,
+	DiffRun,
+	DomainTuple,
 	Extracted,
 	IndexedExtracted,
 	KeyExtracted,
+	MultiLineTuple,
 	NonNullExtracted,
+	OidBox,
 	ParamExtracted,
 	RawInterface,
+	TextTriple,
 };
 export {
 	castLeakage,
