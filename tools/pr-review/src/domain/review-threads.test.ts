@@ -5,7 +5,6 @@ import type {
 	LedgerAnchorOutput,
 	PendingThreadsManifestOutput,
 	ReviewThreadRecordOutput,
-	ThreadManifestOutput,
 } from "../generated/domain/domain.g.ts";
 import { Archive } from "./archive.ts";
 import { NotValid } from "./errors.ts";
@@ -154,11 +153,8 @@ const pendingOf = (
 	threads: ReviewThreads,
 ): readonly PendingThreadsManifestOutput[] => {
 	const out: PendingThreadsManifestOutput[] = [];
-	threads.deliverTo({
-		acceptThreads: (
-			_all: ThreadManifestOutput,
-			onlyPending: PendingThreadsManifestOutput,
-		): void => {
+	threads.deliverPendingTo({
+		acceptPendingThreads: (onlyPending: PendingThreadsManifestOutput): void => {
 			out.push(onlyPending);
 		},
 	});

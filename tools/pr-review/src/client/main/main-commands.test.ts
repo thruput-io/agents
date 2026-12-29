@@ -15,6 +15,7 @@ import type {
 	Rule,
 	SubAgent,
 } from "../../domain/index.ts";
+import { ReviewThreads } from "../../domain/review-threads.ts";
 import { Session } from "../../domain/session.ts";
 import { Surface } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
@@ -67,6 +68,7 @@ const commandsFor = (seen: TargetUrl[]): Commands =>
 				return Effect.succeed(
 					sampleSurface.preparedFor(
 						Session.of(sessionPath, session.targetUrl()),
+						ReviewThreads.empty(),
 					),
 				);
 			},
@@ -82,8 +84,11 @@ const commandsFor = (seen: TargetUrl[]): Commands =>
 		(): AgentsProvider => ({ forSession: (): AgentsFactory => emptyAgents }),
 	);
 
-const expectedPreparedLine =
-	'{"session":"/work/s__%2Frepo%40a..b","checkout":"/work/s__%2Frepo%40a..b/repo","changedFiles":["src/a.ts"]}\n';
+const expectedPreparedLine = [
+	'{"session":"/work/s__%2Frepo%40a..b",',
+	'"checkout":"/work/s__%2Frepo%40a..b/repo",',
+	'"changedFiles":["src/a.ts"],"threads":[]}\n',
+].join("");
 
 it("mainTool routes -h, prepare, and status commands directly to its controller", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "unit-main-cmd-"));

@@ -92,12 +92,14 @@ it("prepare unpacks checkout and changedFiles without spawning any probe", () =>
 			readdirSync(prepared.session).sort(),
 			prepared.checkout,
 			prepared.changedFiles,
+			prepared.threads,
 		],
 		[
 			0,
 			["context.yaml", "repo", "threads.yaml"],
 			join(prepared.session, "repo"),
 			["src/Orders/OrderService.cs", "src/Orders/PaymentClient.cs"],
+			[],
 		],
 	);
 });

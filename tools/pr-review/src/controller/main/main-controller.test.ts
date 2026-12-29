@@ -14,10 +14,10 @@ import {
 import { FullContext } from "../../domain/full-context.ts";
 import {
 	defaultProbe,
-	probesFileWith,
+	governanceOf,
+	reasoningProbe,
 	failureRule as sampleRule,
 } from "../../domain/governance.test-support.ts";
-import { Governance } from "../../domain/governance.ts";
 import type {
 	AgentsProvider,
 	ChangePersistence,
@@ -30,7 +30,6 @@ import type {
 	ThreadPersistence,
 } from "../../domain/index.ts";
 import { PackagedChange } from "../../domain/packaged-change.ts";
-import { ProbeCatalog } from "../../domain/probes.ts";
 import { sampleOpenThreads } from "../../domain/review-threads.test-support.ts";
 import { ReviewThreads } from "../../domain/review-threads.ts";
 import { Session } from "../../domain/session.ts";
@@ -42,22 +41,7 @@ import { MainController } from "./main-controller.ts";
 const url = TargetUrl.of("https://github.com/org/repo/pull/7");
 const workDir = Effect.runSync(DirectoryPath.from("/work"));
 const sessionDir = Effect.runSync(DirectoryPath.from("/work/session-1"));
-const probesFile = probesFileWith([
-	defaultProbe,
-	{
-		id: "Reuse",
-		surface: "repo",
-		tier: "reasoning",
-		permissions: ["review-tool", "repo-read"],
-		workflow: ["Read repo"],
-		task: "Inspect",
-	},
-]);
-const governance = Governance.of(
-	{ rules: [sampleRule] },
-	ProbeCatalog.from(probesFile),
-	[sampleRule],
-);
+const governance = governanceOf([sampleRule], [defaultProbe, reasoningProbe]);
 const change = PackagedChange.of(
 	url,
 	Archive.of(new Uint8Array([1])),
@@ -120,19 +104,32 @@ const basePorts: Parameters<typeof MainController.over>[0] = {
 	reconciler: { reconcile: (): Effect.Effect<void> => Effect.void },
 };
 
+type PreparedRow = readonly [
+	Session,
+	ChangedFilesManifestOutput,
+	ReviewThreads,
+];
+
 it("prepare fetches change, writes checkout, and returns PreparedReview without spawning", async () => {
 	const prepared = await Effect.runPromise(
 		MainController.over(basePorts).prepare(Session.of(workDir, url)),
 	);
-	const delivered: (readonly [Session, ChangedFilesManifestOutput])[] = [];
+	const delivered: PreparedRow[] = [];
 	prepared.deliverTo({
-		acceptPrepared: (s: Session, c: ChangedFilesManifestOutput): void => {
-			delivered.push([s, c]);
+		acceptPrepared: (
+			s: Session,
+			c: ChangedFilesManifestOutput,
+			t: ReviewThreads,
+		): void => {
+			delivered.push([s, c, t]);
 		},
 	});
-
 	assert.deepEqual(delivered, [
-		[Session.of(sessionDir, url), { changedFiles: ["src/a.ts"] }],
+		[
+			Session.of(sessionDir, url),
+			{ changedFiles: ["src/a.ts"] },
+			ReviewThreads.empty(),
+		],
 	]);
 });
 

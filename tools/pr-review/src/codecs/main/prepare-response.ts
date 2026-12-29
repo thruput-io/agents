@@ -7,12 +7,39 @@ import type {
 	PreparedReview,
 	PreparedReviewTarget,
 } from "../../domain/prepared-review.ts";
+import type {
+	PendingThreadsTarget,
+	ReviewThreads,
+} from "../../domain/review-threads.ts";
 import type { Session } from "../../domain/session.ts";
 import {
 	Prepare200Response,
 	PrepareDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
-import type { ChangedFilesManifestOutput } from "../../generated/domain/domain.g.ts";
+import type {
+	ChangedFilesManifestOutput,
+	PendingThreadsManifestOutput,
+} from "../../generated/domain/domain.g.ts";
+
+const appendPrepared = (
+	rows: z.infer<typeof Prepare200Response>[],
+	session: Session,
+	changed: ChangedFilesManifestOutput,
+): PendingThreadsTarget => ({
+	acceptPendingThreads: (pending: PendingThreadsManifestOutput): void => {
+		rows.push(
+			Prepare200Response.encode({
+				session: session.directory().format((rawPath) => resolve(rawPath)),
+				checkout: session
+					.directory()
+					.child(checkout.repoDir)
+					.format((rawPath) => resolve(rawPath)),
+				changedFiles: [...changed.changedFiles],
+				threads: [...pending.threads],
+			}),
+		);
+	},
+});
 
 const presentPrepared = (
 	prepared: PreparedReview,
@@ -22,17 +49,9 @@ const presentPrepared = (
 		acceptPrepared: (
 			session: Session,
 			changed: ChangedFilesManifestOutput,
+			threads: ReviewThreads,
 		): void => {
-			rows.push(
-				Prepare200Response.encode({
-					session: session.directory().format((rawPath) => resolve(rawPath)),
-					checkout: session
-						.directory()
-						.child(checkout.repoDir)
-						.format((rawPath) => resolve(rawPath)),
-					changedFiles: [...changed.changedFiles],
-				}),
-			);
+			threads.deliverPendingTo(appendPrepared(rows, session, changed));
 		},
 	};
 	prepared.deliverTo(target);

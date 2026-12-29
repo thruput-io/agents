@@ -32,7 +32,7 @@ const [main, sub, domain, definitions] = (
 		[
 			"schemas/review-tool.openapi.json",
 			"src/generated/client/review-tool.g.ts",
-			SHARED_REFS,
+			[...SHARED_REFS, "./threads.schema.json"],
 			{
 				generateEachHttpStatus: true,
 				generateCompanionTypes: true,
