@@ -4,6 +4,7 @@ import { dirname, relative, resolve } from "node:path";
 import { Effect } from "effect";
 import { type Unzipped, unzipSync } from "fflate";
 import git from "isomorphic-git";
+import checkout from "../../schemas/checkout.json" with { type: "json" };
 import { Archive } from "../domain/archive.ts";
 import type { DirectoryPath } from "../domain/directory-path.ts";
 import { HostError } from "../domain/errors.ts";
@@ -92,39 +93,81 @@ const decodeArchive = (dir: Dir, arc: Archive): TreeEffect =>
 		Effect.flatMap((unzipped) => decodeUnzipped(dir, unzipped)),
 	);
 
+const commitPriorTree = async (
+	repo: Dir,
+	baseTree: UnpackedTree,
+	priorTree: UnpackedTree,
+): Promise<void> => {
+	const dir = repo.format((raw) => resolve(raw));
+	const { author, priorHeadBranch } = checkout;
+	await git.branch({ fs, dir, ref: priorHeadBranch, checkout: true });
+	await baseTree.pruneRemoved(repo, priorTree);
+	await priorTree.stageInto(repo);
+	await git.commit({ fs, dir, message: priorHeadBranch, author });
+};
+
 class UnpackedChange {
 	private readonly baseTree: UnpackedTree;
+	private readonly priorTrees: readonly UnpackedTree[];
 	private readonly headTree: UnpackedTree;
-	private constructor(baseTree: UnpackedTree, headTree: UnpackedTree) {
+	private constructor(
+		baseTree: UnpackedTree,
+		priorTrees: readonly UnpackedTree[],
+		headTree: UnpackedTree,
+	) {
 		this.baseTree = baseTree;
+		this.priorTrees = priorTrees;
 		this.headTree = headTree;
 		Object.freeze(this);
 	}
 	static unpack(dir: Dir, change: PackagedChange): ChangeEffect {
 		const pairs: (readonly [Archive, Archive])[] = [];
-		const target = {
+		const priors: Archive[] = [];
+		const snapshotTarget = {
 			acceptSnapshots: (url: TargetUrl, base: Archive, head: Archive): void => {
 				if (url) {
 					pairs.push([base, head]);
 				}
 			},
 		};
-		change.deliverSnapshotsTo(target);
+		const priorTarget = {
+			acceptPriorArchive: (priorHead: Archive): void => {
+				priors.push(priorHead);
+			},
+		};
+		change.deliverSnapshotsTo(snapshotTarget);
+		change.deliverPriorArchiveTo(priorTarget);
 		return Effect.fromNullishOr(pairs[0]).pipe(
 			Effect.mapError((): HostError => HostError),
 			Effect.flatMap((pair) =>
 				Effect.all([
 					decodeArchive(dir, pair[0]),
+					Effect.forEach(priors, (arc) => decodeArchive(dir, arc)),
 					decodeArchive(dir, pair[1]),
-				]).pipe(Effect.map((trees) => new UnpackedChange(trees[0], trees[1]))),
+				]).pipe(
+					Effect.map(
+						(trees) => new UnpackedChange(trees[0], trees[1], trees[2]),
+					),
+				),
 			),
 		);
 	}
 	async stageBase(dir: Dir): Promise<void> {
 		await this.baseTree.stageInto(dir);
 	}
+	async commitPriorIfPresent(dir: Dir): Promise<void> {
+		const [priorTree] = this.priorTrees;
+		if (priorTree !== undefined) {
+			await commitPriorTree(dir, this.baseTree, priorTree);
+		}
+	}
 	async transitionToHead(dir: Dir): Promise<void> {
-		await this.baseTree.pruneRemoved(dir, this.headTree);
+		const [priorTree] = this.priorTrees;
+		if (priorTree === undefined) {
+			await this.baseTree.pruneRemoved(dir, this.headTree);
+		} else {
+			await priorTree.pruneRemoved(dir, this.headTree);
+		}
 		await this.headTree.stageInto(dir);
 	}
 }

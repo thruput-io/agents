@@ -1,6 +1,7 @@
 {
 	"repoDir": "repo",
 	"baseBranch": "base",
+	"priorHeadBranch": "prior-head",
 	"headBranch": "head",
 	"baseRef": "refs/heads/base",
 	"headRef": "refs/heads/head",
