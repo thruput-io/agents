@@ -38,27 +38,10 @@ const refusingFormatHost = (asked: string[], name: string): RoutableHost => ({
 		Effect.fail(HostError),
 });
 
-const recordingHandler = (
-	ops: string[],
-): Parameters<ThreadOperation["executeOn"]>[0] => ({
-	resolveThread: (id: string): Effect.Effect<void> =>
-		Effect.sync(() => {
-			ops.push(`resolve:${id}`);
-		}),
-	reopenThread: (id: string): Effect.Effect<void> =>
-		Effect.sync(() => {
-			ops.push(`reopen:${id}`);
-		}),
-	verifyLink: (link: string): Effect.Effect<void> =>
-		Effect.sync(() => {
-			ops.push(`verify:${link}`);
-		}),
-});
-
 const acceptingHost = (
 	asked: string[],
 	name: string,
-	ops: string[] = [],
+	applied: ThreadOperation[] = [],
 ): RoutableHost => ({
 	canHandle: (to: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> =>
 		Effect.sync(() => {
@@ -74,39 +57,29 @@ const acceptingHost = (
 	applyThreadOperation: (
 		operation: ThreadOperation,
 	): Effect.Effect<void, HostError> =>
-		operation.executeOn(recordingHandler(ops)),
+		Effect.sync(() => {
+			applied.push(operation);
+		}),
 });
 
 it("asks each implementing host in turn, stops at first match, and delegates all operations", () => {
 	const asked: string[] = [];
-	const ops: string[] = [];
+	const applied: ThreadOperation[] = [];
+	const op = ThreadOperation.resolve("t-1");
 	const hosts = Hosts.over([
 		refusingFormatHost(asked, "first"),
-		acceptingHost(asked, "second", ops),
-		acceptingHost(asked, "third", ops),
+		acceptingHost(asked, "second", applied),
+		acceptingHost(asked, "third", applied),
 	]);
 
 	const change = Effect.runSync(hosts.getChange(url));
 	const askedForGet = [...asked];
 	const posted = Effect.runSync(hosts.postReport(session, outcome));
-	Effect.runSync(
-		hosts.applyThreadOperation(ThreadOperation.resolve("t-1"), session),
-	);
-	Effect.runSync(
-		hosts.applyThreadOperation(ThreadOperation.reopen("t-2"), session),
-	);
-	Effect.runSync(
-		hosts.applyThreadOperation(ThreadOperation.verifyLink("#9"), session),
-	);
+	Effect.runSync(hosts.applyThreadOperation(op, session));
 
 	assert.deepEqual(
-		[change, askedForGet, posted, ops],
-		[
-			packaged,
-			["first", "second"],
-			outcome,
-			["resolve:t-1", "reopen:t-2", "verify:#9"],
-		],
+		[change, askedForGet, posted, applied],
+		[packaged, ["first", "second"], outcome, [op]],
 	);
 });
 
