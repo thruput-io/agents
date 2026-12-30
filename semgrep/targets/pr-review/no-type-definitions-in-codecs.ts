@@ -1,4 +1,4 @@
-import type { Rule } from "../tools/pr-review/src/domain/rule.ts";
+import type { Rule } from "../../tools/pr-review/src/domain/rule.ts";
 
 // ruleid: no-type-definitions-in-codecs
 type LocalAlias = Rule;

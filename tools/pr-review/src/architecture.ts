@@ -29,6 +29,7 @@ const PRODUCTION_LAYERS = {
 		main: "src/codecs/main/**",
 		sub: "src/codecs/sub/**",
 		adapters: "src/codecs/adapters/**",
+		persistence: "src/codecs/persistence/**",
 		tests: ["src/codecs/*.test.ts", "src/codecs/*.test-support.ts"],
 	},
 	client: {
@@ -107,6 +108,7 @@ const SRC_LAYOUT = globOf(
 	PRODUCTION_LAYERS.codecs.main,
 	PRODUCTION_LAYERS.codecs.sub,
 	PRODUCTION_LAYERS.codecs.adapters,
+	PRODUCTION_LAYERS.codecs.persistence,
 	...PRODUCTION_LAYERS.codecs.tests,
 	PRODUCTION_LAYERS.client.common,
 	PRODUCTION_LAYERS.client.main,

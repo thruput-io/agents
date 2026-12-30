@@ -19,6 +19,7 @@ import {
 const FORBIDDEN_FOR_MAIN_CODECS = globOf(
 	ACTORS.sub.codecs,
 	LAYERS.codecs.adapters,
+	LAYERS.codecs.persistence,
 	ACTORS.sub.contract,
 	LAYERS.adapters.all,
 	LAYERS.adapters.generated,
@@ -27,6 +28,7 @@ const FORBIDDEN_FOR_MAIN_CODECS = globOf(
 const FORBIDDEN_FOR_SUB_CODECS = globOf(
 	ACTORS.main.codecs,
 	LAYERS.codecs.adapters,
+	LAYERS.codecs.persistence,
 	ACTORS.main.contract,
 	LAYERS.adapters.all,
 	LAYERS.adapters.generated,
@@ -35,7 +37,17 @@ const FORBIDDEN_FOR_SUB_CODECS = globOf(
 const FORBIDDEN_FOR_ADAPTER_CODECS = globOf(
 	ACTORS.main.codecs,
 	ACTORS.sub.codecs,
+	LAYERS.codecs.persistence,
 	LAYERS.client.generated,
+);
+
+const FORBIDDEN_FOR_PERSISTENCE_CODECS = globOf(
+	ACTORS.main.codecs,
+	ACTORS.sub.codecs,
+	LAYERS.codecs.adapters,
+	LAYERS.client.generated,
+	LAYERS.adapters.all,
+	LAYERS.adapters.generated,
 );
 
 it("main codecs match main OpenAPI operations 1-to-1", () => {
@@ -67,6 +79,7 @@ it("codec subfolders are isolated from each other and from foreign contracts", a
 		neverDependsOn(ACTORS.main.codecs, FORBIDDEN_FOR_MAIN_CODECS),
 		neverDependsOn(ACTORS.sub.codecs, FORBIDDEN_FOR_SUB_CODECS),
 		neverDependsOn(LAYERS.codecs.adapters, FORBIDDEN_FOR_ADAPTER_CODECS),
+		neverDependsOn(LAYERS.codecs.persistence, FORBIDDEN_FOR_PERSISTENCE_CODECS),
 	]);
 
 	assert.deepEqual(checks.flat(), []);
@@ -77,6 +90,7 @@ it("client subfolders only use their own client codecs", async () => {
 		neverDependsOn(ACTORS.main.client, ACTORS.sub.codecs),
 		neverDependsOn(ACTORS.sub.client, ACTORS.main.codecs),
 		neverDependsOn(LAYERS.client.all, LAYERS.codecs.adapters),
+		neverDependsOn(LAYERS.client.all, LAYERS.codecs.persistence),
 	]);
 
 	assert.deepEqual(checks.flat(), []);
