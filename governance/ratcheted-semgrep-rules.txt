@@ -1,13 +1,60 @@
-bash.scripts-abort-on-error
-dockerfile.security.missing-user.missing-user
-javascript.no-optionality
-semgrep.pr-review.no-case-dispatch-or-identity-unwrap
-semgrep.pr-review.no-declared-generics-in-domain
-semgrep.pr-review.no-literal-in-codec-signature
-semgrep.pr-review.no-parameter-destructuring
-semgrep.pr-review.no-primitive-leakage
-semgrep.pr-review.no-string-literals-in-domain
-semgrep.pr-review.only-object-shapes
-semgrep.pr-review.parse-only-at-the-perimeter
-semgrep.pr-review.tell-dont-ask
-yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+* 50
+bash.assert-values 60
+bash.linear-deterministic-code 80
+bash.max-file-lines 20
+bash.no-comments-in-code 30
+bash.no-default-on-failure 30
+bash.no-disabling-errexit 100
+bash.no-disabling-via-pragma 100
+bash.no-discarded-diagnostics 100
+bash.no-muted-tests 100
+bash.no-silent-catch 60
+bash.no-speculative-portability 50
+bash.no-suppressed-exit-status 100
+bash.require-shebang 30
+bash.scripts-abort-on-error 100
+dockerfile.security.missing-user.missing-user 50
+javascript.accept-unknown-properties 30
+javascript.assert-values 60
+javascript.exhaustive-matching 30
+javascript.linear-deterministic-code 80
+javascript.max-file-lines 20
+javascript.no-comments-in-code 30
+javascript.no-committing-generated-code 30
+javascript.no-default-on-failure 30
+javascript.no-disabling-via-pragma 100
+javascript.no-discarded-diagnostics 100
+javascript.no-muted-tests 100
+javascript.no-mutators 70
+javascript.no-optionality 30
+javascript.no-retry-on-failure 50
+javascript.no-silent-catch 60
+javascript.no-speculative-portability 50
+javascript.no-suppressed-exit-status 100
+javascript.scripts-abort-on-error 100
+javascript.strict-presets 100
+semgrep.rules.pr-review.answer-failure-as-value 20
+semgrep.rules.pr-review.codec-exports-encode-decode-only 20
+semgrep.rules.pr-review.domain-exports-interfaces-only 50
+semgrep.rules.pr-review.domain-no-properties 10
+semgrep.rules.pr-review.no-case-dispatch-or-identity-unwrap 20
+semgrep.rules.pr-review.no-declared-generics-in-domain 30
+semgrep.rules.pr-review.no-domain-creation-in-controller 10
+semgrep.rules.pr-review.no-effect-runner-outside-entrypoints 30
+semgrep.rules.pr-review.no-generated-codecs 10
+semgrep.rules.pr-review.no-generated-structs-inward 20
+semgrep.rules.pr-review.no-ignored-parameter 20
+semgrep.rules.pr-review.no-inline-object-type-in-codecs 10
+semgrep.rules.pr-review.no-literal-in-codec-signature 20
+semgrep.rules.pr-review.no-literal-passed-to-codec 20
+semgrep.rules.pr-review.no-parameter-destructuring 20
+semgrep.rules.pr-review.no-partial-host-adapter 10
+semgrep.rules.pr-review.no-primitive-leakage 10
+semgrep.rules.pr-review.no-safe-codec-calls 30
+semgrep.rules.pr-review.no-serialization-in-domain 30
+semgrep.rules.pr-review.no-type-definitions-in-codecs 20
+semgrep.rules.pr-review.no-type-tag-in-domain 10
+semgrep.rules.pr-review.parse-only-at-the-perimeter 20
+semgrep.rules.pr-review.single-export-per-client-codec 20
+semgrep.rules.pr-review.tell-dont-ask 30
+yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag 100

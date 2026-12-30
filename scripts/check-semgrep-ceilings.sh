@@ -5,15 +5,31 @@ node -e '
 const fs = require("node:fs");
 const path = require("node:path");
 
-const [rulesFile, refJsonFile, refRoot, headRoot] = process.argv.slice(1);
-const allowed = new Set(
-  fs.readFileSync(rulesFile, "utf8").split(/\r?\n/u).filter(Boolean),
-);
+const [rulesFile, refJsonFile, refRoot, prevJsonFile, prevAstRaw, refAstRaw, headAstRaw, headRoot] =
+  process.argv.slice(1);
+const parseAst = (raw) => {
+  const [prod, test, pts] = raw.trim().split(/\s+/u).map(Number);
+  return { prod, test, pts };
+};
+const prevAst = parseAst(prevAstRaw);
+const refAst = parseAst(refAstRaw);
+const headAst = parseAst(headAstRaw);
+
+const weights = new Map();
+let defaultWeight = 50;
+for (const line of fs.readFileSync(rulesFile, "utf8").split(/\r?\n/u).filter(Boolean)) {
+  const [id, pts] = line.trim().split(/\s+/u);
+  if (id === "*") defaultWeight = Number(pts);
+  else weights.set(id, Number(pts));
+}
+const weightOf = (id) => weights.get(id) ?? defaultWeight;
+const prevResults = JSON.parse(fs.readFileSync(prevJsonFile, "utf8")).results;
 const refResults = JSON.parse(fs.readFileSync(refJsonFile, "utf8")).results;
 const headResults = JSON.parse(fs.readFileSync(0, "utf8")).results;
 
 const TOP_DECL =
   /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|let|enum)\s+([A-Za-z0-9_$]+)/u;
+const MODULE_STMT = /^(?:import\b|export\s*(?:type\s*)?\{|export\s*\*)/u;
 const YAML_DECL = /^([A-Za-z0-9_.-]+):/u;
 
 const bucketOf = (filePath) => {
@@ -28,33 +44,36 @@ const makeSourceReader = (root) => {
   const cache = new Map();
   return (relPath) => {
     if (!cache.has(relPath)) {
-      const bytes = fs.readFileSync(path.join(root, relPath));
-      const text = bytes.toString("utf8");
-      cache.set(relPath, { bytes, lines: text.split(/\r?\n/u) });
+      const full = path.join(root, relPath);
+      if (!fs.existsSync(full)) return null;
+      const bytes = fs.readFileSync(full);
+      const lines = bytes.toString("utf8").split(/\r?\n/u);
+      const owners = [];
+      const slices = new Map();
+      let cur = "<module>";
+      for (const line of lines) {
+        const m = TOP_DECL.exec(line) ?? YAML_DECL.exec(line);
+        if (m) cur = m[1];
+        else if (MODULE_STMT.test(line)) cur = "<module>";
+        owners.push(cur);
+        slices.set(cur, (slices.get(cur) ?? "") + line + "\n");
+      }
+      cache.set(relPath, { bytes, lines, owners, slices });
     }
     return cache.get(relPath);
   };
 };
 
-const declarationAt = (lines, lineNo) => {
-  for (let i = Math.min(lineNo - 1, lines.length - 1); i >= 0; i -= 1) {
-    const line = lines[i];
-    const tsMatch = TOP_DECL.exec(line);
-    if (tsMatch) return tsMatch[1];
-    const yamlMatch = YAML_DECL.exec(line);
-    if (yamlMatch) return yamlMatch[1];
-  }
-  return "<module>";
-};
+const sumSmellPoints = (results) =>
+  results.reduce((acc, hit) => acc + weightOf(hit.check_id), 0);
 
 const indexFindings = (results, readSource) => {
   const byUnit = new Map();
   const byBucket = new Map();
   for (const hit of results) {
-    if (!allowed.has(hit.check_id)) continue;
     const src = readSource(hit.path);
     const bucket = bucketOf(hit.path);
-    const decl = declarationAt(src.lines, hit.start.line);
+    const decl = src.owners[Math.min(hit.start.line - 1, src.owners.length - 1)] ?? "<module>";
     const snippet = src.bytes
       .subarray(hit.start.offset, hit.end.offset)
       .toString("utf8")
@@ -66,7 +85,7 @@ const indexFindings = (results, readSource) => {
     byUnit.set(unitKey, unitList);
     byBucket.set(bucketKey, (byBucket.get(bucketKey) ?? 0) + 1);
   }
-  return { byUnit, byBucket };
+  return { byUnit, byBucket, readSource };
 };
 
 const refIndex = indexFindings(refResults, makeSourceReader(refRoot));
@@ -74,9 +93,13 @@ const headIndex = indexFindings(headResults, makeSourceReader(headRoot));
 const errors = [];
 
 for (const hit of headResults) {
-  if (!allowed.has(hit.check_id)) {
+  const h = headIndex.readSource(hit.path);
+  const r = refIndex.readSource(hit.path);
+  const decl = h.owners[Math.min(hit.start.line - 1, h.owners.length - 1)] ?? "<module>";
+  if (!r || (r.slices.get(decl) ?? "").trim() !== (h.slices.get(decl) ?? "").trim()) {
     errors.push(
-      hit.path + ":" + hit.start.line + ": " + hit.check_id + ": " + hit.extra.message,
+      hit.path + ":" + hit.start.line + ": " + hit.check_id +
+        " [touched " + bucketOf(hit.path) + "/" + decl + ": 0 allowed]: " + hit.extra.message,
     );
   }
 }
@@ -103,10 +126,44 @@ for (const [bucketKey, count] of headIndex.byBucket.entries()) {
   }
 }
 
+const listScoredTs = (root, dirs = ["tools/pr-review/src", "tools/pr-review/integration-test", "tools/pr-review/mock-server"], out = []) => {
+  for (const dir of dirs) {
+    const full = path.join(root, dir);
+    if (!fs.existsSync(full)) continue;
+    for (const e of fs.readdirSync(full, { withFileTypes: true })) {
+      const rel = path.posix.join(dir, e.name);
+      if (e.isDirectory() && e.name !== "generated") listScoredTs(root, [rel], out);
+      else if (e.isFile() && e.name.endsWith(".ts") && !e.name.endsWith(".g.ts") && !e.name.startsWith("architecture")) out.push(rel);
+    }
+  }
+  return out.sort();
+};
+const prevSmells = sumSmellPoints(prevResults);
+const refSmells = sumSmellPoints(refResults);
+const headSmells = sumSmellPoints(headResults);
+const prevPoints = prevAst.pts + prevSmells;
+const refPoints = refAst.pts + refSmells;
+const headPoints = headAst.pts + headSmells;
+const rFiles = listScoredTs(refRoot);
+const hFiles = listScoredTs(headRoot);
+const codeChanged = rFiles.join("\n") !== hFiles.join("\n") || hFiles.some((f) => !fs.readFileSync(path.join(refRoot, f)).equals(fs.readFileSync(path.join(headRoot, f))));
+const pointCeiling = codeChanged && refSmells > 0 ? Math.max(refPoints - 1, prevPoints - 400) : refPoints;
+process.stderr.write(
+  "Debt points: prev=" + prevPoints + ", ref=" + refPoints + ", head=" + headPoints +
+    ", ceiling=" + pointCeiling +
+    " (prod AST @2pt: " + refAst.prod + "->" + headAst.prod +
+    ", test AST @1pt: " + refAst.test + "->" + headAst.test +
+    ", smells: " + refSmells + "->" + headSmells + ")\n",
+);
+if (headSmells > refSmells) errors.push("smell-points: " + headSmells + " > " + refSmells);
+if (headPoints > pointCeiling) {
+  errors.push("debt-points: " + headPoints + " > " + pointCeiling + " (max(ref - 1, prev - 400))");
+}
+
 if (errors.length > 0) {
   for (const line of [...new Set(errors)].sort()) {
     process.stderr.write(line + "\n");
   }
   process.exit(1);
 }
-' -- "$1" "$2" "$3" "$PROJECT_ROOT"
+' -- "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$PROJECT_ROOT"

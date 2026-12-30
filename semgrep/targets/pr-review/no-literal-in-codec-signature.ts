@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { Forward } from "../tools/pr-review/src/domain/forward.ts";
-import { Rule } from "../tools/pr-review/src/domain/rule.ts";
-import { RuleId } from "../tools/pr-review/src/generated/domain/rule-id.g.ts";
+import { Forward } from "../../tools/pr-review/src/domain/forward.ts";
+import { Rule } from "../../tools/pr-review/src/domain/rule.ts";
+import { RuleId } from "../../tools/pr-review/src/generated/domain/rule-id.g.ts";
 
 // ruleid: no-literal-in-codec-signature
 const BadLiteralCodec = z.codec(z.literal("forward"), z.custom<Forward>(), {

@@ -160,8 +160,13 @@ it("the git adapter depends only on itself, shared adapters and adapter codecs",
 	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.git, allowed), []);
 });
 
-it("persistence depends only on itself, schemas and the domain", async () => {
-	const allowed = globOf(LAYERS.persistence.all, "schemas/**", ...DOMAIN);
+it("persistence depends only on itself, persistence codecs, schemas and the domain", async () => {
+	const allowed = globOf(
+		LAYERS.persistence.all,
+		LAYERS.codecs.persistence,
+		"schemas/**",
+		...DOMAIN,
+	);
 	assert.deepEqual(await dependsOnlyOn(LAYERS.persistence.all, allowed), []);
 });
 
