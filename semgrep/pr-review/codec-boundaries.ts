@@ -1,7 +1,7 @@
 import { Effect } from "effect";
-import type { Host } from "../../tools/pr-review/src/domain/host.ts";
-import type { Probe } from "../../tools/pr-review/src/domain/probe.ts";
-import type { Rule } from "../../tools/pr-review/src/domain/rule.ts";
+import type { Host } from "../tools/pr-review/src/domain/host.ts";
+import type { Probe } from "../tools/pr-review/src/domain/probe.ts";
+import type { Rule } from "../tools/pr-review/src/domain/rule.ts";
 
 // ruleid: no-inline-object-type-in-codecs
 const badParam = ({ probe }: { readonly probe: Probe }): Probe => probe;
