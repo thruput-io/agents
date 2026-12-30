@@ -1,0 +1,51 @@
+rules:
+  - id: no-primitive-leakage
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Encapsulate data and logic inside objects exposing only methods that
+      accept and return nominal objects.
+    options:
+      vardef_assign: false
+    paths:
+      include:
+        - "**/src/**"
+      exclude:
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/*.integration-test.ts"
+        - "**/src/architecture.ts"
+        - "**/src/generated/**"
+        - "**/src/mock-server/**"
+    pattern-either:
+      - patterns:
+          - pattern: "$E"
+          - pattern-not-inside: "class $C { ... }"
+          - pattern-not: "$OBJ.$M(...)"
+          - pattern-not:
+              patterns:
+                - pattern: "$FN(...)"
+                - metavariable-regex:
+                    metavariable: $FN
+                    regex: '^[a-z]'
+          - pattern-not-inside: "$E(...)"
+          - pattern-not: "(...): $RET => $BODY"
+          - pattern-not: "(...): $RET => { ... }"
+          - pattern-not: "void $X"
+          - metavariable-regex:
+              metavariable: $E
+              regex: '^(?!(?!true$|false$|null$|undefined$)[A-Za-z_$][A-Za-z0-9_$]*$)'
+      - patterns:
+          - pattern-inside: "class $C { ... }"
+          - pattern-regex: '(?m)^\t[A-Za-z_$][^\n]*'
+          - pattern-not-regex: '(?ms)(?(DEFINE)(?<N>[A-Z][A-Za-z0-9_]*)(?<U>(?&N)(?:\s*\|\s*(?&N))*)(?<T>(?:Effect\.Effect<\s*(?&U)(?:\s*,\s*(?&U))?\s*>|Promise<\s*(?&U)\s*>|(?&U)))(?<PS>(?:\s*[a-z][A-Za-z0-9_$]*\s*:\s*(?&T)\s*(?:,\s*[a-z][A-Za-z0-9_$]*\s*:\s*(?&T)\s*)*,?\s*)?))^\t(?:private[ \t]+readonly[ \t]+[a-z][A-Za-z0-9_$]*\s*:[^;]+;|private[ \t]+constructor\s*\(|private[ \t]+(?:static[ \t]+)?(?:async[ \t]+)?(?!get\b|set\b)[a-z][A-Za-z0-9_$]*\s*\(|(?:static[ \t]+)?(?:async[ \t]+)?(?!get\b|set\b|constructor\b|readonly\b|private\b|public\b|protected\b)[a-z][A-Za-z0-9_$]*\s*\((?&PS)\)\s*:\s*(?&T)\s*\{)'
+      - patterns:
+          - pattern-inside: "interface $I {}"
+          - pattern-regex: '(?m)^\t[A-Za-z_$][^\n]*'
+          - pattern-not-regex: '(?ms)(?(DEFINE)(?<N>[A-Z][A-Za-z0-9_]*)(?<U>(?&N)(?:\s*\|\s*(?&N))*)(?<T>(?:Effect\.Effect<\s*(?&U)(?:\s*,\s*(?&U))?\s*>|Promise<\s*(?&U)\s*>|(?&U)))(?<PS>(?:\s*[a-z][A-Za-z0-9_$]*\s*:\s*(?&T)\s*(?:,\s*[a-z][A-Za-z0-9_$]*\s*:\s*(?&T)\s*)*,?\s*)?))^\t(?:readonly[ \t]+[a-z][A-Za-z0-9_$]*\s*:\s*\((?&PS)\)\s*=>\s*(?&T)\s*;|[a-z][A-Za-z0-9_$]*\s*\((?&PS)\)\s*:\s*(?&T)\s*;)'
+      - patterns:
+          - pattern-not-inside: "class $C { ... }"
+          - pattern-not-inside: 'import { ... } from "$M"'
+          - pattern-regex: '(?m)^[ \t]*(?:export[ \t]+)?(?:type|interface|class|async[ \t]+function|function|const|let)\b[^\n]*'
+          - pattern-not-regex: '(?ms)(?(DEFINE)(?<N>[A-Z][A-Za-z0-9_]*)(?<U>(?&N)(?:\s*\|\s*(?&N))*)(?<T>(?:Effect\.Effect<\s*(?&U)(?:\s*,\s*(?&U))?\s*>|Promise<\s*(?&U)\s*>|(?&U)))(?<PS>(?:\s*[a-z][A-Za-z0-9_$]*\s*:\s*(?&T)\s*(?:,\s*[a-z][A-Za-z0-9_$]*\s*:\s*(?&T)\s*)*,?\s*)?))^[ \t]*(?:export[ \t]+)?(?:type\s*\{|interface[ \t]+(?&N)\s*\{|class[ \t]+(?&N)\s*(?:implements[ \t]+(?&N)(?:\s*,\s*(?&N))*\s*)?\{|type[ \t]+(?&N)\s*=\s*(?&T)\s*;|(?:async[ \t]+)?function[ \t]+[a-z][A-Za-z0-9_$]*\s*\((?&PS)\)\s*:\s*(?&T)\s*\{|const[ \t]+[a-z][A-Za-z0-9_$]*(?:\s*:\s*(?&T))?\s*=\s*(?:\((?&PS)\)\s*:\s*(?&T)\s*=>|(?!\s*(?:async\b|\(|<))))'
