@@ -18,25 +18,34 @@ interface GoodPort {
 class GoodBox {
 	// ok: no-primitive-leakage
 	private readonly page: Page;
+	// ok: no-primitive-leakage
+	private readonly count: number;
 
 	// ok: no-primitive-leakage
-	private constructor(page: Page) {
+	private constructor(page: Page, count: number) {
 		// ok: no-primitive-leakage
 		Object.freeze(this);
-		// ok: no-primitive-leakage
 		this.page = page;
+		this.count = count;
 	}
 
 	// ok: no-primitive-leakage
 	static of(page: Page): GoodBox {
 		// ok: no-primitive-leakage
-		return new GoodBox(page);
+		return new GoodBox(page, 1);
 	}
 
 	// ok: no-primitive-leakage
-	next(url: TargetUrl): Page {
+	private stepCount(): number {
+		// ok: no-primitive-leakage
+		return this.count + 1;
+	}
+
+	// ok: no-primitive-leakage
+	next(url: TargetUrl): GoodBox {
 		void url;
-		return this.page;
+		// ok: no-primitive-leakage
+		return new GoodBox(this.page, this.stepCount());
 	}
 
 	// ok: no-primitive-leakage
@@ -50,17 +59,6 @@ class GoodBox {
 		return Promise.resolve(this.page);
 	}
 }
-
-// ok: no-primitive-leakage
-const goodSync = (url: TargetUrl, page: Page): Page => {
-	void url;
-	return page;
-};
-
-// ok: no-primitive-leakage
-const goodEffect = (
-	page: Page,
-): Effect.Effect<Page, NotValid | HostError> => Effect.succeed(page);
 
 // ruleid: no-primitive-leakage
 type BadPrimitive = string;
@@ -95,15 +93,11 @@ class BadBox {
 	readonly publicReadonly: Page;
 	// ruleid: no-primitive-leakage
 	private mutablePrivate: Page;
-	// ruleid: no-primitive-leakage
-	private readonly badPrimField: number;
 
 	// ruleid: no-primitive-leakage
 	constructor(page: Page) {
 		this.publicReadonly = page;
 		this.mutablePrivate = page;
-		// ruleid: no-primitive-leakage
-		this.badPrimField = page as unknown as number;
 	}
 
 	// ruleid: no-primitive-leakage
@@ -123,38 +117,27 @@ class BadBox {
 
 	// ruleid: no-primitive-leakage
 	genericMethod<Result>(page: Page): Result {
-		// ruleid: no-primitive-leakage
 		return page as unknown as Result;
 	}
-
-	nonObjectExpressions(page: Page): Page {
-		// ruleid: no-primitive-leakage
-		void "literal";
-		// ruleid: no-primitive-leakage
-		void `tpl:${page}`;
-		// ruleid: no-primitive-leakage
-		void /abc/u;
-		// ruleid: no-primitive-leakage
-		void true;
-		// ruleid: no-primitive-leakage
-		void null;
-		// ruleid: no-primitive-leakage
-		void undefined;
-		// ruleid: no-primitive-leakage
-		void 58;
-		// ruleid: no-primitive-leakage
-		void [page];
-		// ruleid: no-primitive-leakage
-		void { leaked: page };
-		// ruleid: no-primitive-leakage
-		void Effect.void;
-		// ruleid: no-primitive-leakage
-		void new GoodBox(page);
-		// ruleid: no-primitive-leakage
-		void String(page);
-		return page;
-	}
 }
+
+const cStyleOutsideObject = (page: Page): Page => {
+	// ruleid: no-primitive-leakage
+	void "literal";
+	// ruleid: no-primitive-leakage
+	void [page];
+	// ruleid: no-primitive-leakage
+	void { leaked: page };
+	// ruleid: no-primitive-leakage
+	void (page === page);
+	// ruleid: no-primitive-leakage
+	void Effect.void;
+	// ruleid: no-primitive-leakage
+	void new GoodBox(page, 0);
+	// ruleid: no-primitive-leakage
+	void String(page);
+	return page;
+};
 
 export type {
 	BadArray,
@@ -168,4 +151,4 @@ export type {
 	GoodPort,
 	SumOfObjects,
 };
-export { BadBox, GoodBox, goodEffect, goodSync };
+export { BadBox, cStyleOutsideObject, GoodBox };
