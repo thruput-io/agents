@@ -9,9 +9,7 @@ import {
 	type ThreadIdOutput,
 	type ThreadManifestOutput,
 } from "../generated/domain/domain.g.ts";
-import { type HostError, NotValid, type UnknownFormat } from "./errors.ts";
-import type { Session } from "./session.ts";
-import type { ThreadOperationPort } from "./thread-operation.ts";
+import { NotValid } from "./errors.ts";
 
 interface ThreadManifestTarget {
 	readonly acceptThreads: (manifest: ThreadManifestOutput) => void;
@@ -25,14 +23,6 @@ interface PendingThreadsTarget {
 
 interface ActiveAnchorTarget {
 	readonly acceptActiveAnchor: (anchor: LedgerAnchorOutput) => void;
-}
-
-interface ReconcileRequest {
-	readonly reconcileIn: (
-		threads: ReviewThreads,
-		session: Session,
-		host: ThreadOperationPort,
-	) => Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat>;
 }
 
 const freezeRecord = (
@@ -180,5 +170,5 @@ class ReviewThreads {
 	}
 }
 
-export type { PendingThreadsTarget, ReconcileRequest };
+export type { PendingThreadsTarget };
 export { ReviewThreads };

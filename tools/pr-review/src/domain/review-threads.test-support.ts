@@ -1,8 +1,15 @@
+import { Effect } from "effect";
 import type {
 	PendingThreadRecordOutput,
+	ThreadIdOutput,
 	ThreadManifestOutput,
 } from "../generated/domain/domain.g.ts";
+import type { HostError } from "./errors.ts";
 import { ReviewThreads } from "./review-threads.ts";
+import type {
+	ThreadOperation,
+	ThreadOperationPort,
+} from "./thread-operation.ts";
 
 const manifestsOf = (
 	threads: ReviewThreads,
@@ -47,8 +54,27 @@ const sampleOpenThreads: ReviewThreads = ReviewThreads.of({
 	threads: [sampleOpenRecord],
 });
 
+const pushEvent =
+	(events: ThreadIdOutput[], label: ThreadIdOutput) =>
+	(value: ThreadIdOutput): Effect.Effect<void> =>
+		Effect.sync(() => {
+			events.push(`${label}:${value}`);
+		});
+
+const recordingThreadPort = (
+	events: ThreadIdOutput[],
+): ThreadOperationPort => ({
+	applyThreadOperation: (op: ThreadOperation): Effect.Effect<void, HostError> =>
+		op.executeOn({
+			resolveThread: pushEvent(events, "resolve"),
+			reopenThread: pushEvent(events, "reopen"),
+			verifyLink: pushEvent(events, "verify"),
+		}),
+});
+
 export {
 	manifestsOf,
+	recordingThreadPort,
 	sampleClosedCapped,
 	sampleClosedFirst,
 	sampleOpenRecord,

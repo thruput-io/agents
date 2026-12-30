@@ -15,11 +15,11 @@ import type {
 	NotValid,
 	PackagedChange,
 	PreparedReview,
-	ReconcileRequest,
 	ReviewThreads,
 	Rule,
 	Session,
 	ThreadPersistence,
+	ThreadReconciliation,
 	UnknownFormat,
 } from "../../domain/index.ts";
 
@@ -87,7 +87,7 @@ class MainController {
 
 	reconcile(
 		session: Session,
-		request: ReconcileRequest,
+		request: ThreadReconciliation,
 	): Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat> {
 		return this.ports.threads.read(session).pipe(
 			Effect.flatMap((threads: ReviewThreads) =>
