@@ -27,15 +27,6 @@ interface ActiveAnchorTarget {
 	readonly acceptActiveAnchor: (anchor: LedgerAnchorOutput) => void;
 }
 
-interface PendingRecordTransform {
-	readonly transform: (
-		entry: PendingThreadRecordOutput,
-	) => Effect.Effect<
-		ResolvedThreadStatus,
-		NotValid | HostError | UnknownFormat
-	>;
-}
-
 interface ReconcileRequest {
 	readonly reconcileIn: (
 		threads: ReviewThreads,
@@ -137,30 +128,24 @@ class ReviewThreads {
 		return new ReviewThreads(EMPTY_MANIFEST);
 	}
 
-	static replacePending(
+	static findPending(
 		threads: ReviewThreads,
 		id: ThreadIdOutput,
-		step: PendingRecordTransform,
-	): Effect.Effect<ReviewThreads, NotValid | HostError | UnknownFormat> {
+	): Effect.Effect<PendingThreadRecordOutput, NotValid> {
 		return Effect.firstSuccessOf(
 			Array.of(
 				...threads.manifest.threads.map((item) => selectPending(item, id)),
 				Effect.fail(NotValid),
 			),
-		).pipe(
-			Effect.flatMap((entry) =>
-				step
-					.transform(entry)
-					.pipe(
-						Effect.map(
-							(status) =>
-								new ReviewThreads(
-									rebuildManifest(threads.manifest, entry, status),
-								),
-						),
-					),
-			),
 		);
+	}
+
+	static withReconciled(
+		threads: ReviewThreads,
+		entry: PendingThreadRecordOutput,
+		status: ResolvedThreadStatus,
+	): ReviewThreads {
+		return new ReviewThreads(rebuildManifest(threads.manifest, entry, status));
 	}
 
 	deliverTo(target: ThreadManifestTarget): void {
