@@ -1,5 +1,5 @@
 import type { Effect } from "effect";
-import type { Rule } from "../../tools/pr-review/src/domain/rule.ts";
+import type { Rule } from "../tools/pr-review/src/domain/rule.ts";
 
 // ruleid: domain-no-properties
 interface BadDomainInterface {
