@@ -157,25 +157,20 @@ const settledReplacement: ReconciledThreadRecordOutput = {
 	anchor: { file: "src/a.ts", line: 1 },
 };
 
-const settleStep: Parameters<typeof ReviewThreads.replacePending>[2] = {
-	transform: () => Effect.succeed("settled"),
-};
-
-it("ReviewThreads delivers pending subset, replaces pending records, and rejects empty or settled ids", async () => {
+it("ReviewThreads delivers pending subset, reconciles records, and rejects empty or settled ids", async () => {
 	const mixed = ReviewThreads.of({
 		threads: [sampleOpenRecord, settledRecord],
 	});
-	const replaced = await Effect.runPromise(
-		ReviewThreads.replacePending(mixed, "t-1", settleStep),
+	const found = await Effect.runPromise(
+		ReviewThreads.findPending(mixed, "t-1"),
 	);
+	const replaced = ReviewThreads.withReconciled(mixed, found, "settled");
 	const failures = await Promise.all([
 		Effect.runPromise(
-			Effect.flip(ReviewThreads.replacePending(mixed, "t-settled", settleStep)),
+			Effect.flip(ReviewThreads.findPending(mixed, "t-settled")),
 		),
 		Effect.runPromise(
-			Effect.flip(
-				ReviewThreads.replacePending(ReviewThreads.empty(), "t-1", settleStep),
-			),
+			Effect.flip(ReviewThreads.findPending(ReviewThreads.empty(), "t-1")),
 		),
 	]);
 
