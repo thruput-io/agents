@@ -11,47 +11,80 @@ import {
 	type PullsCreateReviewBodyCommentsItem,
 	PullsCreateReviewBodyEvent,
 } from "../../generated/adapters/github/client.g.ts";
+import type { GitHubText } from "../../generated/adapters/github/graphql.ts";
 
-const COMMIT_ID_KEY = "commit_id";
-
-const eventFor = (violations: number): PullsCreateReviewBodyEvent => {
-	if (violations === 0) {
-		return PullsCreateReviewBodyEvent.APPROVE;
+class GitHubReview {
+	private constructor() {
+		Object.freeze(this);
 	}
-	return PullsCreateReviewBodyEvent.REQUEST_CHANGES;
-};
+
+	private static eventFor(
+		counts: ReturnType<typeof ReviewTemplates.scan>,
+	): PullsCreateReviewBodyEvent {
+		if (counts[1] === 0) {
+			return PullsCreateReviewBodyEvent.APPROVE;
+		}
+		return PullsCreateReviewBodyEvent.REQUEST_CHANGES;
+	}
+
+	private static lineComment(
+		target: LineTarget,
+		id: GitHubText,
+		desc: GitHubText,
+	): PullsCreateReviewBodyCommentsItem {
+		return {
+			path: target.file,
+			line: target.line,
+			side: "RIGHT",
+			body: ReviewTemplates.finding(id, desc),
+		};
+	}
+
+	static buildBody(
+		rawPull: PullRequest,
+		review: Review,
+	): Effect.Effect<PullsCreateReviewBody, HostError> {
+		const commitIdKey = "commit_id";
+		const comments: PullsCreateReviewBodyCommentsItem[] = [];
+		const fileFindings: GitHubText[] = [];
+		const counts = ReviewTemplates.scan(review, [
+			(target: LineTarget, id: GitHubText, desc: GitHubText): void => {
+				comments.push(GitHubReview.lineComment(target, id, desc));
+			},
+			(file: GitHubText, id: GitHubText, desc: GitHubText): void => {
+				fileFindings.push(ReviewTemplates.fileFinding(file, id, desc));
+			},
+			(row: object): object => row,
+		]);
+		return Effect.succeed({
+			[commitIdKey]: rawPull.head.sha,
+			event: GitHubReview.eventFor(counts),
+			body: ReviewTemplates.githubSummary(
+				rawPull.head.sha,
+				counts,
+				fileFindings,
+			),
+			comments,
+		});
+	}
+
+	static adoptFailure(
+		effect: Effect.Effect<Review, Error | HostError | UnknownFormat>,
+	): Effect.Effect<Review, HostError> {
+		return Effect.mapError(effect, (err) => HostError.adopt(err));
+	}
+}
+
+Object.freeze(GitHubReview);
 
 const encode = (
 	rawPull: PullRequest,
 	review: Review,
-): Effect.Effect<PullsCreateReviewBody, HostError> => {
-	const comments: PullsCreateReviewBodyCommentsItem[] = [];
-	const fileFindings: string[] = [];
-	const counts = ReviewTemplates.scan(review, [
-		(target: LineTarget, id: string, desc: string): void => {
-			comments.push({
-				path: target.file,
-				line: target.line,
-				side: "RIGHT",
-				body: ReviewTemplates.finding(id, desc),
-			});
-		},
-		(file: string, id: string, desc: string): void => {
-			fileFindings.push(ReviewTemplates.fileFinding(file, id, desc));
-		},
-		(): boolean => false,
-	]);
-	return Effect.succeed({
-		[COMMIT_ID_KEY]: rawPull.head.sha,
-		event: eventFor(counts[1]),
-		body: ReviewTemplates.githubSummary(rawPull.head.sha, counts, fileFindings),
-		comments,
-	});
-};
+): Effect.Effect<PullsCreateReviewBody, HostError> =>
+	GitHubReview.buildBody(rawPull, review);
 
-const decode = <A>(
-	effect: Effect.Effect<A, Error | HostError | UnknownFormat>,
-): Effect.Effect<A, HostError> =>
-	Effect.mapError(effect, (err) => HostError.adopt(err));
+const decode = (
+	effect: Effect.Effect<Review, Error | HostError | UnknownFormat>,
+): Effect.Effect<Review, HostError> => GitHubReview.adoptFailure(effect);
 
 export { decode, encode };
