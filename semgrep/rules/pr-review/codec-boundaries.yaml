@@ -59,3 +59,93 @@ rules:
       - pattern: "class $C implements Pick<Host, $K> { ... }"
       - pattern: "class $C implements Omit<Host, $K> { ... }"
       - pattern: "class $C implements Partial<Host> { ... }"
+
+  - id: no-adapter-codec-abuse
+    languages: [typescript]
+    severity: ERROR
+    message: "Call adapter codecs at most once per boundary direction without looping or stacking decodes."
+    paths:
+      include: ["**/src/adapters/**"]
+      exclude: ["**/*.test.ts", "**/*.test-support.ts", "**/*.narrow-test.ts"]
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.encode(...)
+              - pattern: $X.decode(...)
+              - patterns:
+                  - pattern: $CALLEE(...)
+                  - metavariable-regex:
+                      metavariable: $CALLEE
+                      regex: (?:^|\.)(?:encode|decode)(?:[A-Z_][A-Za-z0-9_$]*)?$
+          - pattern-either:
+              - pattern-inside: for (...) { ... }
+              - pattern-inside: for (const $ITEM of $ITER) { ... }
+              - pattern-inside: for (let $ITEM of $ITER) { ... }
+              - pattern-inside: for ($ITEM of $ITER) { ... }
+              - pattern-inside: for (const $KEY in $OBJ) { ... }
+              - pattern-inside: for (let $KEY in $OBJ) { ... }
+              - pattern-inside: while (...) { ... }
+              - pattern-inside: do { ... } while (...)
+              - pattern-inside: $ARR.forEach(...)
+              - pattern-inside: Effect.forEach(...)
+              - patterns:
+                  - pattern-inside: $ARR.map(...)
+                  - metavariable-regex:
+                      metavariable: $ARR
+                      regex: ^(?!Effect$).*
+              - patterns:
+                  - pattern-inside: $ARR.flatMap(...)
+                  - metavariable-regex:
+                      metavariable: $ARR
+                      regex: ^(?!Effect$).*
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $ARR.map($FN)
+                  - metavariable-regex:
+                      metavariable: $ARR
+                      regex: ^(?!Effect$).*
+              - patterns:
+                  - pattern: $ARR.flatMap($FN)
+                  - metavariable-regex:
+                      metavariable: $ARR
+                      regex: ^(?!Effect$).*
+              - pattern: $ARR.forEach($FN)
+              - pattern: Effect.forEach($ITEMS, $FN, ...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: (?:^|\.)(?:encode|decode)(?:[A-Z_][A-Za-z0-9_$]*)?$
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  {
+                    ...
+                    <... $D1(...) ...>;
+                    ...
+                    <... $D2(...) ...>;
+                    ...
+                  }
+              - pattern: $D1(..., <... $D2(...) ...>, ...)
+              - pattern: <... $D1(...) ...>.$CHAIN(..., <... $D2(...) ...>, ...)
+              - pattern: "[..., <... $D1(...) ...>, ..., <... $D2(...) ...>, ...]"
+          - metavariable-regex:
+              metavariable: $D1
+              regex: (?:^|\.)decode(?:[A-Z_][A-Za-z0-9_$]*)?$
+          - metavariable-regex:
+              metavariable: $D2
+              regex: (?:^|\.)decode(?:[A-Z_][A-Za-z0-9_$]*)?$
+          - focus-metavariable: $D2
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  {
+                    ...
+                    <... $X.decode(...) ...>;
+                    ...
+                    <... $Y.decode(...) ...>;
+                    ...
+                  }
+              - pattern: $X.decode(..., <... $Y.decode(...) ...>, ...)
+              - pattern: <... $X.decode(...) ...>.$CHAIN(..., <... $Y.decode(...) ...>, ...)
+              - pattern: "[..., <... $X.decode(...) ...>, ..., <... $Y.decode(...) ...>, ...]"
+          - focus-metavariable: $Y

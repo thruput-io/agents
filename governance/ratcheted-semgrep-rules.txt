@@ -37,6 +37,7 @@ semgrep.rules.pr-review.answer-failure-as-value 20
 semgrep.rules.pr-review.codec-exports-encode-decode-only 20
 semgrep.rules.pr-review.domain-exports-interfaces-only 50
 semgrep.rules.pr-review.domain-no-properties 10
+semgrep.rules.pr-review.encode-decode-only-at-the-perimeter 20
 semgrep.rules.pr-review.no-case-dispatch-or-identity-unwrap 20
 semgrep.rules.pr-review.no-declared-generics-in-domain 30
 semgrep.rules.pr-review.no-domain-creation-in-controller 10
