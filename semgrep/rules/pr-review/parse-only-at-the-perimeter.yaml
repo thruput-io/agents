@@ -15,63 +15,100 @@ rules:
         - "**/*.narrow-test.ts"
         - "**/src/generated/**"
         - "**/src/client/common/parsing.ts"
-    pattern-either:
-      - pattern: "$X.codec.decode(...)"
-      - pattern: "$X.codec.parse(...)"
-      - pattern: "$X.codec.safeDecode(...)"
-      - pattern: "$X.codec.encode(...)"
-      - pattern: "$X.codec.safeEncode(...)"
-      - pattern: "$X.safeDecode(...)"
-      - pattern: "$X.safeEncode(...)"
-      - pattern: "$X.parse(...)"
-      - pattern: "$X.safeParse(...)"
-      - pattern: "$X.exec(...)"
-      - pattern: "$X.test(...)"
-      - patterns:
-          - pattern: "$X.match(...)"
-          - pattern-not: "Effect.match(...)"
-      - pattern: "$X.search(...)"
-      - pattern: "$X.replace(...)"
-      - pattern: "$X.replaceAll(...)"
-      - pattern: "$X.split(...)"
-      - pattern: "$X.trim()"
-      - pattern: "$X.trimEnd()"
-      - pattern: "$X.trimStart()"
-      - pattern: "$X.startsWith(...)"
-      - pattern: "$X.endsWith(...)"
-      - pattern: "$X.toLowerCase()"
-      - pattern: "$X.toUpperCase()"
-      - pattern: "slugify(...)"
-      - pattern: "new URL(...)"
-      - pattern: "Number.parseInt(...)"
-      - pattern: "parseInt(...)"
+    match:
+      any:
+        - "$X.codec.decode(...)"
+        - "$X.codec.parse(...)"
+        - "$X.codec.safeDecode(...)"
+        - "$X.codec.encode(...)"
+        - "$X.codec.safeEncode(...)"
+        - all:
+            - any:
+                - "$X.decode(...)"
+                - "$X.encode(...)"
+            - not: "$Y.codec.decode(...)"
+            - not: "$Y.codec.encode(...)"
+            - not:
+                all:
+                  - any:
+                      - all:
+                          - inside: "import { decode as $F } from \"$MOD\"; ..."
+                          - "$F(...)"
+                      - all:
+                          - inside: "import { encode as $F } from \"$MOD\"; ..."
+                          - "$F(...)"
+                      - all:
+                          - inside: "import { decode } from \"$MOD\"; ..."
+                          - "decode(...)"
+                      - all:
+                          - inside: "import { encode } from \"$MOD\"; ..."
+                          - "encode(...)"
+                      - all:
+                          - inside: "import * as $M from \"$MOD\"; ..."
+                          - any: ["$M.decode(...)", "$M.encode(...)"]
+                where:
+                  - metavariable: $MOD
+                    regex: ^(?:(?:\.\./)+(?:tools/pr-review/src/)?)codecs/adapters/[a-z0-9-]+\.ts$
+        - "$X.safeDecode(...)"
+        - "$X.safeEncode(...)"
+        - "$X.parse(...)"
+        - "$X.safeParse(...)"
+        - "$X.exec(...)"
+        - "$X.test(...)"
+        - all:
+            - "$X.match(...)"
+            - not: "Effect.match(...)"
+        - "$X.search(...)"
+        - "$X.replace(...)"
+        - "$X.replaceAll(...)"
+        - "$X.split(...)"
+        - "$X.trim()"
+        - "$X.trimEnd()"
+        - "$X.trimStart()"
+        - "$X.startsWith(...)"
+        - "$X.endsWith(...)"
+        - "$X.toLowerCase()"
+        - "$X.toUpperCase()"
+        - "slugify(...)"
+        - "new URL(...)"
+        - "Number.parseInt(...)"
+        - "parseInt(...)"
 
-  - id: encode-decode-only-at-the-perimeter
+  - id: adapter-codecs-only-in-adapters
     languages: [typescript]
     severity: ERROR
-    message: "Only the perimeter invokes codec encode or decode."
+    message: "Adapter codecs belong only in src/adapters/."
     paths:
       include:
-        [
-          "**/src/domain/**",
-          "**/src/controller/**",
-          "**/src/client/**",
-          "**/src/adapters/**",
-        ]
+        - "**/src/domain/**"
+        - "**/src/controller/**"
+        - "**/src/client/**"
       exclude:
-        [
-          "**/*.test.ts",
-          "**/*.test-support.ts",
-          "**/*.narrow-test.ts",
-          "**/src/generated/**",
-          "**/src/client/common/parsing.ts",
-          "**/src/adapters/hosts.ts",
-          "**/src/adapters/*/*-host.ts",
-        ]
-    pattern-either:
-      - patterns:
-          - pattern: "$X.decode(...)"
-          - pattern-not: "$Y.codec.decode(...)"
-      - patterns:
-          - pattern: "$X.encode(...)"
-          - pattern-not: "$Y.codec.encode(...)"
+        - "**/*.test.ts"
+        - "**/*.test-support.ts"
+        - "**/*.narrow-test.ts"
+        - "**/src/generated/**"
+        - "**/src/client/common/parsing.ts"
+    match:
+      all:
+        - any:
+            - all:
+                - any:
+                    - inside: "import { decode as $F } from \"$MOD\"; ..."
+                    - inside: "import { encode as $F } from \"$MOD\"; ..."
+                - "$F(...)"
+            - all:
+                - inside: "import { decode } from \"$MOD\"; ..."
+                - "decode(...)"
+            - all:
+                - inside: "import { encode } from \"$MOD\"; ..."
+                - "encode(...)"
+            - all:
+                - inside: "import * as $M from \"$MOD\"; ..."
+                - any: ["$M.decode(...)", "$M.encode(...)"]
+        - any:
+            - "$A(...)"
+            - "$B.$C(...)"
+      where:
+        - metavariable: $MOD
+          regex: ^(?:(?:\.\./)+(?:tools/pr-review/src/)?)codecs/adapters/[a-z0-9-]+\.ts$
