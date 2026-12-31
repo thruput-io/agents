@@ -70,6 +70,7 @@ const githubClient: ProjectConfig = {
 		],
 		{
 			override: {
+				useNamedParameters: true,
 				contentType: {
 					exclude: [
 						"",
