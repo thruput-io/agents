@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
+import { projectFiles } from "archunit";
 import mainContract from "../schemas/review-tool.openapi.json" with {
 	type: "json",
 };
@@ -14,12 +15,14 @@ import {
 	globOf,
 	PRODUCTION_LAYERS as LAYERS,
 	neverDependsOn,
+	TSCONFIG_PATH,
 } from "./architecture.ts";
+
+const GENERATED_CODECS_IMPORT = /generated\/codecs\//u;
 
 const FORBIDDEN_FOR_MAIN_CODECS = globOf(
 	ACTORS.sub.codecs,
 	LAYERS.codecs.adapters,
-	LAYERS.codecs.persistence,
 	ACTORS.sub.contract,
 	LAYERS.adapters.all,
 	LAYERS.adapters.generated,
@@ -28,7 +31,6 @@ const FORBIDDEN_FOR_MAIN_CODECS = globOf(
 const FORBIDDEN_FOR_SUB_CODECS = globOf(
 	ACTORS.main.codecs,
 	LAYERS.codecs.adapters,
-	LAYERS.codecs.persistence,
 	ACTORS.main.contract,
 	LAYERS.adapters.all,
 	LAYERS.adapters.generated,
@@ -37,17 +39,7 @@ const FORBIDDEN_FOR_SUB_CODECS = globOf(
 const FORBIDDEN_FOR_ADAPTER_CODECS = globOf(
 	ACTORS.main.codecs,
 	ACTORS.sub.codecs,
-	LAYERS.codecs.persistence,
 	LAYERS.client.generated,
-);
-
-const FORBIDDEN_FOR_PERSISTENCE_CODECS = globOf(
-	ACTORS.main.codecs,
-	ACTORS.sub.codecs,
-	LAYERS.codecs.adapters,
-	LAYERS.client.generated,
-	LAYERS.adapters.all,
-	LAYERS.adapters.generated,
 );
 
 it("main codecs match main OpenAPI operations 1-to-1", () => {
@@ -79,10 +71,41 @@ it("codec subfolders are isolated from each other and from foreign contracts", a
 		neverDependsOn(ACTORS.main.codecs, FORBIDDEN_FOR_MAIN_CODECS),
 		neverDependsOn(ACTORS.sub.codecs, FORBIDDEN_FOR_SUB_CODECS),
 		neverDependsOn(LAYERS.codecs.adapters, FORBIDDEN_FOR_ADAPTER_CODECS),
-		neverDependsOn(LAYERS.codecs.persistence, FORBIDDEN_FOR_PERSISTENCE_CODECS),
 	]);
 
 	assert.deepEqual(checks.flat(), []);
+});
+
+it("host adapter codecs are isolated from foreign generated host clients", async () => {
+	const checks = await Promise.all([
+		neverDependsOn(
+			"src/codecs/adapters/github-*.ts",
+			LAYERS.adapters.generatedAzure,
+		),
+		neverDependsOn(
+			"src/codecs/adapters/azure-*.ts",
+			LAYERS.adapters.generatedGithub,
+		),
+		neverDependsOn("src/codecs/adapters/git-*.ts", LAYERS.adapters.generated),
+	]);
+
+	assert.deepEqual(checks.flat(), []);
+});
+
+it("nothing in src imports from generated/codecs", async () => {
+	const violations = await projectFiles(TSCONFIG_PATH)
+		.inPath("src/**", {
+			except: { inPath: "src/architecture-codecs.test.ts" },
+		})
+		.should()
+		.adhereTo(
+			(file: { readonly content: string }): boolean =>
+				!GENERATED_CODECS_IMPORT.test(file.content),
+			"Do not import from generated/codecs; generated/codecs is forbidden",
+		)
+		.check();
+
+	assert.deepEqual(violations, []);
 });
 
 it("client subfolders only use their own client codecs", async () => {
@@ -90,7 +113,6 @@ it("client subfolders only use their own client codecs", async () => {
 		neverDependsOn(ACTORS.main.client, ACTORS.sub.codecs),
 		neverDependsOn(ACTORS.sub.client, ACTORS.main.codecs),
 		neverDependsOn(LAYERS.client.all, LAYERS.codecs.adapters),
-		neverDependsOn(LAYERS.client.all, LAYERS.codecs.persistence),
 	]);
 
 	assert.deepEqual(checks.flat(), []);
