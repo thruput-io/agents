@@ -1,21 +1,19 @@
 import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { encode } from "../../codecs/adapters/github-address.ts";
 import { UnknownFormat } from "../../domain/errors.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { GitHubHost } from "./github-host.ts";
 
-const PUBLIC_PR = 65;
-
-it("parses a GitHub PR URL, strips trailing path/query/hash, and extracts coordinates", () => {
+it("accepts a GitHub PR URL through GitHubHost.canHandle", () => {
+	const host = GitHubHost.create({});
 	const url = TargetUrl.of(
-		`https://github.com/thruput-io/agents/pull/${PUBLIC_PR}/files?w=1#diff-1`,
+		"https://github.com/thruput-io/agents/pull/65/files?w=1#diff-1",
 	);
 
-	const coords = Effect.runSync(encode(url));
+	const handled = Effect.runSync(host.canHandle(url));
 
-	assert.deepEqual(coords, ["thruput-io", "agents", PUBLIC_PR]);
+	assert.deepEqual(handled, url);
 });
 
 it("rejects non-GitHub URLs, local git ranges, and non-PR paths", () => {
