@@ -18,8 +18,21 @@ import { localGitClient } from "./git/git-tree.ts";
 import { GitHubHost } from "./github/github-host.ts";
 import type { AccessToken } from "./hosts-auth.ts";
 
-interface RoutableHost extends Host {
-	canHandle: (url: TargetUrl) => Effect.Effect<TargetUrl, UnknownFormat>;
+interface RoutableHost {
+	readonly canHandle: (
+		url: TargetUrl,
+	) => Effect.Effect<TargetUrl, UnknownFormat>;
+	readonly getChange: (
+		url: TargetUrl,
+	) => Effect.Effect<PackagedChange, NotReviewable>;
+	readonly postReport: (
+		session: Session,
+		review: Review,
+	) => Effect.Effect<Review, HostError>;
+	readonly applyThreadOperation: (
+		operation: ThreadOperation,
+		session: Session,
+	) => Effect.Effect<ThreadOperation, HostError | UnknownFormat>;
 }
 
 const tryHost = (
@@ -46,8 +59,12 @@ class Hosts implements Host {
 		]);
 	}
 
-	static over(implementing: readonly [RoutableHost, ...RoutableHost[]]): Hosts {
-		return new Hosts(implementing);
+	static of(first: RoutableHost, second: RoutableHost): Hosts {
+		return new Hosts([first, second]);
+	}
+
+	or(next: RoutableHost): Hosts {
+		return new Hosts([...this.implementing, next]);
 	}
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
@@ -72,7 +89,7 @@ class Hosts implements Host {
 	applyThreadOperation(
 		operation: ThreadOperation,
 		session: Session,
-	): Effect.Effect<void, HostError | UnknownFormat> {
+	): Effect.Effect<ThreadOperation, HostError | UnknownFormat> {
 		return this.findHost(session.targetUrl()).pipe(
 			Effect.flatMap((host: RoutableHost) =>
 				host.applyThreadOperation(operation, session),

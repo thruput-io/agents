@@ -13,7 +13,7 @@ import { ThreadOperation } from "../domain/thread-operation.ts";
 import { Hosts } from "./hosts.ts";
 import { AccessToken } from "./hosts-auth.ts";
 
-type RoutableHost = Parameters<typeof Hosts.over>[0][number];
+type RoutableHost = Parameters<typeof Hosts.of>[0];
 
 const url: TargetUrl = TargetUrl.of("/repos/change.git@main..feature");
 const session: Session = Session.of(
@@ -26,6 +26,7 @@ const packaged: PackagedChange = PackagedChange.of(
 	Archive.of(new Uint8Array()),
 );
 const outcome: Review = Review.of([]);
+const resolvedTestThreadOperation = ThreadOperation.resolve("t-1");
 
 const refusingFormatHost = (asked: string[], name: string): RoutableHost => ({
 	canHandle: (): Effect.Effect<TargetUrl, UnknownFormat> =>
@@ -35,7 +36,7 @@ const refusingFormatHost = (asked: string[], name: string): RoutableHost => ({
 	getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
 		Effect.fail(UnknownFormat),
 	postReport: (): Effect.Effect<Review, HostError> => Effect.fail(HostError),
-	applyThreadOperation: (): Effect.Effect<void, HostError> =>
+	applyThreadOperation: (): Effect.Effect<ThreadOperation, HostError> =>
 		Effect.fail(HostError),
 });
 
@@ -57,30 +58,30 @@ const acceptingHost = (
 	): Effect.Effect<Review, HostError> => Effect.succeed(given),
 	applyThreadOperation: (
 		operation: ThreadOperation,
-	): Effect.Effect<void, HostError> =>
+	): Effect.Effect<ThreadOperation, HostError> =>
 		Effect.sync(() => {
 			applied.push(operation);
+			return operation;
 		}),
 });
 
 it("asks each implementing host in turn, stops at first match, and delegates all operations", () => {
 	const asked: string[] = [];
 	const applied: ThreadOperation[] = [];
-	const op = ThreadOperation.resolve("t-1");
-	const hosts = Hosts.over([
+	const op = resolvedTestThreadOperation;
+	const hosts = Hosts.of(
 		refusingFormatHost(asked, "first"),
 		acceptingHost(asked, "second", applied),
-		acceptingHost(asked, "third", applied),
-	]);
+	).or(acceptingHost(asked, "third", applied));
 
 	const change = Effect.runSync(hosts.getChange(url));
 	const askedForGet = [...asked];
 	const posted = Effect.runSync(hosts.postReport(session, outcome));
-	Effect.runSync(hosts.applyThreadOperation(op, session));
+	const appliedOp = Effect.runSync(hosts.applyThreadOperation(op, session));
 
 	assert.deepEqual(
-		[change, askedForGet, posted, applied],
-		[packaged, ["first", "second"], outcome, [op]],
+		[change, askedForGet, posted, appliedOp, applied],
+		[packaged, ["first", "second"], outcome, op, [op]],
 	);
 });
 
@@ -91,14 +92,14 @@ it("propagates a domain failure from the matching host without asking later host
 		...acceptingHost(asked, "matching", []),
 		getChange: (): Effect.Effect<PackagedChange, NotReviewable> =>
 			Effect.fail(refused),
-		applyThreadOperation: (): Effect.Effect<void, HostError> =>
+		applyThreadOperation: (): Effect.Effect<ThreadOperation, HostError> =>
 			Effect.fail(HostError),
 	};
-	const hosts = Hosts.over([failingMatch, acceptingHost(asked, "later", [])]);
+	const hosts = Hosts.of(failingMatch, acceptingHost(asked, "later", []));
 	const failedGet = Effect.runSync(Effect.flip(hosts.getChange(url)));
 	const failedOp = Effect.runSync(
 		Effect.flip(
-			hosts.applyThreadOperation(ThreadOperation.resolve("t-1"), session),
+			hosts.applyThreadOperation(resolvedTestThreadOperation, session),
 		),
 	);
 
@@ -109,10 +110,10 @@ it("propagates a domain failure from the matching host without asking later host
 });
 
 it("fails with UnknownFormat on getChange and applyThreadOperation and HostError on postReport when unmatched", () => {
-	const hosts = Hosts.over([
+	const hosts = Hosts.of(
 		refusingFormatHost([], "first"),
 		refusingFormatHost([], "second"),
-	]);
+	);
 
 	assert.deepEqual(
 		[
@@ -120,7 +121,7 @@ it("fails with UnknownFormat on getChange and applyThreadOperation and HostError
 			Effect.runSync(Effect.flip(hosts.postReport(session, outcome))),
 			Effect.runSync(
 				Effect.flip(
-					hosts.applyThreadOperation(ThreadOperation.resolve("t-1"), session),
+					hosts.applyThreadOperation(resolvedTestThreadOperation, session),
 				),
 			),
 		],

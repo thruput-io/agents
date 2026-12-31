@@ -2,13 +2,13 @@ import { mock } from "node:test";
 import { Effect } from "effect";
 import type { Archive } from "../../domain/archive.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
-import { HostError, type UnknownFormat } from "../../domain/errors.ts";
+import { HostError, UnknownFormat } from "../../domain/errors.ts";
 import type { Host } from "../../domain/host.ts";
 import type { PackagedChange } from "../../domain/packaged-change.ts";
 import { Review } from "../../domain/review.ts";
 import { RuleId } from "../../domain/rule-id.ts";
 import { Session } from "../../domain/session.ts";
-import type { TargetUrl } from "../../domain/target-url.ts";
+import { TargetUrl } from "../../domain/target-url.ts";
 import { ThreadOperation } from "../../domain/thread-operation.ts";
 import { Clean } from "../../domain/verdict.ts";
 
@@ -38,6 +38,25 @@ const snapshotsOf = (
 	return out;
 };
 
+type HostThreadErrors = readonly [
+	HostError | UnknownFormat,
+	HostError | UnknownFormat,
+];
+
+const checkThreadErrors = (host: Host, session: Session): HostThreadErrors => {
+	const resolveOp = ThreadOperation.resolve("t-1");
+	const foreignSession = Session.of(
+		session.directory(),
+		TargetUrl.of("https://foreign.example/pull/1"),
+	);
+	return [
+		Effect.runSync(Effect.flip(host.applyThreadOperation(resolveOp, session))),
+		Effect.runSync(
+			Effect.flip(host.applyThreadOperation(resolveOp, foreignSession)),
+		),
+	];
+};
+
 const runHostFlow = async (
 	host: Host & {
 		readonly canHandle: (
@@ -48,18 +67,8 @@ const runHostFlow = async (
 	responses: Response[],
 ): Promise<
 	readonly [
-		readonly [
-			TargetUrl,
-			readonly TargetUrl[],
-			Review,
-			HostError | UnknownFormat,
-		],
-		readonly [
-			TargetUrl,
-			readonly TargetUrl[],
-			Review,
-			HostError | UnknownFormat,
-		],
+		readonly [TargetUrl, readonly TargetUrl[], Review, HostThreadErrors],
+		readonly [TargetUrl, readonly TargetUrl[], Review, HostThreadErrors],
 	]
 > => {
 	const mocked = mock.method(
@@ -75,15 +84,11 @@ const runHostFlow = async (
 	);
 	const review = Review.of([Clean.of(RuleId.of("No silent catch"))]);
 	const posted = await Effect.runPromise(host.postReport(session, review));
-	const opErr = await Effect.runPromise(
-		Effect.flip(
-			host.applyThreadOperation(ThreadOperation.resolve("t-1"), session),
-		),
-	);
+	const opErr = checkThreadErrors(host, session);
 	mocked.mock.restore();
 	return [
 		[handled, snapshotsOf(change).map(([u]) => u), posted, opErr],
-		[url, [url], review, HostError],
+		[url, [url], review, [HostError, UnknownFormat]],
 	];
 };
 

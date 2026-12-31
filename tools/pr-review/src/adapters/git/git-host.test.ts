@@ -6,8 +6,7 @@ import { Effect } from "effect";
 import { Archive } from "../../domain/archive.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import { HostError, UnknownFormat } from "../../domain/errors.ts";
-import type { NotReviewable } from "../../domain/host.ts";
-import type { PackagedChange } from "../../domain/packaged-change.ts";
+import type { NotReviewable, PackagedChange } from "../../domain/index.ts";
 import { Review } from "../../domain/review.ts";
 import { RuleId } from "../../domain/rule-id.ts";
 import { Session } from "../../domain/session.ts";
@@ -139,11 +138,31 @@ it("post report fails with a host error without printing for an unknown URL", ()
 
 it("applyThreadOperation fails with HostError on local git repositories", () => {
 	const host = GitHost.create(recordingClient([]), new PassThrough());
+	const dir = Effect.runSync(DirectoryPath.from("/tmp/session"));
+	const localSession = Session.of(dir, url);
+	const foreignSession = Session.of(
+		dir,
+		TargetUrl.of("https://foreign.example/pull/1"),
+	);
+	const noneOp = ThreadOperation.none();
+	const resolveOp = ThreadOperation.resolve("t-1");
 	const errors = [
-		ThreadOperation.resolve("t-1"),
+		resolveOp,
 		ThreadOperation.reopen("t-2"),
 		ThreadOperation.verifyLink("#1"),
-	].map((op) => Effect.runSync(Effect.flip(host.applyThreadOperation(op))));
+	].map((op) =>
+		Effect.runSync(Effect.flip(host.applyThreadOperation(op, localSession))),
+	);
+	const foreignError = Effect.runSync(
+		Effect.flip(host.applyThreadOperation(resolveOp, foreignSession)),
+	);
 
-	assert.deepEqual(errors, [HostError, HostError, HostError]);
+	assert.deepEqual(
+		[
+			errors,
+			foreignError,
+			Effect.runSync(host.applyThreadOperation(noneOp, localSession)),
+		],
+		[[HostError, HostError, HostError], UnknownFormat, noneOp],
+	);
 });

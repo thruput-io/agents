@@ -26,42 +26,43 @@ import {
 	uploadAzureAttachment,
 } from "./azure-client.ts";
 
-const checkAzureUrl = (
-	url: TargetUrl,
-): Effect.Effect<TargetUrl, UnknownFormat> =>
-	encodeAddress(url).pipe(Effect.as(url));
-
-const rejectAzureThread = (
-	operation: ThreadOperation,
-): Effect.Effect<void, HostError> => operation.unsupported();
-
 class AzureHost implements Host {
 	private readonly init: RequestInit;
+	private readonly encodeAzureUrl: typeof encodeAddress;
 
 	private constructor(init: RequestInit) {
 		this.init = init;
+		this.encodeAzureUrl = encodeAddress;
 		Object.freeze(this);
+	}
+
+	applyThreadOperation(
+		op: ThreadOperation,
+		s: Session,
+	): Effect.Effect<ThreadOperation, HostError | UnknownFormat> {
+		return Effect.andThen(this.encodeAzureUrl(s.targetUrl()), op.unsupported());
 	}
 
 	static create(init: RequestInit): AzureHost {
 		return new AzureHost(init);
 	}
 
-	readonly canHandle = checkAzureUrl;
-	readonly applyThreadOperation = rejectAzureThread;
+	canHandle(url: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> {
+		return this.encodeAzureUrl(url).pipe(Effect.as(url));
+	}
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
-		return encodeAddress(url).pipe(
+		return this.encodeAzureUrl(url).pipe(
 			Effect.flatMap((coords) => {
 				const [org, proj, repo] = coords;
 				return decodePull(
 					url,
 					getAzurePull(coords, this.init),
-					([baseSha, headSha]) =>
+					(mergeCommits) =>
 						Effect.all(
 							[
-								downloadAzureZip([org, proj, repo], baseSha, this.init),
-								downloadAzureZip([org, proj, repo], headSha, this.init),
+								downloadAzureZip([org, proj, repo], mergeCommits[0], this.init),
+								downloadAzureZip([org, proj, repo], mergeCommits[1], this.init),
 							] as const,
 							{ concurrency: Number.POSITIVE_INFINITY },
 						),
@@ -76,32 +77,21 @@ class AzureHost implements Host {
 	): Effect.Effect<Review, Error | HostError> {
 		return getAzurePull(coords, this.init).pipe(
 			Effect.flatMap((pr) => encodeReview(pr, review)),
-			Effect.flatMap(([inlineThreads, ledger, finalize, vote]) =>
-				this.sendLedgerAndThreads(coords, ledger, [
-					inlineThreads,
-					finalize,
-					vote,
-				]),
-			),
+			Effect.flatMap((encoded) => this.sendLedgerAndThreads(coords, encoded)),
 			Effect.as(review),
 		);
 	}
 
 	private sendLedgerAndThreads(
 		coords: AzureCoords,
-		ledger: readonly [string, string],
-		[inlineThreads, finalize, vote]: readonly [
-			Parameters<typeof publishAzureThreadsAndVote>[1][0],
-			Effect.Success<ReturnType<typeof encodeReview>>[2],
-			Parameters<typeof publishAzureThreadsAndVote>[1][2],
-		],
+		encoded: Effect.Success<ReturnType<typeof encodeReview>>,
 	): Effect.Effect<void, Error | HostError> {
-		return uploadAzureAttachment(coords, ledger, this.init).pipe(
-			Effect.flatMap((att) => finalize(att)),
+		return uploadAzureAttachment(coords, encoded[1], this.init).pipe(
+			Effect.flatMap((att) => encoded[2](att)),
 			Effect.flatMap((reviewerId) =>
 				publishAzureThreadsAndVote(
 					coords,
-					[inlineThreads, reviewerId, vote],
+					[encoded[0], reviewerId, encoded[3]],
 					this.init,
 				),
 			),
@@ -114,7 +104,7 @@ class AzureHost implements Host {
 	): Effect.Effect<Review, HostError> {
 		const target = session.targetUrl();
 		return decodeReviewResult(
-			encodeAddress(target).pipe(
+			this.encodeAzureUrl(target).pipe(
 				Effect.flatMap((coords) => this.publishReview(coords, review)),
 			),
 		);

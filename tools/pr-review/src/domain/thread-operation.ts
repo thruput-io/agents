@@ -6,46 +6,51 @@ import type {
 import { HostError, type UnknownFormat } from "./errors.ts";
 import type { Session } from "./session.ts";
 
+type ThreadEffect = Effect.Effect<ThreadOperation, HostError>;
+
+interface ThreadSink {
+	readonly accept: (value: ThreadIdOutput) => ThreadEffect;
+}
+
+interface LinkSink {
+	readonly accept: (value: LinkReferenceOutput) => ThreadEffect;
+}
+
+interface ThreadTarget {
+	readonly deliverTarget: (sink: ThreadSink) => ThreadEffect;
+}
+
+interface ClosureLink {
+	readonly deliverLink: (sink: LinkSink) => ThreadEffect;
+}
+
 interface HostThreadHandler {
 	readonly resolveThread: (
-		id: ThreadIdOutput,
-	) => Effect.Effect<void, HostError>;
-	readonly reopenThread: (id: ThreadIdOutput) => Effect.Effect<void, HostError>;
+		target: ThreadTarget,
+	) => Effect.Effect<ThreadOperation, HostError>;
+	readonly reopenThread: (
+		target: ThreadTarget,
+	) => Effect.Effect<ThreadOperation, HostError>;
 	readonly verifyLink: (
-		link: LinkReferenceOutput,
-	) => Effect.Effect<void, HostError>;
+		link: ClosureLink,
+	) => Effect.Effect<ThreadOperation, HostError>;
 }
 
 interface ThreadOperationPort {
 	readonly applyThreadOperation: (
 		operation: ThreadOperation,
 		session: Session,
-	) => Effect.Effect<void, HostError | UnknownFormat>;
+	) => Effect.Effect<ThreadOperation, HostError | UnknownFormat>;
 }
 
 interface OperationStep {
-	readonly execute: (
-		handler: HostThreadHandler,
-	) => Effect.Effect<void, HostError>;
+	readonly execute: (handler: HostThreadHandler) => ThreadEffect;
 	readonly applyVia: (
 		port: ThreadOperationPort,
-		op: ThreadOperation,
+		operation: ThreadOperation,
 		session: Session,
-	) => Effect.Effect<void, HostError | UnknownFormat>;
+	) => Effect.Effect<ThreadOperation, HostError | UnknownFormat>;
 }
-
-const unsupportedHandler: HostThreadHandler = {
-	resolveThread: (): Effect.Effect<void, HostError> => Effect.fail(HostError),
-	reopenThread: (): Effect.Effect<void, HostError> => Effect.fail(HostError),
-	verifyLink: (): Effect.Effect<void, HostError> => Effect.fail(HostError),
-};
-
-const sendToPort = (
-	port: ThreadOperationPort,
-	op: ThreadOperation,
-	session: Session,
-): Effect.Effect<void, HostError | UnknownFormat> =>
-	port.applyThreadOperation(op, session);
 
 class ThreadOperation {
 	private readonly step: OperationStep;
@@ -55,50 +60,76 @@ class ThreadOperation {
 		Object.freeze(this);
 	}
 
+	private static wrapTarget(id: ThreadIdOutput): ThreadTarget {
+		const deliverTarget = (sink: ThreadSink): ThreadEffect => sink.accept(id);
+		return Object.freeze({ deliverTarget });
+	}
+
 	static none(): ThreadOperation {
-		return new ThreadOperation({
-			execute: (): Effect.Effect<void, HostError> => Effect.void,
-			applyVia: (): Effect.Effect<void, HostError> => Effect.void,
+		const operation: ThreadOperation = new ThreadOperation({
+			execute: () => Effect.succeed(operation),
+			applyVia: () => Effect.succeed(operation),
 		});
+		return operation;
 	}
 
 	static resolve(id: ThreadIdOutput): ThreadOperation {
+		const target = ThreadOperation.wrapTarget(id);
 		return new ThreadOperation({
-			execute: (handler: HostThreadHandler): Effect.Effect<void, HostError> =>
-				handler.resolveThread(id),
-			applyVia: sendToPort,
+			execute: (handler: HostThreadHandler): ThreadEffect =>
+				handler.resolveThread(target),
+			applyVia: ThreadOperation.forwardToPort,
 		});
 	}
 
 	static reopen(id: ThreadIdOutput): ThreadOperation {
+		const target = ThreadOperation.wrapTarget(id);
 		return new ThreadOperation({
-			execute: (handler: HostThreadHandler): Effect.Effect<void, HostError> =>
-				handler.reopenThread(id),
-			applyVia: sendToPort,
+			execute: (handler: HostThreadHandler): ThreadEffect =>
+				handler.reopenThread(target),
+			applyVia: ThreadOperation.forwardToPort,
 		});
 	}
 
 	static verifyLink(link: LinkReferenceOutput): ThreadOperation {
+		const deliverLink = (sink: LinkSink): ThreadEffect => sink.accept(link);
+		const closureLink: ClosureLink = Object.freeze({ deliverLink });
 		return new ThreadOperation({
-			execute: (handler: HostThreadHandler): Effect.Effect<void, HostError> =>
-				handler.verifyLink(link),
-			applyVia: sendToPort,
+			execute: (handler: HostThreadHandler): ThreadEffect =>
+				handler.verifyLink(closureLink),
+			applyVia: ThreadOperation.forwardToPort,
 		});
 	}
 
-	executeOn(handler: HostThreadHandler): Effect.Effect<void, HostError> {
+	executeOn(handler: HostThreadHandler): ThreadEffect {
 		return this.step.execute(handler);
 	}
 
 	applyVia(
 		port: ThreadOperationPort,
 		session: Session,
-	): Effect.Effect<void, HostError | UnknownFormat> {
+	): Effect.Effect<ThreadOperation, HostError | UnknownFormat> {
 		return this.step.applyVia(port, this, session);
 	}
 
-	unsupported(): Effect.Effect<void, HostError> {
-		return this.step.execute(unsupportedHandler);
+	unsupported(): ThreadEffect {
+		return this.step.execute({
+			resolveThread: ThreadOperation.rejectOperation,
+			reopenThread: ThreadOperation.rejectOperation,
+			verifyLink: ThreadOperation.rejectOperation,
+		});
+	}
+
+	private static rejectOperation(): ThreadEffect {
+		return Effect.fail(HostError);
+	}
+
+	private static forwardToPort(
+		port: ThreadOperationPort,
+		operation: ThreadOperation,
+		session: Session,
+	): Effect.Effect<ThreadOperation, HostError | UnknownFormat> {
+		return port.applyThreadOperation(operation, session);
 	}
 }
 

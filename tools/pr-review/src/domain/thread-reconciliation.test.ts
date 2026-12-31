@@ -70,7 +70,7 @@ const expectedRetainedPair: ThreadManifestOutput = {
 };
 
 const failingPort: ThreadOperationPort = {
-	applyThreadOperation: (): Effect.Effect<void, HostError> =>
+	applyThreadOperation: (): Effect.Effect<never, HostError> =>
 		Effect.fail(HostError),
 };
 

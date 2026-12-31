@@ -6,9 +6,9 @@ import type {
 } from "../generated/domain/domain.g.ts";
 import type { HostError } from "./errors.ts";
 import { ReviewThreads } from "./review-threads.ts";
-import type {
+import {
 	ThreadOperation,
-	ThreadOperationPort,
+	type ThreadOperationPort,
 } from "./thread-operation.ts";
 
 const manifestsOf = (
@@ -54,29 +54,53 @@ const sampleOpenThreads: ReviewThreads = ReviewThreads.of({
 	threads: [sampleOpenRecord],
 });
 
+const sentinelOperation: ThreadOperation = ThreadOperation.none();
+
 const pushEvent =
 	(events: ThreadIdOutput[], label: ThreadIdOutput) =>
-	(value: ThreadIdOutput): Effect.Effect<void> =>
+	(value: ThreadIdOutput): Effect.Effect<ThreadOperation> =>
 		Effect.sync(() => {
 			events.push(`${label}:${value}`);
+			return sentinelOperation;
 		});
+
+type ThreadHandler = Parameters<ThreadOperation["executeOn"]>[0];
+type TargetArgument = Parameters<ThreadHandler["resolveThread"]>[0];
+type LinkArgument = Parameters<ThreadHandler["verifyLink"]>[0];
+type HandlerEffect = Effect.Effect<ThreadOperation, HostError>;
+
+const recordingHandler = (
+	events: ThreadIdOutput[],
+	frozenFlags: boolean[],
+): ThreadHandler => ({
+	resolveThread: (target: TargetArgument): HandlerEffect => {
+		frozenFlags.push(Object.isFrozen(target));
+		return target.deliverTarget({ accept: pushEvent(events, "resolve") });
+	},
+	reopenThread: (target: TargetArgument): HandlerEffect => {
+		frozenFlags.push(Object.isFrozen(target));
+		return target.deliverTarget({ accept: pushEvent(events, "reopen") });
+	},
+	verifyLink: (link: LinkArgument): HandlerEffect => {
+		frozenFlags.push(Object.isFrozen(link));
+		return link.deliverLink({ accept: pushEvent(events, "verify") });
+	},
+});
 
 const recordingThreadPort = (
 	events: ThreadIdOutput[],
 ): ThreadOperationPort => ({
-	applyThreadOperation: (op: ThreadOperation): Effect.Effect<void, HostError> =>
-		op.executeOn({
-			resolveThread: pushEvent(events, "resolve"),
-			reopenThread: pushEvent(events, "reopen"),
-			verifyLink: pushEvent(events, "verify"),
-		}),
+	applyThreadOperation: (operation: ThreadOperation): HandlerEffect =>
+		operation.executeOn(recordingHandler(events, [])),
 });
 
 export {
 	manifestsOf,
+	recordingHandler,
 	recordingThreadPort,
 	sampleClosedCapped,
 	sampleClosedFirst,
 	sampleOpenRecord,
 	sampleOpenThreads,
+	sentinelOperation,
 };

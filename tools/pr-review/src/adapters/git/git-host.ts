@@ -1,4 +1,5 @@
 import { EOL } from "node:os";
+import type { Writable } from "node:stream";
 import { Effect } from "effect";
 import { decode, encode } from "../../codecs/adapters/git-address.ts";
 import type {
@@ -28,15 +29,6 @@ interface GitClient {
 		refs: readonly [RefName, RefName],
 	) => Promise<readonly [Uint8Array, Uint8Array]>;
 }
-
-const canHandleLocalGit = (
-	url: TargetUrl,
-): Effect.Effect<TargetUrl, UnknownFormat> =>
-	encode(url).pipe(Effect.map((): TargetUrl => url));
-
-const applyLocalGitThread = (
-	operation: ThreadOperation,
-): Effect.Effect<void, HostError> => operation.unsupported();
 
 type AnchorCases = Parameters<ValidAnchor["classify"]>[0];
 type FileTarget = Parameters<AnchorCases["file"]>[0];
@@ -91,28 +83,41 @@ const serializeReview = (review: Review): readonly object[] => {
 
 class GitHost implements Host {
 	private readonly client: GitClient;
-	private readonly output: NodeJS.WritableStream;
+	private readonly output: Writable;
+	private readonly encodeGitUrl: typeof encode;
 
-	private constructor(client: GitClient, output: NodeJS.WritableStream) {
+	private constructor(client: GitClient, output: Writable) {
 		this.client = client;
 		this.output = output;
+		this.encodeGitUrl = encode;
 		Object.freeze(this);
 	}
 
-	static create(client: GitClient, output: NodeJS.WritableStream): GitHost {
+	applyThreadOperation(
+		operation: ThreadOperation,
+		session: Session,
+	): Effect.Effect<ThreadOperation, HostError | UnknownFormat> {
+		return Effect.andThen(
+			this.encodeGitUrl(session.targetUrl()),
+			operation.unsupported(),
+		);
+	}
+
+	static create(client: GitClient, output: Writable): GitHost {
 		return new GitHost(client, output);
 	}
 
-	readonly canHandle = canHandleLocalGit;
-	readonly applyThreadOperation = applyLocalGitThread;
+	canHandle(url: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> {
+		return this.encodeGitUrl(url).pipe(Effect.as(url));
+	}
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
-		return encode(url).pipe(
-			Effect.flatMap(([repoPath, refs]) =>
+		return this.encodeGitUrl(url).pipe(
+			Effect.flatMap((target) =>
 				decode(
 					url,
-					() => this.client.checkRepo(repoPath, refs),
-					() => this.client.zipRange(repoPath, refs),
+					() => this.client.checkRepo(target[0], target[1]),
+					() => this.client.zipRange(target[0], target[1]),
 				),
 			),
 		);
@@ -123,7 +128,7 @@ class GitHost implements Host {
 		review: Review,
 	): Effect.Effect<Review, HostError> {
 		return decode(
-			encode(session.targetUrl()).pipe(
+			this.encodeGitUrl(session.targetUrl()).pipe(
 				Effect.map((): Review => {
 					this.output.write(JSON.stringify(serializeReview(review)) + EOL);
 					return review;
