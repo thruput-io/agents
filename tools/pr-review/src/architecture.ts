@@ -20,7 +20,6 @@ const PRODUCTION_LAYERS = {
 	},
 	controller: {
 		all: "src/controller/**",
-		common: "src/controller/common/**",
 		main: "src/controller/main/**",
 		sub: "src/controller/sub/**",
 	},
@@ -29,7 +28,6 @@ const PRODUCTION_LAYERS = {
 		main: "src/codecs/main/**",
 		sub: "src/codecs/sub/**",
 		adapters: "src/codecs/adapters/**",
-		persistence: "src/codecs/persistence/**",
 		tests: ["src/codecs/*.test.ts", "src/codecs/*.test-support.ts"],
 	},
 	client: {
@@ -53,8 +51,6 @@ const PRODUCTION_LAYERS = {
 	},
 	persistence: {
 		all: "src/persistence/**",
-		disk: "src/persistence/disk/**",
-		memory: "src/persistence/memory/**",
 	},
 	runtime: {
 		all: "src/runtime/**",
@@ -68,6 +64,7 @@ const ACTORS = {
 		controller: PRODUCTION_LAYERS.controller.main,
 		codecs: PRODUCTION_LAYERS.codecs.main,
 		contract: "src/generated/client/review-tool.g.ts",
+		schema: "schemas/review-tool.openapi.json",
 	},
 	sub: {
 		client: PRODUCTION_LAYERS.client.sub,
@@ -75,6 +72,7 @@ const ACTORS = {
 		controller: PRODUCTION_LAYERS.controller.sub,
 		codecs: PRODUCTION_LAYERS.codecs.sub,
 		contract: "src/generated/client/review-tool-probe.g.ts",
+		schema: "schemas/review-tool-probe.openapi.json",
 	},
 } as const;
 
@@ -102,13 +100,11 @@ const ALLOWED_ADAPTER_CODECS = [
 const SRC_LAYOUT = globOf(
 	PRODUCTION_LAYERS.domain.source,
 	PRODUCTION_LAYERS.domain.generated,
-	PRODUCTION_LAYERS.controller.common,
 	PRODUCTION_LAYERS.controller.main,
 	PRODUCTION_LAYERS.controller.sub,
 	PRODUCTION_LAYERS.codecs.main,
 	PRODUCTION_LAYERS.codecs.sub,
 	PRODUCTION_LAYERS.codecs.adapters,
-	PRODUCTION_LAYERS.codecs.persistence,
 	...PRODUCTION_LAYERS.codecs.tests,
 	PRODUCTION_LAYERS.client.common,
 	PRODUCTION_LAYERS.client.main,
@@ -136,7 +132,7 @@ const dependsOnlyOn = (source: string, allowed: string): Promise<Violation[]> =>
 		.shouldNot()
 		.dependOnFiles()
 		.inPath("**", { except: { inPath: allowed } })
-		.check({ allowEmptyTests: true });
+		.check();
 
 const neverDependsOn = (
 	source: string,
@@ -147,7 +143,7 @@ const neverDependsOn = (
 		.shouldNot()
 		.dependOnFiles()
 		.inPath(forbidden)
-		.check({ allowEmptyTests: true });
+		.check();
 
 const othersNeverDependOn = (folderGlob: string): Promise<Violation[]> =>
 	projectFiles(TSCONFIG_PATH)
@@ -155,7 +151,7 @@ const othersNeverDependOn = (folderGlob: string): Promise<Violation[]> =>
 		.shouldNot()
 		.dependOnFiles()
 		.inPath(folderGlob)
-		.check({ allowEmptyTests: true });
+		.check();
 
 interface OpenApiPaths {
 	readonly paths: Readonly<

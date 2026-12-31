@@ -21,35 +21,30 @@ const NON_INDEX_DOMAIN_IMPORT = /from\s+["'](?:\.\.\/)+domain\/(?!index\.ts)/u;
 const DOMAIN_VALUE_IMPORT =
 	/import\s+(?!type\b)[^;]*?from\s+["'](?:\.\.\/)+domain\//u;
 const CODEC_IDENTIFIER = /\b[a-zA-Z0-9_]+Codec\b/u;
-const ZOD_PARSE_CALL = /(?<!JSON)\.(?:parse|safeParse)\(/gu;
-const EXEMPT_FROM_OPAQUE = /\.(?:test|test-support|narrow-test)\.ts$/u;
+const ZOD_PARSE_CALL = /(?<!JSON)\.(?:parse|safeParse)\(/u;
+const ZOD_PARSE_CALLS = /(?<!JSON)\.(?:parse|safeParse)\(/gu;
 const EXEMPT_FROM_NO_PARSE =
-	/(?:(?:parsing|persistance)\.ts$|\.(?:test|test-support|narrow-test)\.ts$)/u;
+	/(?:(?:^|\/)(?:src\/client\/common\/parsing|src\/persistence\/persistance)\.ts$|\.(?:test|test-support|narrow-test)\.ts$)/u;
+const OPAQUE_CONSUMERS = globOf(
+	LAYERS.controller.all,
+	LAYERS.client.all,
+	LAYERS.adapters.all,
+);
 
-it("only the composition roots depend on adapters, persistence or runtime", async () => {
-	const infrastructure = globOf(
-		LAYERS.adapters.all,
-		LAYERS.persistence.all,
-		LAYERS.runtime.all,
-	);
+it("production code in controller, client and adapters never depends on generated domain", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath(LAYERS.client.all, { except: { inPath: COMPOSITION_ROOTS } })
+		.inPath(OPAQUE_CONSUMERS, { except: { inPath: TEST } })
 		.shouldNot()
 		.dependOnFiles()
-		.inPath(infrastructure)
-		.check({ allowEmptyTests: true });
+		.inPath(LAYERS.domain.generated)
+		.check();
 
 	assert.deepEqual(violations, []);
 });
 
 it("outside domain, codecs and persistence, production code imports domain interfaces only from domain/index.ts", async () => {
-	const opaqueConsumers = globOf(
-		LAYERS.controller.all,
-		LAYERS.client.all,
-		LAYERS.adapters.all,
-	);
 	const violations = await projectFiles(TSCONFIG_PATH)
-		.inPath(opaqueConsumers, { except: { inPath: EXEMPT_FROM_OPAQUE } })
+		.inPath(OPAQUE_CONSUMERS, { except: { inPath: TEST } })
 		.should()
 		.adhereTo(
 			(file: { readonly content: string }): boolean =>
@@ -59,13 +54,10 @@ it("outside domain, codecs and persistence, production code imports domain inter
 				),
 			"Outside domain and codecs, import domain interfaces only via import type from domain/index.ts",
 		)
-		.check({ allowEmptyTests: true });
+		.check();
 
 	assert.deepEqual(violations, []);
 });
-
-const definesCodec = (content: string): boolean =>
-	CODEC_IDENTIFIER.test(content);
 
 it("no file outside src/codecs defines a codec", async () => {
 	const violations = await projectFiles(TSCONFIG_PATH)
@@ -80,10 +72,10 @@ it("no file outside src/codecs defines a codec", async () => {
 		.should()
 		.adhereTo(
 			(file: { readonly content: string }): boolean =>
-				!definesCodec(file.content),
+				!CODEC_IDENTIFIER.test(file.content),
 			"Codecs belong only in src/codecs/**",
 		)
-		.check({ allowEmptyTests: true });
+		.check();
 
 	assert.deepEqual(violations, []);
 });
@@ -106,16 +98,16 @@ it("zod parse is called only in parsing.ts, once", async () => {
 				!ZOD_PARSE_CALL.test(file.content),
 			"zod.parse is allowed only in parsing.ts",
 		)
-		.check({ allowEmptyTests: true });
+		.check();
 	const allowed = await projectFiles(TSCONFIG_PATH)
 		.inPath(LAYERS.client.parsing)
 		.should()
 		.adhereTo(
 			(file: { readonly content: string }): boolean =>
-				Array.from(file.content.matchAll(ZOD_PARSE_CALL)).length === 1,
-			"parsing.ts may call zod.parse at most once",
+				Array.from(file.content.matchAll(ZOD_PARSE_CALLS)).length === 1,
+			"parsing.ts must call zod.parse exactly once",
 		)
-		.check({ allowEmptyTests: true });
+		.check();
 
 	assert.deepEqual([...forbidden, ...allowed], []);
 });
@@ -133,15 +125,11 @@ it("main and sub controllers are mutually isolated", async () => {
 });
 
 it("main and sub clients are mutually isolated", async () => {
+	const targets = (actor: (typeof ACTORS)["main" | "sub"]): string =>
+		globOf(actor.client, actor.controller, actor.contract, actor.schema);
 	const checks = await Promise.all([
-		neverDependsOn(
-			ACTORS.main.client,
-			globOf(ACTORS.sub.client, ACTORS.sub.controller),
-		),
-		neverDependsOn(
-			ACTORS.sub.client,
-			globOf(ACTORS.main.client, ACTORS.main.controller),
-		),
+		neverDependsOn(ACTORS.main.client, targets(ACTORS.sub)),
+		neverDependsOn(ACTORS.sub.client, targets(ACTORS.main)),
 	]);
 	assert.deepEqual(checks.flat(), []);
 });
@@ -194,7 +182,7 @@ it("only tests depend on test support", async () => {
 		.shouldNot()
 		.dependOnFiles()
 		.inPath(TEST_SUPPORT)
-		.check({ allowEmptyTests: true });
+		.check();
 
 	assert.deepEqual(violations, []);
 });

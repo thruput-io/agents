@@ -36,15 +36,3 @@ rules:
       include:
         - "**/src/domain/index.ts"
     pattern-regex: '^export\s+(?!type\b|interface\b)'
-
-  - id: no-domain-creation-in-controller
-    languages: [typescript]
-    severity: ERROR
-    message: "Controllers must never import runtime values from domain or codecs or instantiate domain objects."
-    paths:
-      include:
-        - "**/src/controller/**"
-      exclude:
-        - "**/*.test.ts"
-        - "**/*.test-support.ts"
-    pattern-regex: '^import\s+(?!type\b)[^;]*?from\s+["''](?:\.\.\/)+(?:domain|codecs)\/'

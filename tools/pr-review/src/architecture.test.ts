@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { projectFiles } from "archunit";
 import {
+	ACTORS,
 	COMPOSITION_ROOTS,
 	DOMAIN,
 	dependsOnlyOn,
@@ -63,7 +64,7 @@ it("no file uses the type unknown", async () => {
 				!UNKNOWN_TYPE.test(file.content),
 			"The type unknown is not allowed: use a contract or a domain type",
 		)
-		.check({ allowEmptyTests: true });
+		.check();
 
 	assert.deepEqual(violations, []);
 });
@@ -75,6 +76,16 @@ it("the domain depends only on the domain and its generated mirror", async () =>
 
 it("the generated domain depends only on itself", async () => {
 	const { generated } = LAYERS.domain;
+	assert.deepEqual(await dependsOnlyOn(generated, generated), []);
+});
+
+it("the generated client contracts depend only on themselves", async () => {
+	const { generated } = LAYERS.client;
+	assert.deepEqual(await dependsOnlyOn(generated, generated), []);
+});
+
+it("the generated adapters depend only on themselves", async () => {
+	const { generated } = LAYERS.adapters;
 	assert.deepEqual(await dependsOnlyOn(generated, generated), []);
 });
 
@@ -95,10 +106,12 @@ it("the codecs depend only on the codecs, shared adapters, the domain, schemas a
 	assert.deepEqual(await dependsOnlyOn(LAYERS.codecs.all, allowed), []);
 });
 
-it("the client depends only on itself, its generated contracts, the controller, client codecs and the domain", async () => {
+it("the client depends only on itself, its generated contracts, its OpenAPI schemas, the controller, client codecs and the domain", async () => {
 	const allowed = globOf(
 		LAYERS.client.all,
 		LAYERS.client.generated,
+		ACTORS.main.schema,
+		ACTORS.sub.schema,
 		LAYERS.controller.all,
 		LAYERS.codecs.main,
 		LAYERS.codecs.sub,
@@ -108,10 +121,22 @@ it("the client depends only on itself, its generated contracts, the controller, 
 		.inPath(LAYERS.client.all, { except: { inPath: COMPOSITION_ROOTS } })
 		.shouldNot()
 		.dependOnFiles()
-		.inPath("src/**", { except: { inPath: allowed } })
-		.check({ allowEmptyTests: true });
+		.inPath("**", { except: { inPath: allowed } })
+		.check();
 
 	assert.deepEqual(violations, []);
+});
+
+it("composition roots depend only on client, controller, delegating hosts, persistence, runtime and domain", async () => {
+	const allowed = globOf(
+		LAYERS.client.all,
+		LAYERS.controller.all,
+		LAYERS.adapters.hosts,
+		LAYERS.persistence.all,
+		LAYERS.runtime.all,
+		LAYERS.domain.entry,
+	);
+	assert.deepEqual(await dependsOnlyOn(COMPOSITION_ROOTS, allowed), []);
 });
 
 it("the delegating host depends only on itself, shared adapters, implementing hosts, adapter codecs and the domain", async () => {
@@ -127,7 +152,11 @@ it("the delegating host depends only on itself, shared adapters, implementing ho
 });
 
 it("shared adapters depend only on themselves, templates and the domain", async () => {
-	const allowed = globOf(LAYERS.adapters.shared, "templates/**", ...DOMAIN);
+	const allowed = globOf(
+		LAYERS.adapters.shared,
+		"templates/**",
+		LAYERS.domain.source,
+	);
 	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.shared, allowed), []);
 });
 
@@ -160,13 +189,8 @@ it("the git adapter depends only on itself, shared adapters and adapter codecs",
 	assert.deepEqual(await dependsOnlyOn(LAYERS.adapters.git, allowed), []);
 });
 
-it("persistence depends only on itself, persistence codecs, schemas and the domain", async () => {
-	const allowed = globOf(
-		LAYERS.persistence.all,
-		LAYERS.codecs.persistence,
-		"schemas/**",
-		...DOMAIN,
-	);
+it("persistence depends only on itself, schemas and the domain", async () => {
+	const allowed = globOf(LAYERS.persistence.all, "schemas/**", ...DOMAIN);
 	assert.deepEqual(await dependsOnlyOn(LAYERS.persistence.all, allowed), []);
 });
 
