@@ -79,7 +79,7 @@ const checkGitHubUrl = (
 
 const rejectGitHubThread = (
 	operation: ThreadOperation,
-): Effect.Effect<void, HostError> => operation.unsupported();
+): Effect.Effect<ThreadOperation, HostError> => operation.unsupported();
 
 class GitHubHost implements Host {
 	private readonly init: RequestInit;

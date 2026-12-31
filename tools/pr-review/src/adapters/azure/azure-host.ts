@@ -33,7 +33,7 @@ const checkAzureUrl = (
 
 const rejectAzureThread = (
 	operation: ThreadOperation,
-): Effect.Effect<void, HostError> => operation.unsupported();
+): Effect.Effect<ThreadOperation, HostError> => operation.unsupported();
 
 class AzureHost implements Host {
 	private readonly init: RequestInit;

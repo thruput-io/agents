@@ -55,20 +55,23 @@ const sampleOpenThreads: ReviewThreads = ReviewThreads.of({
 });
 
 const pushEvent =
-	(events: ThreadIdOutput[], label: ThreadIdOutput) =>
-	(value: ThreadIdOutput): Effect.Effect<void> =>
+	(events: ThreadIdOutput[], label: ThreadIdOutput, op: ThreadOperation) =>
+	(value: ThreadIdOutput): Effect.Effect<ThreadOperation> =>
 		Effect.sync(() => {
 			events.push(`${label}:${value}`);
+			return op;
 		});
 
 const recordingThreadPort = (
 	events: ThreadIdOutput[],
 ): ThreadOperationPort => ({
-	applyThreadOperation: (op: ThreadOperation): Effect.Effect<void, HostError> =>
+	applyThreadOperation: (
+		op: ThreadOperation,
+	): Effect.Effect<ThreadOperation, HostError> =>
 		op.executeOn({
-			resolveThread: pushEvent(events, "resolve"),
-			reopenThread: pushEvent(events, "reopen"),
-			verifyLink: pushEvent(events, "verify"),
+			resolveThread: pushEvent(events, "resolve", op),
+			reopenThread: pushEvent(events, "reopen", op),
+			verifyLink: pushEvent(events, "verify", op),
 		}),
 });
 

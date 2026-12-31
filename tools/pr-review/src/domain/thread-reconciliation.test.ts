@@ -19,7 +19,10 @@ import {
 import { ReviewThreads } from "./review-threads.ts";
 import { Session } from "./session.ts";
 import { TargetUrl } from "./target-url.ts";
-import type { ThreadOperationPort } from "./thread-operation.ts";
+import type {
+	ThreadOperation,
+	ThreadOperationPort,
+} from "./thread-operation.ts";
 import { ThreadReconciliation } from "./thread-reconciliation.ts";
 
 const session = Session.of(
@@ -70,7 +73,7 @@ const expectedRetainedPair: ThreadManifestOutput = {
 };
 
 const failingPort: ThreadOperationPort = {
-	applyThreadOperation: (): Effect.Effect<void, HostError> =>
+	applyThreadOperation: (): Effect.Effect<ThreadOperation, HostError> =>
 		Effect.fail(HostError),
 };
 
