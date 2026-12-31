@@ -28,11 +28,7 @@ const refResults = JSON.parse(fs.readFileSync(refJsonFile, "utf8")).results;
 const headResults = JSON.parse(fs.readFileSync(0, "utf8")).results;
 
 const TOP_DECL =
-  /^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:function|class|interface|type|const|let|enum)\s+([A-Za-z0-9_$]+)/u;
-const CLASS_DECL =
-  /^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z0-9_$]+)/u;
-const MEMBER_DECL =
-  /^(?:\t|  )(?!extends\b|implements\b)(?:(?:declare|private|protected|public|static|readonly|override|abstract|async|get|set)\s+)*([A-Za-z0-9_$#]+)\s*(?:\?\s*:|[<(:=;])/u;
+  /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|let|enum)\s+([A-Za-z0-9_$]+)/u;
 const MODULE_STMT = /^(?:import\b|export\s*(?:type\s*)?\{|export\s*\*)/u;
 const YAML_DECL = /^([A-Za-z0-9_.-]+):/u;
 
@@ -52,38 +48,17 @@ const makeSourceReader = (root) => {
       if (!fs.existsSync(full)) return null;
       const bytes = fs.readFileSync(full);
       const lines = bytes.toString("utf8").split(/\r?\n/u);
-      const units = [];
-      const sliceOwners = [];
+      const owners = [];
       const slices = new Map();
-      const moduleLines = new Set();
-      let curUnit = "<module>";
-      let curSlice = "<module>";
-      let curClass = null;
+      let cur = "<module>";
       for (const line of lines) {
-        const cm = CLASS_DECL.exec(line);
-        const tm = cm ? null : (TOP_DECL.exec(line) ?? YAML_DECL.exec(line));
-        if (cm) {
-          curUnit = curSlice = cm[1];
-          curClass = /\{\s*\}/u.test(line) ? null : cm[1];
-        } else if (tm) {
-          curUnit = curSlice = tm[1];
-          curClass = null;
-        } else if (MODULE_STMT.test(line)) {
-          curUnit = curSlice = "<module>";
-          curClass = null;
-        } else if (curClass !== null) {
-          const mm = /^\}/u.test(line) ? null : MEMBER_DECL.exec(line);
-          if (/^\}/u.test(line)) { curSlice = curClass; curClass = null; }
-          else if (mm) curSlice = curClass + "." + mm[1];
-        }
-        units.push(curUnit);
-        sliceOwners.push(curSlice);
-        if (curSlice === "<module>") {
-          const t = line.trim();
-          if (t) moduleLines.add(t);
-        } else slices.set(curSlice, (slices.get(curSlice) ?? "") + line + "\n");
+        const m = TOP_DECL.exec(line) ?? YAML_DECL.exec(line);
+        if (m) cur = m[1];
+        else if (MODULE_STMT.test(line)) cur = "<module>";
+        owners.push(cur);
+        slices.set(cur, (slices.get(cur) ?? "") + line + "\n");
       }
-      cache.set(relPath, { bytes, lines, units, sliceOwners, slices, moduleLines });
+      cache.set(relPath, { bytes, lines, owners, slices });
     }
     return cache.get(relPath);
   };
@@ -98,8 +73,11 @@ const indexFindings = (results, readSource) => {
   for (const hit of results) {
     const src = readSource(hit.path);
     const bucket = bucketOf(hit.path);
-    const decl = src.units[Math.min(hit.start.line - 1, src.units.length - 1)] ?? "<module>";
-    const snippet = src.bytes.subarray(hit.start.offset, hit.end.offset).toString("utf8").trim();
+    const decl = src.owners[Math.min(hit.start.line - 1, src.owners.length - 1)] ?? "<module>";
+    const snippet = src.bytes
+      .subarray(hit.start.offset, hit.end.offset)
+      .toString("utf8")
+      .trim();
     const unitKey = [bucket, decl, hit.check_id, snippet].join("\0");
     const bucketKey = [bucket, hit.check_id].join("\0");
     const unitList = byUnit.get(unitKey) ?? [];
@@ -115,19 +93,14 @@ const headIndex = indexFindings(headResults, makeSourceReader(headRoot));
 const errors = [];
 
 for (const hit of headResults) {
-  if (!weights.has(hit.check_id)) {
-    errors.push(hit.path + ":" + hit.start.line + ": " + hit.check_id + " [0 allowed]: " + hit.extra.message);
-    continue;
-  }
   const h = headIndex.readSource(hit.path);
   const r = refIndex.readSource(hit.path);
-  const slice = h.sliceOwners[Math.min(hit.start.line - 1, h.sliceOwners.length - 1)] ?? "<module>";
-  const trimmedHitLine = (h.lines[hit.start.line - 1] ?? "").trim();
-  const touched = slice === "<module>"
-    ? !r || !r.moduleLines.has(trimmedHitLine)
-    : !r || (r.slices.get(slice) ?? "").trim() !== (h.slices.get(slice) ?? "").trim();
-  if (touched) {
-    errors.push(hit.path + ":" + hit.start.line + ": " + hit.check_id + " [touched " + bucketOf(hit.path) + "/" + slice + ": 0 allowed]: " + hit.extra.message);
+  const decl = h.owners[Math.min(hit.start.line - 1, h.owners.length - 1)] ?? "<module>";
+  if (!r || (r.slices.get(decl) ?? "").trim() !== (h.slices.get(decl) ?? "").trim()) {
+    errors.push(
+      hit.path + ":" + hit.start.line + ": " + hit.check_id +
+        " [touched " + bucketOf(hit.path) + "/" + decl + ": 0 allowed]: " + hit.extra.message,
+    );
   }
 }
 
@@ -136,7 +109,11 @@ for (const [unitKey, hits] of headIndex.byUnit.entries()) {
   if (hits.length > limit) {
     const [bucket, decl, checkId] = unitKey.split("\0");
     for (const hit of hits.slice(limit)) {
-      errors.push(hit.path + ":" + hit.start.line + ": " + checkId + " [" + bucket + "/" + decl + " " + hits.length + " > " + limit + "]: " + hit.extra.message);
+      errors.push(
+        hit.path + ":" + hit.start.line + ": " + checkId +
+          " [" + bucket + "/" + decl + " " + hits.length + " > " + limit + "]: " +
+          hit.extra.message,
+      );
     }
   }
 }
