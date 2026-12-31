@@ -36,7 +36,7 @@ const canHandleLocalGit = (
 
 const applyLocalGitThread = (
 	operation: ThreadOperation,
-): Effect.Effect<void, HostError> => operation.unsupported();
+): Effect.Effect<ThreadOperation, HostError> => operation.unsupported();
 
 type AnchorCases = Parameters<ValidAnchor["classify"]>[0];
 type FileTarget = Parameters<AnchorCases["file"]>[0];

@@ -46,8 +46,12 @@ class Hosts implements Host {
 		]);
 	}
 
-	static over(implementing: readonly [RoutableHost, ...RoutableHost[]]): Hosts {
-		return new Hosts(implementing);
+	static of(first: RoutableHost): Hosts {
+		return new Hosts([first]);
+	}
+
+	or(next: RoutableHost): Hosts {
+		return new Hosts([...this.implementing, next]);
 	}
 
 	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
@@ -72,7 +76,7 @@ class Hosts implements Host {
 	applyThreadOperation(
 		operation: ThreadOperation,
 		session: Session,
-	): Effect.Effect<void, HostError | UnknownFormat> {
+	): Effect.Effect<ThreadOperation, HostError | UnknownFormat> {
 		return this.findHost(session.targetUrl()).pipe(
 			Effect.flatMap((host: RoutableHost) =>
 				host.applyThreadOperation(operation, session),
