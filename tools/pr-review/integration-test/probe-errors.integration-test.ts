@@ -38,7 +38,7 @@ it("prepare fails with workdirFailed without creating a nonexistent workdir", ()
 	);
 });
 
-it("ack with wrong sentence returns instructions, and page/report are not gated by ack", () => {
+it("ack with wrong sentence returns clear rejection message, and page/report are not gated", () => {
 	const session = prepareSession();
 	const probe = probeHandleFor("Failure Handling", session);
 	const badAck = runProbe(probe, ["ack", "wrong sentence"]);
@@ -48,14 +48,20 @@ it("ack with wrong sentence returns instructions, and page/report are not gated 
 		JSON.stringify({ rule: "No silent catch", verdict: "clean" }),
 	]);
 	const instructions = InstructionsOutput.parse(JSON.parse(badAck.printed));
+	const expectedRequest = [
+		"Acknowledgement rejected: the argument sent to ack did not match the required sentence.",
+		"Pass the exact sentence verbatim as a single quoted argument to ack.",
+		`Acknowledge these instructions by sending exactly this sentence with the ack command: ${ackSentence}`,
+	].join(" ");
 	assert.deepEqual(
 		[
 			badAck.exitCode,
 			instructions.workflow.length > 0,
+			instructions.request,
 			page.exitCode,
 			report.exitCode,
 		],
-		[1, true, 0, 0],
+		[1, true, expectedRequest, 0, 0],
 	);
 });
 
