@@ -81,7 +81,11 @@ const commandsFor = (seen: TargetUrl[]): Commands =>
 			): Effect.Effect<readonly [DirectoryPath, readonly Rule[]]> =>
 				Effect.succeed([session.directory(), [sampleRule]] as const),
 		},
-		(): AgentsProvider => ({ forSession: (): AgentsFactory => emptyAgents }),
+		{
+			providerFor: (): AgentsProvider => ({
+				forSession: (): AgentsFactory => emptyAgents,
+			}),
+		},
 	);
 
 const expectedPreparedLine = [

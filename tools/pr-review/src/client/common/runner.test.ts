@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test as it } from "node:test";
 import { Effect } from "effect";
 import type { Answer } from "./answer.ts";
-import type { Arguments } from "./command-line.ts";
+import type { Arguments } from "./parsing.ts";
 import { type Commands, run } from "./runner.ts";
 
 const commands: Commands = {
