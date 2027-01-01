@@ -60,12 +60,14 @@ it("encodes a GitHub PR URL into named path-parameter objects without trailing p
 		[
 			target.pullRequest(),
 			target.reviewTarget(),
+			target.threadsQuery(),
 			target.archive(HEAD_SHA),
 			Object.isFrozen(target),
 		],
 		[
 			expectedPull,
 			expectedPull,
+			{ owner: "thruput-io", name: "agents", number: PUBLIC_PR },
 			{ owner: "thruput-io", repo: "agents", ref: HEAD_SHA },
 			true,
 		],

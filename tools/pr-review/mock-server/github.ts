@@ -110,14 +110,39 @@ const handleCodeload = (
 	return true;
 };
 
-const createGitHubHandler = (
-	servedRoot: string,
-	port: number,
-): ((
+type RouteHandler = (
 	method: string | undefined,
 	pathname: string,
 	response: ServerResponse,
-) => boolean) => {
+) => boolean;
+
+const handlePost = (pathname: string, response: ServerResponse): boolean => {
+	if (REVIEWS_PATH.test(pathname)) {
+		sendJson(response, HTTP_OK, { id: 1, state: "CHANGES_REQUESTED" });
+		return true;
+	}
+	if (pathname === "/graphql") {
+		sendJson(response, HTTP_OK, {
+			data: {
+				viewer: { login: "review-bot" },
+				repository: {
+					pullRequest: {
+						author: { login: "octocat" },
+						reviews: { nodes: [] },
+						reviewThreads: { nodes: [] },
+					},
+				},
+			},
+		});
+		return true;
+	}
+	return false;
+};
+
+const createGitHubHandler = (
+	servedRoot: string,
+	port: number,
+): RouteHandler => {
 	const repoDir = join(servedRoot, "first-review.git");
 	const pulls = buildPulls(repoDir);
 
@@ -133,9 +158,8 @@ const createGitHubHandler = (
 				handleCodeload(repoDir, pathname, response)
 			);
 		}
-		if (method === "POST" && REVIEWS_PATH.test(pathname)) {
-			sendJson(response, HTTP_OK, { id: 1, state: "CHANGES_REQUESTED" });
-			return true;
+		if (method === "POST") {
+			return handlePost(pathname, response);
 		}
 		return false;
 	};

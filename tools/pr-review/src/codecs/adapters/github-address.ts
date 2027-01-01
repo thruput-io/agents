@@ -19,6 +19,7 @@ import {
 import type {
 	GitHubText,
 	GitObjectId,
+	PullRequestThreadsQueryVariables,
 } from "../../generated/adapters/github/graphql.ts";
 
 class GitHubTargetUrl {
@@ -27,11 +28,13 @@ class GitHubTargetUrl {
 	private readonly validate: (
 		pull: PullRequest,
 	) => Effect.Effect<PullRequest, NotReviewable>;
+	private readonly adoptError: (err: Error) => HostError;
 
 	private constructor(url: TargetUrl, params: PullsGetPathParameters) {
 		this.url = url;
 		this.params = params;
 		this.validate = GitHubTargetUrl.validatePull;
+		this.adoptError = (err: Error): HostError => HostError.fromCause(err);
 		Object.freeze(this);
 	}
 
@@ -137,6 +140,14 @@ class GitHubTargetUrl {
 		return this.params;
 	}
 
+	threadsQuery(): PullRequestThreadsQueryVariables {
+		return Object.freeze({
+			owner: this.params.owner,
+			name: this.params.repo,
+			number: this.params.pullNumber,
+		});
+	}
+
 	archive(ref: GitObjectId): ReposDownloadZipballArchivePathParameters {
 		return Object.freeze({
 			owner: this.params.owner,
@@ -149,7 +160,7 @@ class GitHubTargetUrl {
 		pull: Effect.Effect<PullRequest, Error>,
 	): Effect.Effect<PullRequest, NotReviewable> {
 		return pull.pipe(
-			Effect.mapError((err) => HostError.fromCause(err)),
+			Effect.mapError(this.adoptError),
 			Effect.flatMap((raw) => this.validate(raw)),
 		);
 	}
