@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import {
+	type AzureTargetUrl,
 	decode as decodePull,
 	encode as encodeAddress,
 } from "../../codecs/adapters/azure-address.ts";
@@ -18,93 +19,70 @@ import type {
 	ThreadOperation,
 	UnknownFormat,
 } from "../../domain/index.ts";
-import {
-	type AzureCoords,
-	downloadAzureZip,
-	getAzurePull,
-	publishAzureThreadsAndVote,
-	uploadAzureAttachment,
-} from "./azure-client.ts";
-
-const checkAzureUrl = (
-	url: TargetUrl,
-): Effect.Effect<TargetUrl, UnknownFormat> =>
-	encodeAddress(url).pipe(Effect.as(url));
-
-const rejectAzureThread = (
-	operation: ThreadOperation,
-): Effect.Effect<ThreadOperation, HostError> => operation.unsupported();
+import { AzureClient } from "./azure-client.ts";
 
 class AzureHost implements Host {
-	private readonly init: RequestInit;
+	private readonly client: AzureClient;
+	private readonly resolveAddress: typeof encodeAddress;
+	private readonly refuseThread: (
+		operation: ThreadOperation,
+	) => Effect.Effect<ThreadOperation, HostError>;
 
-	private constructor(init: RequestInit) {
-		this.init = init;
+	private constructor(client: AzureClient) {
+		this.client = client;
+		this.resolveAddress = encodeAddress;
+		this.refuseThread = (
+			operation: ThreadOperation,
+		): Effect.Effect<ThreadOperation, HostError> => operation.unsupported();
 		Object.freeze(this);
 	}
 
 	static create(init: RequestInit): AzureHost {
-		return new AzureHost(init);
+		return new AzureHost(AzureClient.create(init));
 	}
 
-	readonly canHandle = checkAzureUrl;
-	readonly applyThreadOperation = rejectAzureThread;
-
-	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
-		return encodeAddress(url).pipe(
-			Effect.flatMap((coords) => {
-				const [org, proj, repo] = coords;
-				return decodePull(
-					url,
-					getAzurePull(coords, this.init),
-					([baseSha, headSha]) =>
-						Effect.all(
-							[
-								downloadAzureZip([org, proj, repo], baseSha, this.init),
-								downloadAzureZip([org, proj, repo], headSha, this.init),
-							] as const,
-							{ concurrency: Number.POSITIVE_INFINITY },
-						),
-				);
-			}),
-		);
+	private fetchPackagedChange(
+		target: AzureTargetUrl,
+	): Effect.Effect<PackagedChange, NotReviewable> {
+		return target
+			.reviewablePull(this.client.getPull(target))
+			.pipe(
+				Effect.flatMap((pull) =>
+					decodePull(
+						target,
+						this.client.downloadBaseZip(target, pull),
+						this.client.downloadHeadZip(target, pull),
+					),
+				),
+			);
 	}
 
 	private publishReview(
-		coords: AzureCoords,
+		target: AzureTargetUrl,
 		review: Review,
 	): Effect.Effect<Review, Error | HostError> {
-		return getAzurePull(coords, this.init).pipe(
-			Effect.flatMap((pr) => encodeReview(pr, review)),
-			Effect.flatMap(([inlineThreads, ledger, finalize, vote]) =>
-				this.sendLedgerAndThreads(coords, ledger, [
-					inlineThreads,
-					finalize,
-					vote,
-				]),
+		return this.client.getPull(target).pipe(
+			Effect.flatMap((pull) => encodeReview(pull, review)),
+			Effect.flatMap((submission) =>
+				this.client.submitReview(target, submission),
 			),
 			Effect.as(review),
 		);
 	}
 
-	private sendLedgerAndThreads(
-		coords: AzureCoords,
-		ledger: readonly [string, string],
-		[inlineThreads, finalize, vote]: readonly [
-			Parameters<typeof publishAzureThreadsAndVote>[1][0],
-			Effect.Success<ReturnType<typeof encodeReview>>[2],
-			Parameters<typeof publishAzureThreadsAndVote>[1][2],
-		],
-	): Effect.Effect<void, Error | HostError> {
-		return uploadAzureAttachment(coords, ledger, this.init).pipe(
-			Effect.flatMap((att) => finalize(att)),
-			Effect.flatMap((reviewerId) =>
-				publishAzureThreadsAndVote(
-					coords,
-					[inlineThreads, reviewerId, vote],
-					this.init,
-				),
-			),
+	canHandle(url: TargetUrl): Effect.Effect<TargetUrl, UnknownFormat> {
+		return this.resolveAddress(url).pipe(Effect.as(url));
+	}
+
+	applyThreadOperation(
+		operation: ThreadOperation,
+	): Effect.Effect<ThreadOperation, HostError> {
+		return this.refuseThread(operation);
+	}
+
+	getChange(url: TargetUrl): Effect.Effect<PackagedChange, NotReviewable> {
+		return this.resolveAddress(url).pipe(
+			Effect.flatMap((target) => this.fetchPackagedChange(target)),
 		);
 	}
 
@@ -112,13 +90,14 @@ class AzureHost implements Host {
 		session: Session,
 		review: Review,
 	): Effect.Effect<Review, HostError> {
-		const target = session.targetUrl();
 		return decodeReviewResult(
-			encodeAddress(target).pipe(
-				Effect.flatMap((coords) => this.publishReview(coords, review)),
+			this.resolveAddress(session.targetUrl()).pipe(
+				Effect.flatMap((target) => this.publishReview(target, review)),
 			),
 		);
 	}
 }
+
+Object.freeze(AzureHost);
 
 export { AzureHost };
