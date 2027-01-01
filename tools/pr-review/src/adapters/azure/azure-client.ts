@@ -1,164 +1,186 @@
 import { Effect } from "effect";
+import type { AzureTargetUrl } from "../../codecs/adapters/azure-address.ts";
+import type { AzureReviewSubmission } from "../../codecs/adapters/azure-review.ts";
+import type { HostError } from "../../domain/index.ts";
 import {
-	type GitCommitRef,
-	type GitPullRequestCommentThread,
+	type ApiVersionParameter,
+	type Attachment,
+	type GitPullRequest,
 	getItemsListUrl,
 	type IdentityRefWithVote,
 	ItemsListRecursionLevel,
 	ItemsListVersionDescriptorVersionType,
+	type PullRequestAttachmentsCreateParams,
+	type PullRequestReviewersCreatePullRequestReviewerPathParameters,
 	pullRequestAttachmentsCreate,
 	pullRequestReviewersCreatePullRequestReviewer,
 	pullRequestsGetPullRequest,
 	pullRequestThreadsCreate,
 } from "../../generated/adapters/azure/client.g.ts";
 
-type AzureCoords = readonly [string, string, string, number];
+class AzureClient {
+	private readonly init: RequestInit;
 
-const API_VERSION = { "api-version": "7.1" } as const;
-const HTTP_OK = 200;
-const HTTP_CREATED = 201;
-const HTTP_ACCEPTED = 202;
-
-const getAzurePull = (
-	[org, proj, repo, prId]: AzureCoords,
-	init: RequestInit,
-): Effect.Effect<
-	Extract<
-		Awaited<ReturnType<typeof pullRequestsGetPullRequest>>,
-		{ readonly status: 200 }
-	>["data"],
-	Error
-> =>
-	Effect.tryPromise(() =>
-		pullRequestsGetPullRequest(org, proj, repo, prId, API_VERSION, init),
-	).pipe(
-		Effect.flatMap((res) => {
-			if (res.status === HTTP_OK) {
-				return Effect.succeed(res.data);
-			}
-			return Effect.fail(new Error(`Azure DevOps HTTP ${res.status}`));
-		}),
-	);
-
-const readOkBlob = (res: Response): Effect.Effect<Blob, Error> => {
-	if (!res.ok) {
-		return Effect.fail(new Error(res.statusText));
+	private constructor(init: RequestInit) {
+		this.init = init;
+		Object.freeze(this);
 	}
-	return Effect.tryPromise(() => res.blob());
-};
 
-const downloadAzureZip = (
-	repoCoords: readonly [string, string, string],
-	commit: GitCommitRef,
-	init: RequestInit,
-): Effect.Effect<Uint8Array, Error> =>
-	Effect.fromNullishOr(commit.commitId).pipe(
-		Effect.flatMap((version) =>
-			Effect.tryPromise(() =>
-				fetch(
-					getItemsListUrl(repoCoords[0], repoCoords[1], repoCoords[2], {
-						...API_VERSION,
-						scopePath: "/",
-						recursionLevel: ItemsListRecursionLevel.full,
-						$format: "zip",
-						"versionDescriptor.version": version,
-						"versionDescriptor.versionType":
-							ItemsListVersionDescriptorVersionType.commit,
-					}),
-					init,
+	static create(init: RequestInit): AzureClient {
+		return new AzureClient(init);
+	}
+
+	private static apiVersion(): PullRequestAttachmentsCreateParams {
+		return { "api-version": "7.1" };
+	}
+
+	private static readOkBlob(res: Response): Effect.Effect<Blob, Error> {
+		if (!res.ok) {
+			return Effect.fail(new Error(res.statusText));
+		}
+		return Effect.tryPromise(() => res.blob());
+	}
+
+	private downloadVersionZip(
+		target: AzureTargetUrl,
+		commitId: Effect.Effect<ApiVersionParameter, Error>,
+	): Effect.Effect<Uint8Array, Error> {
+		return commitId.pipe(
+			Effect.flatMap((version) =>
+				Effect.tryPromise(() =>
+					fetch(
+						getItemsListUrl(target.repository(), {
+							...AzureClient.apiVersion(),
+							scopePath: "/",
+							recursionLevel: ItemsListRecursionLevel.full,
+							$format: "zip",
+							"versionDescriptor.version": version,
+							"versionDescriptor.versionType":
+								ItemsListVersionDescriptorVersionType.commit,
+						}),
+						this.init,
+					),
 				),
 			),
-		),
-		Effect.flatMap(readOkBlob),
-		Effect.flatMap((blob) =>
-			Effect.tryPromise(async () => new Uint8Array(await blob.arrayBuffer())),
-		),
-	);
+			Effect.flatMap((res) => AzureClient.readOkBlob(res)),
+			Effect.flatMap((blob) =>
+				Effect.tryPromise(async () => new Uint8Array(await blob.arrayBuffer())),
+			),
+		);
+	}
 
-const uploadAzureAttachment = (
-	coords: AzureCoords,
-	pair: readonly [string, string],
-	init: RequestInit,
-): Effect.Effect<
-	Extract<
-		Awaited<ReturnType<typeof pullRequestAttachmentsCreate>>,
-		{ readonly status: 201 | 202 }
-	>["data"],
-	Error
-> =>
-	Effect.tryPromise(() =>
-		pullRequestAttachmentsCreate(
-			coords[0],
-			coords[1],
-			coords[2],
-			coords[3],
-			pair[0],
-			new Blob([pair[1]]),
-			API_VERSION,
-			init,
-		),
-	).pipe(
-		Effect.flatMap((res) => {
-			if ([HTTP_CREATED, HTTP_ACCEPTED].some((code) => code === res.status)) {
-				return Effect.succeed(res.data);
-			}
-			return Effect.fail(new Error(`Azure DevOps HTTP ${res.status}`));
-		}),
-	);
+	private uploadAttachment(
+		target: AzureTargetUrl,
+		submission: AzureReviewSubmission,
+	): Effect.Effect<Attachment, Error> {
+		const httpCreated = 201;
+		const httpAccepted = 202;
+		return Effect.tryPromise(() =>
+			pullRequestAttachmentsCreate(
+				submission.attachmentTarget(target.pullRequest()),
+				submission.attachmentBody(),
+				AzureClient.apiVersion(),
+				this.init,
+			),
+		).pipe(
+			Effect.flatMap((res) => {
+				if ([httpCreated, httpAccepted].some((code) => code === res.status)) {
+					return Effect.succeed(res.data);
+				}
+				return Effect.fail(new Error(`Azure DevOps HTTP ${res.status}`));
+			}),
+		);
+	}
 
-const createAzureThreads = (
-	coords: AzureCoords,
-	threads: readonly GitPullRequestCommentThread[],
-	init: RequestInit,
-): Effect.Effect<void, Error> =>
-	Effect.all(
-		threads.map((body) =>
-			Effect.tryPromise(() =>
-				pullRequestThreadsCreate(
-					coords[0],
-					coords[1],
-					coords[2],
-					coords[3],
-					body,
-					API_VERSION,
-					init,
+	private createThreads(
+		target: AzureTargetUrl,
+		submission: AzureReviewSubmission,
+	): Effect.Effect<void, Error> {
+		const path = target.threadsTarget();
+		const params = AzureClient.apiVersion();
+		return Effect.all(
+			Array.from(submission, (body) =>
+				Effect.tryPromise(() =>
+					pullRequestThreadsCreate(path, body, params, this.init),
 				),
 			),
-		),
-		{ concurrency: Number.POSITIVE_INFINITY },
-	).pipe(Effect.asVoid);
+			{ concurrency: Number.POSITIVE_INFINITY },
+		).pipe(Effect.asVoid);
+	}
 
-const publishAzureThreadsAndVote = (
-	coords: AzureCoords,
-	payload: readonly [
-		readonly GitPullRequestCommentThread[],
-		string,
-		IdentityRefWithVote,
-	],
-	init: RequestInit,
-): Effect.Effect<void, Error> =>
-	createAzureThreads(coords, payload[0], init).pipe(
-		Effect.flatMap(() =>
-			Effect.tryPromise(() =>
-				pullRequestReviewersCreatePullRequestReviewer(
-					coords[0],
-					coords[1],
-					coords[2],
-					coords[3],
-					payload[1],
-					payload[2],
-					API_VERSION,
-					init,
+	private publishThreadsAndVote(
+		target: AzureTargetUrl,
+		submission: AzureReviewSubmission,
+		reviewer: PullRequestReviewersCreatePullRequestReviewerPathParameters,
+	): Effect.Effect<IdentityRefWithVote, Error> {
+		return this.createThreads(target, submission).pipe(
+			Effect.flatMap(() =>
+				Effect.tryPromise(() =>
+					pullRequestReviewersCreatePullRequestReviewer(
+						reviewer,
+						submission.vote(),
+						AzureClient.apiVersion(),
+						this.init,
+					),
 				),
 			),
-		),
-		Effect.asVoid,
-	);
+			Effect.map((res) => res.data),
+		);
+	}
 
-export type { AzureCoords };
-export {
-	downloadAzureZip,
-	getAzurePull,
-	publishAzureThreadsAndVote,
-	uploadAzureAttachment,
-};
+	getPull(target: AzureTargetUrl): Effect.Effect<GitPullRequest, Error> {
+		const httpOk = 200;
+		return Effect.tryPromise(() =>
+			pullRequestsGetPullRequest(
+				target.pullRequest(),
+				AzureClient.apiVersion(),
+				this.init,
+			),
+		).pipe(
+			Effect.flatMap((res) => {
+				if (res.status === httpOk) {
+					return Effect.succeed(res.data);
+				}
+				return Effect.fail(new Error(`Azure DevOps HTTP ${res.status}`));
+			}),
+		);
+	}
+
+	downloadBaseZip(
+		target: AzureTargetUrl,
+		pull: GitPullRequest,
+	): Effect.Effect<Uint8Array, Error> {
+		return this.downloadVersionZip(
+			target,
+			Effect.fromNullishOr(pull.lastMergeTargetCommit?.commitId),
+		);
+	}
+
+	downloadHeadZip(
+		target: AzureTargetUrl,
+		pull: GitPullRequest,
+	): Effect.Effect<Uint8Array, Error> {
+		return this.downloadVersionZip(
+			target,
+			Effect.fromNullishOr(pull.lastMergeSourceCommit?.commitId),
+		);
+	}
+
+	submitReview(
+		target: AzureTargetUrl,
+		submission: AzureReviewSubmission,
+	): Effect.Effect<IdentityRefWithVote, Error | HostError> {
+		return this.uploadAttachment(target, submission).pipe(
+			Effect.flatMap((attachment) =>
+				submission.reviewerTarget(target.pullRequest(), attachment),
+			),
+			Effect.flatMap((reviewer) =>
+				this.publishThreadsAndVote(target, submission, reviewer),
+			),
+		);
+	}
+}
+
+Object.freeze(AzureClient);
+
+export { AzureClient };

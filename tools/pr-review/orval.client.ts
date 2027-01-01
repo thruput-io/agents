@@ -104,7 +104,11 @@ const azureClient: ProjectConfig = buildProject(
 		"src/generated/adapters/azure/client.g.ts",
 		"process.env['AZURE_DEVOPS_API_URL'] || 'https://dev.azure.com'",
 	],
-	{},
+	{
+		override: {
+			useNamedParameters: true,
+		},
+	},
 );
 
 export { azureClient, githubClient };

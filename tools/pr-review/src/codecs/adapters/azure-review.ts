@@ -6,113 +6,193 @@ import {
 import { HostError, type UnknownFormat } from "../../domain/errors.ts";
 import type { Review } from "../../domain/review.ts";
 import {
+	type ApiVersionParameter as AdoText,
 	type Attachment,
 	CommentCommentType,
+	type CommentThreadContext,
 	CommentThreadStatus,
 	type GitPullRequest,
 	type GitPullRequestCommentThread,
 	type IdentityRefWithVote,
+	type PullRequestAttachmentsCreatePathParameters,
+	type PullRequestReviewersCreatePullRequestReviewerPathParameters,
+	type PullRequestsGetPullRequestPathParameters,
 } from "../../generated/adapters/azure/client.g.ts";
 
-const VOTE_APPROVE = 10;
-const VOTE_REJECT = -10;
-const LINE_OFFSET = 1;
+class AzureReviewSubmission {
+	private readonly threads: readonly GitPullRequestCommentThread[];
+	private readonly ledgerFileName: AdoText;
+	private readonly ledgerContent: AdoText;
+	private readonly reviewerVote: IdentityRefWithVote;
+	private readonly resolveReviewer: (
+		pull: PullRequestsGetPullRequestPathParameters,
+		attachment: Attachment,
+	) => Effect.Effect<
+		PullRequestReviewersCreatePullRequestReviewerPathParameters,
+		HostError
+	>;
 
-const encodeThread = (
-	content: string,
-	threadContext: GitPullRequestCommentThread["threadContext"],
-): GitPullRequestCommentThread => {
-	const comments = [
-		{ parentCommentId: 0, commentType: CommentCommentType.text, content },
-	];
-	const status = CommentThreadStatus.active;
-	if (threadContext === undefined) {
-		return { comments, status };
+	private constructor(
+		threads: readonly GitPullRequestCommentThread[],
+		ledgerFileName: AdoText,
+		ledgerContent: AdoText,
+	) {
+		this.threads = Object.freeze([...threads]);
+		this.ledgerFileName = ledgerFileName;
+		this.ledgerContent = ledgerContent;
+		this.reviewerVote = AzureReviewSubmission.voteFor(threads);
+		this.resolveReviewer = AzureReviewSubmission.buildReviewerPath;
+		Object.freeze(this);
 	}
-	return { comments, status, threadContext };
-};
 
-const reviewerIdFrom = (att: Attachment): Effect.Effect<string, HostError> => {
-	const reviewerId = att.author?.id;
-	if (!reviewerId) {
-		return Effect.fail(
-			HostError.fromCause(new Error("attachment response missing author")),
+	private static voteFor(
+		threads: readonly GitPullRequestCommentThread[],
+	): IdentityRefWithVote {
+		const voteApprove = 10;
+		const voteReject = -10;
+		if (threads.length === 0) {
+			return Object.freeze({ vote: voteApprove });
+		}
+		return Object.freeze({ vote: voteReject });
+	}
+
+	private static buildThread(
+		content: AdoText,
+		threadContext: CommentThreadContext,
+	): GitPullRequestCommentThread {
+		const comments = [
+			Object.freeze({
+				parentCommentId: 0,
+				commentType: CommentCommentType.text,
+				content,
+			}),
+		];
+		Object.freeze(comments);
+		return Object.freeze({
+			comments,
+			status: CommentThreadStatus.active,
+			threadContext: Object.freeze(threadContext),
+		});
+	}
+
+	private static lineThread(
+		target: LineTarget,
+		id: AdoText,
+		desc: AdoText,
+	): GitPullRequestCommentThread {
+		const lineOffset = 1;
+		const pos = Object.freeze({ line: target.line, offset: lineOffset });
+		return AzureReviewSubmission.buildThread(
+			ReviewTemplates.finding(id, desc),
+			{
+				filePath: ReviewTemplates.adoPath(target.file),
+				rightFileStart: pos,
+				rightFileEnd: pos,
+			},
 		);
 	}
-	return Effect.succeed(reviewerId);
-};
 
-const voteFor = (violations: number): IdentityRefWithVote => {
-	if (violations === 0) {
-		return { vote: VOTE_APPROVE };
+	private static buildReviewerPath(
+		pull: PullRequestsGetPullRequestPathParameters,
+		attachment: Attachment,
+	): Effect.Effect<
+		PullRequestReviewersCreatePullRequestReviewerPathParameters,
+		HostError
+	> {
+		const reviewerId = attachment.author?.id;
+		if (!reviewerId) {
+			return Effect.fail(
+				HostError.fromCause(new Error("attachment response missing author")),
+			);
+		}
+		return Effect.succeed(Object.freeze({ ...pull, reviewerId }));
 	}
-	return { vote: VOTE_REJECT };
-};
 
-const scanThreadsAndRows = (
-	review: Review,
-): readonly [
-	readonly GitPullRequestCommentThread[],
-	readonly object[],
-	number,
-] => {
-	const threads: GitPullRequestCommentThread[] = [];
-	const rows: object[] = [];
-	const counts = ReviewTemplates.scan(review, [
-		(target: LineTarget, id: string, desc: string): void => {
-			const pos = { line: target.line, offset: LINE_OFFSET };
-			threads.push(
-				encodeThread(ReviewTemplates.finding(id, desc), {
-					filePath: ReviewTemplates.adoPath(target.file),
-					rightFileStart: pos,
-					rightFileEnd: pos,
-				}),
+	private static collect(
+		headSha: AdoText,
+		review: Review,
+	): AzureReviewSubmission {
+		const threads: GitPullRequestCommentThread[] = [];
+		const rows: object[] = [];
+		ReviewTemplates.scan(review, [
+			(target: LineTarget, id: AdoText, desc: AdoText): void => {
+				threads.push(AzureReviewSubmission.lineThread(target, id, desc));
+			},
+			(file: AdoText, id: AdoText, desc: AdoText): void => {
+				threads.push(
+					AzureReviewSubmission.buildThread(ReviewTemplates.finding(id, desc), {
+						filePath: ReviewTemplates.adoPath(file),
+					}),
+				);
+			},
+			(row: object): void => {
+				rows.push(row);
+			},
+		]);
+		const [fileName, content] = ReviewTemplates.azureLedger(headSha, rows);
+		return new AzureReviewSubmission(threads, fileName, content);
+	}
+
+	static adoptFailure(
+		outcome: Effect.Effect<Review, Error | HostError | UnknownFormat>,
+	): Effect.Effect<Review, HostError> {
+		return outcome.pipe(Effect.mapError((cause) => HostError.adopt(cause)));
+	}
+
+	static from(
+		rawPull: GitPullRequest,
+		review: Review,
+	): Effect.Effect<AzureReviewSubmission, HostError> {
+		const headSha = rawPull.lastMergeSourceCommit?.commitId;
+		if (!headSha) {
+			return Effect.fail(
+				HostError.fromCause(new Error("pull request missing head SHA")),
 			);
-		},
-		(file: string, id: string, desc: string): void => {
-			threads.push(
-				encodeThread(ReviewTemplates.finding(id, desc), {
-					filePath: ReviewTemplates.adoPath(file),
-				}),
-			);
-		},
-		(row: object): void => {
-			rows.push(row);
-		},
-	]);
-	return [threads, rows, counts[1]] as const;
-};
+		}
+		return Effect.succeed(AzureReviewSubmission.collect(headSha, review));
+	}
+
+	attachmentTarget(
+		pull: PullRequestsGetPullRequestPathParameters,
+	): PullRequestAttachmentsCreatePathParameters {
+		return Object.freeze({ ...pull, fileName: this.ledgerFileName });
+	}
+
+	attachmentBody(): Blob {
+		return new Blob([this.ledgerContent]);
+	}
+
+	reviewerTarget(
+		pull: PullRequestsGetPullRequestPathParameters,
+		attachment: Attachment,
+	): Effect.Effect<
+		PullRequestReviewersCreatePullRequestReviewerPathParameters,
+		HostError
+	> {
+		return this.resolveReviewer(pull, attachment);
+	}
+
+	vote(): IdentityRefWithVote {
+		return this.reviewerVote;
+	}
+
+	[Symbol.iterator](): Iterator<GitPullRequestCommentThread> {
+		return this.threads[Symbol.iterator]();
+	}
+}
+
+Object.freeze(AzureReviewSubmission);
 
 const encode = (
 	rawPull: GitPullRequest,
 	review: Review,
-): Effect.Effect<
-	readonly [
-		readonly GitPullRequestCommentThread[],
-		readonly [string, string],
-		(attachment: Attachment) => Effect.Effect<string, HostError>,
-		IdentityRefWithVote,
-	],
-	HostError
-> => {
-	const headSha = rawPull.lastMergeSourceCommit?.commitId;
-	if (!headSha) {
-		return Effect.fail(
-			HostError.fromCause(new Error("pull request missing head SHA")),
-		);
-	}
-	const [threads, rows, violations] = scanThreadsAndRows(review);
-	return Effect.succeed([
-		threads,
-		ReviewTemplates.azureLedger(headSha, rows),
-		reviewerIdFrom,
-		voteFor(violations),
-	] as const);
-};
+): Effect.Effect<AzureReviewSubmission, HostError> =>
+	AzureReviewSubmission.from(rawPull, review);
 
-const decode = <A>(
-	effect: Effect.Effect<A, Error | HostError | UnknownFormat>,
-): Effect.Effect<A, HostError> =>
-	effect.pipe(Effect.mapError((err) => HostError.adopt(err)));
+const decode = (
+	effect: Effect.Effect<Review, Error | HostError | UnknownFormat>,
+): Effect.Effect<Review, HostError> =>
+	AzureReviewSubmission.adoptFailure(effect);
 
+export type { AzureReviewSubmission };
 export { decode, encode };
