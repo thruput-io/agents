@@ -1,116 +1,168 @@
 import fs, { existsSync } from "node:fs";
-import { join } from "node:path";
+import { Effect } from "effect";
 import { type Zippable, zipSync } from "fflate";
-import git, { type TreeEntry } from "isomorphic-git";
+import git, { type ReadCommitResult, type TreeEntry } from "isomorphic-git";
+import type { GitTargetUrl } from "../../codecs/adapters/git-address.ts";
+import type { DirectoryPath } from "../../domain/index.ts";
 
-type RepoDir = Parameters<typeof git.findRoot>[0]["filepath"];
-type RefName = Parameters<typeof git.resolveRef>[0]["ref"];
-type Oid = Parameters<typeof git.readTree>[0]["oid"];
+class GitTree {
+	private readonly filesystem: typeof fs;
 
-const gitdirOf = (repoPath: RepoDir): RepoDir => {
-	const nested = join(repoPath, ".git");
-
-	if (existsSync(nested)) {
-		return nested;
+	private constructor(filesystem: typeof fs) {
+		this.filesystem = filesystem;
+		Object.freeze(this);
 	}
 
-	return repoPath;
-};
-
-const entryPath = (prefix: string, name: string): string => {
-	if (prefix.length === 0) {
-		return name;
+	static local(): GitTree {
+		return new GitTree(fs);
 	}
 
-	return `${prefix}/${name}`;
-};
+	private static gitdirOf(target: GitTargetUrl): DirectoryPath {
+		const repo = target.repository();
+		const nested = repo.child(".git");
+		return nested.format((candidate) => {
+			if (existsSync(candidate)) {
+				return nested;
+			}
+			return repo;
+		});
+	}
 
-const readEntryBlobs =
-	(gitdir: RepoDir, prefix: string) =>
-	async (
+	private static joinPath(
+		prefix: TreeEntry["path"],
+		name: TreeEntry["path"],
+	): TreeEntry["path"] {
+		if (prefix.length === 0) {
+			return name;
+		}
+		return `${prefix}/${name}`;
+	}
+
+	private async readEntry(
+		gitdir: TreeEntry["path"],
+		prefix: TreeEntry["path"],
 		entry: TreeEntry,
-	): Promise<readonly (readonly [string, Uint8Array])[]> => {
-		const filepath = entryPath(prefix, entry.path);
-
+	): Promise<Zippable> {
+		const filepath = GitTree.joinPath(prefix, entry.path);
 		if (entry.type === "tree") {
-			return collectTreeBlobs(gitdir, entry.oid, filepath);
+			return this.collectTree(gitdir, entry.oid, filepath);
 		}
-
 		if (entry.type === "blob") {
-			const { blob } = await git.readBlob({ fs, gitdir, oid: entry.oid });
-			return [[filepath, blob]];
+			const read = await git.readBlob({
+				fs: this.filesystem,
+				gitdir,
+				oid: entry.oid,
+			});
+			return { [filepath]: read.blob };
 		}
-
-		return [];
-	};
-
-const collectTreeBlobs = async (
-	gitdir: RepoDir,
-	treeOid: Oid,
-	prefix: string,
-): Promise<readonly (readonly [string, Uint8Array])[]> => {
-	const { tree } = await git.readTree({ fs, gitdir, oid: treeOid });
-	const groups = await Promise.all(tree.map(readEntryBlobs(gitdir, prefix)));
-
-	return groups.flat();
-};
-
-const zipTree = async (gitdir: RepoDir, treeOid: Oid): Promise<Uint8Array> => {
-	const entries = await collectTreeBlobs(gitdir, treeOid, "");
-	const files: Zippable = Object.fromEntries(entries);
-
-	return zipSync(files);
-};
-
-const resolvePair = async (
-	gitdir: RepoDir,
-	[base, head]: readonly [RefName, RefName],
-): Promise<readonly [Oid, Oid]> => {
-	const baseOid = await git.resolveRef({ fs, gitdir, ref: base });
-	const headOid = await git.resolveRef({ fs, gitdir, ref: head });
-
-	return [baseOid, headOid];
-};
-
-const checkLocalRepo = async (
-	repoPath: RepoDir,
-	refs: readonly [RefName, RefName],
-): Promise<void> => {
-	await resolvePair(gitdirOf(repoPath), refs);
-};
-
-const zipLocalRepoRange = async (
-	repoPath: RepoDir,
-	refs: readonly [RefName, RefName],
-): Promise<readonly [Uint8Array, Uint8Array]> => {
-	const gitdir = gitdirOf(repoPath);
-	const [baseOid, headOid] = await resolvePair(gitdir, refs);
-	const [mergeBase] = await git.findMergeBase({
-		fs,
-		gitdir,
-		oids: [baseOid, headOid],
-	});
-
-	let baseTarget = baseOid;
-	if (mergeBase !== undefined) {
-		baseTarget = mergeBase;
+		return {};
 	}
-	const [baseCommit, headCommit] = await Promise.all([
-		git.readCommit({ fs, gitdir, oid: baseTarget }),
-		git.readCommit({ fs, gitdir, oid: headOid }),
-	]);
-	const [baseZip, headZip] = await Promise.all([
-		zipTree(gitdir, baseCommit.commit.tree),
-		zipTree(gitdir, headCommit.commit.tree),
-	]);
 
-	return [baseZip, headZip];
-};
+	private async collectTree(
+		gitdir: TreeEntry["path"],
+		treeOid: TreeEntry["oid"],
+		prefix: TreeEntry["path"],
+	): Promise<Zippable> {
+		const read = await git.readTree({
+			fs: this.filesystem,
+			gitdir,
+			oid: treeOid,
+		});
+		const parts = await Promise.all(
+			read.tree.map((entry) => this.readEntry(gitdir, prefix, entry)),
+		);
+		return Object.assign({}, ...parts);
+	}
 
-const localGitClient = {
-	checkRepo: checkLocalRepo,
-	zipRange: zipLocalRepoRange,
-} as const;
+	private zipCommit(
+		gitdir: DirectoryPath,
+		commit: ReadCommitResult,
+	): Promise<Uint8Array> {
+		return gitdir.format(async (dir) =>
+			zipSync(await this.collectTree(dir, commit.commit.tree, "")),
+		);
+	}
 
-export type { RefName, RepoDir };
+	private resolveRef(
+		gitdir: TreeEntry["path"],
+		ref: TreeEntry["path"],
+	): Promise<TreeEntry["oid"]> {
+		return git.resolveRef({ fs: this.filesystem, gitdir, ref });
+	}
+
+	private verifyRefs(
+		gitdir: DirectoryPath,
+		target: GitTargetUrl,
+	): Promise<GitTargetUrl> {
+		const range = target.range();
+		return gitdir.format(async (dir) => {
+			await this.resolveRef(dir, range.previousHead);
+			await this.resolveRef(dir, range.newHead);
+			return target;
+		});
+	}
+
+	private readBaseCommit(
+		gitdir: DirectoryPath,
+		target: GitTargetUrl,
+	): Promise<ReadCommitResult> {
+		const range = target.range();
+		return gitdir.format(async (dir) => {
+			const baseOid = await this.resolveRef(dir, range.previousHead);
+			const headOid = await this.resolveRef(dir, range.newHead);
+			const bases = await git.findMergeBase({
+				fs: this.filesystem,
+				gitdir: dir,
+				oids: [baseOid, headOid],
+			});
+			const mergeBase = bases.at(0);
+			let baseTarget = baseOid;
+			if (mergeBase !== undefined) {
+				baseTarget = mergeBase;
+			}
+			return git.readCommit({
+				fs: this.filesystem,
+				gitdir: dir,
+				oid: baseTarget,
+			});
+		});
+	}
+
+	private readHeadCommit(
+		gitdir: DirectoryPath,
+		target: GitTargetUrl,
+	): Promise<ReadCommitResult> {
+		const range = target.range();
+		return gitdir.format(async (dir) => {
+			const headOid = await this.resolveRef(dir, range.newHead);
+			return git.readCommit({ fs: this.filesystem, gitdir: dir, oid: headOid });
+		});
+	}
+
+	checkRepo(target: GitTargetUrl): Effect.Effect<GitTargetUrl, Error> {
+		const gitdir = GitTree.gitdirOf(target);
+		return Effect.tryPromise(() => this.verifyRefs(gitdir, target));
+	}
+
+	zipBase(target: GitTargetUrl): Effect.Effect<Uint8Array, Error> {
+		const gitdir = GitTree.gitdirOf(target);
+		return Effect.tryPromise(async () => {
+			const commit = await this.readBaseCommit(gitdir, target);
+			return this.zipCommit(gitdir, commit);
+		});
+	}
+
+	zipHead(target: GitTargetUrl): Effect.Effect<Uint8Array, Error> {
+		const gitdir = GitTree.gitdirOf(target);
+		return Effect.tryPromise(async () => {
+			const commit = await this.readHeadCommit(gitdir, target);
+			return this.zipCommit(gitdir, commit);
+		});
+	}
+}
+
+Object.freeze(GitTree);
+
+const localGitClient: GitTree = GitTree.local();
+
 export { localGitClient };
