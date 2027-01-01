@@ -1,4 +1,8 @@
 import { Effect } from "effect";
+import schemaDocument from "../../tools/pr-review/schemas/review-tool.openapi.json" with {
+	// ok: no-primitive-leakage
+	type: "json",
+};
 import type { HostError, NotValid } from "../../tools/pr-review/src/domain/errors.ts";
 import type { Page } from "../../tools/pr-review/src/domain/page.ts";
 import type { TargetUrl } from "../../tools/pr-review/src/domain/target-url.ts";

@@ -47,5 +47,5 @@ rules:
       - patterns:
           - pattern-not-inside: "class $C { ... }"
           - pattern-not-inside: 'import { ... } from "$M"'
-          - pattern-regex: '(?m)^[ \t]*(?:export[ \t]+)?(?:type|interface|class|async[ \t]+function|function|const|let)\b[^\n]*'
+          - pattern-regex: '(?m)^[ \t]*(?:export[ \t]+)?(?:type[ \t]+[A-Za-z_$]|(?:interface|class|async[ \t]+function|function|const|let)\b)[^\n]*'
           - pattern-not-regex: '(?ms)(?(DEFINE)(?<N>[A-Z][A-Za-z0-9_]*)(?<U>(?&N)(?:\s*\|\s*(?&N))*)(?<T>(?:Effect\.Effect<\s*(?&U)(?:\s*,\s*(?&U))?\s*>|Promise<\s*(?&U)\s*>|(?&U)))(?<PS>(?:\s*[a-z][A-Za-z0-9_$]*\s*:\s*(?&T)\s*(?:,\s*[a-z][A-Za-z0-9_$]*\s*:\s*(?&T)\s*)*,?\s*)?))^[ \t]*(?:export[ \t]+)?(?:type\s*\{|interface[ \t]+(?&N)\s*\{|class[ \t]+(?&N)\s*(?:implements[ \t]+(?&N)(?:\s*,\s*(?&N))*\s*)?\{|type[ \t]+(?&N)\s*=\s*(?&T)\s*;|(?:async[ \t]+)?function[ \t]+[a-z][A-Za-z0-9_$]*\s*\((?&PS)\)\s*:\s*(?&T)\s*\{|const[ \t]+[a-z][A-Za-z0-9_$]*(?:\s*:\s*(?&T))?\s*=\s*(?:\((?&PS)\)\s*:\s*(?&T)\s*=>|(?!\s*(?:async\b|\(|<))))'
