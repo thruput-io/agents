@@ -3,7 +3,8 @@ import { EOL } from "node:os";
 import { PassThrough } from "node:stream";
 import { test as it } from "node:test";
 import { Effect } from "effect";
-import { Archive } from "../../domain/archive.ts";
+import type { GitTargetUrl } from "../../codecs/adapters/git-address.ts";
+import type { Archive } from "../../domain/archive.ts";
 import { DirectoryPath } from "../../domain/directory-path.ts";
 import { HostError, UnknownFormat } from "../../domain/errors.ts";
 import type { NotReviewable } from "../../domain/host.ts";
@@ -11,24 +12,50 @@ import type { PackagedChange } from "../../domain/packaged-change.ts";
 import { Review } from "../../domain/review.ts";
 import { RuleId } from "../../domain/rule-id.ts";
 import { Session } from "../../domain/session.ts";
+import { ValidFileAnchor, ValidLineAnchor } from "../../domain/surface.ts";
 import { TargetUrl } from "../../domain/target-url.ts";
 import { ThreadOperation } from "../../domain/thread-operation.ts";
-import { Clean } from "../../domain/verdict.ts";
+import {
+	Clean,
+	Description,
+	NotApplicable,
+	Violation,
+} from "../../domain/verdict.ts";
 import { snapshotsOf } from "../shared/host-fetch.test-support.ts";
 import { GitHost } from "./git-host.ts";
-
-type GitClient = Parameters<typeof GitHost.create>[0];
-
-type Recorded = readonly (string | readonly [string, string])[];
 
 const encoder = new TextEncoder();
 const repoPath = "/repos/change.git";
 const url: TargetUrl = TargetUrl.of(`${repoPath}@main..feature`);
+const expectedDir = Effect.runSync(DirectoryPath.from(repoPath));
 const baseBytes = encoder.encode("base");
 const headBytes = encoder.encode("head");
 
+interface FakeGitClient {
+	readonly zipHead: (target: GitTargetUrl) => Effect.Effect<Uint8Array, Error>;
+	readonly checkRepo: (
+		target: GitTargetUrl,
+	) => Effect.Effect<GitTargetUrl, Error>;
+	readonly zipBase: (target: GitTargetUrl) => Effect.Effect<Uint8Array, Error>;
+}
+
+const recordingClient = (asked: GitTargetUrl[]): FakeGitClient => ({
+	checkRepo: (target: GitTargetUrl): Effect.Effect<GitTargetUrl, Error> => {
+		asked.push(target);
+		return Effect.succeed(target);
+	},
+	zipBase: (target: GitTargetUrl): Effect.Effect<Uint8Array, Error> => {
+		asked.push(target);
+		return Effect.succeed(baseBytes);
+	},
+	zipHead: (target: GitTargetUrl): Effect.Effect<Uint8Array, Error> => {
+		asked.push(target);
+		return Effect.succeed(headBytes);
+	},
+});
+
 const getChange = (
-	client: GitClient,
+	client: FakeGitClient,
 	given: TargetUrl,
 ): Effect.Effect<PackagedChange, NotReviewable> => {
 	const host = GitHost.create(client, new PassThrough());
@@ -38,54 +65,42 @@ const getChange = (
 		.pipe(Effect.flatMap((handled: TargetUrl) => host.getChange(handled)));
 };
 
-const recordingClient = (asked: Recorded[]): GitClient => ({
-	checkRepo: (path: string, refs: readonly [string, string]): Promise<void> => {
-		asked.push([path, refs]);
-		return Promise.resolve();
-	},
-	zipRange: (
-		path: string,
-		refs: readonly [string, string],
-	): Promise<readonly [Uint8Array, Uint8Array]> => {
-		asked.push([path, refs]);
-		return Promise.resolve([baseBytes, headBytes]);
-	},
-});
-
 const bytesOf = (archive: Archive): readonly number[] =>
 	archive.readBytes((bytes: Uint8Array) => [...bytes]);
 
 it("get change checks the local repo and packs base and head zip archives without diffing", async () => {
-	const asked: Recorded[] = [];
+	const asked: GitTargetUrl[] = [];
 	const packaged = await Effect.runPromise(
 		getChange(recordingClient(asked), url),
 	);
-	const projected = snapshotsOf(packaged).map(
-		([readUrl, baseArchive, headArchive]) => [
-			readUrl,
-			baseArchive instanceof Archive,
-			headArchive instanceof Archive,
-			bytesOf(baseArchive),
-			bytesOf(headArchive),
-		],
-	);
+	const projected = snapshotsOf(packaged).map((entry) => {
+		const [readUrl, baseArchive, headArchive] = entry;
+		return [readUrl, bytesOf(baseArchive), bytesOf(headArchive)];
+	});
+	const expectedRange = {
+		previousHead: "main",
+		newHead: "feature",
+		type: "branch",
+	};
 
 	assert.deepEqual(
-		[asked, projected],
+		[asked.map((t) => [t.repository(), t.range()]), projected],
 		[
 			[
-				[repoPath, ["main", "feature"]],
-				[repoPath, ["main", "feature"]],
+				[expectedDir, expectedRange],
+				[expectedDir, expectedRange],
+				[expectedDir, expectedRange],
 			],
-			[[url, true, true, [...baseBytes], [...headBytes]]],
+			[[url, [...baseBytes], [...headBytes]]],
 		],
 	);
 });
 
 it("get change fails with a host error when git fails", async () => {
-	const failing: GitClient = {
+	const failing = {
 		...recordingClient([]),
-		checkRepo: (): Promise<void> => Promise.reject(new Error("no repo")),
+		checkRepo: (): Effect.Effect<GitTargetUrl, Error> =>
+			Effect.fail(new Error("no repo")),
 	};
 	const failed = await Effect.runPromise(Effect.flip(getChange(failing, url)));
 
@@ -93,7 +108,7 @@ it("get change fails with a host error when git fails", async () => {
 });
 
 it("can handle does not ask git about an address of an unknown format", async () => {
-	const asked: Recorded[] = [];
+	const asked: GitTargetUrl[] = [];
 	const failed = await Effect.runPromise(
 		Effect.flip(
 			getChange(
@@ -106,21 +121,38 @@ it("can handle does not ask git about an address of an unknown format", async ()
 	assert.deepEqual([failed, asked], [UnknownFormat, []]);
 });
 
-it("post report prints verdicts to the output stream and returns them", () => {
+const sampleReview = Review.of([
+	Clean.of(RuleId.of("No silent catch")),
+	NotApplicable.of(RuleId.of("No retry on failure")),
+	Violation.of(
+		RuleId.of("Assert values"),
+		ValidFileAnchor.of({ file: "src/a.ts" }),
+		Description.of("file finding"),
+	),
+	Violation.of(
+		RuleId.of("Fail fast"),
+		ValidLineAnchor.of({ file: "src/b.ts", line: 7 }),
+		Description.of("line finding"),
+	),
+]);
+
+it("post report prints clean, notApplicable, file-anchored, and line-anchored verdicts", () => {
 	const output = new PassThrough();
-	const review = Review.of([Clean.of(RuleId.of("No silent catch"))]);
 	const session = Session.of(
 		Effect.runSync(DirectoryPath.from("/tmp/session")),
 		url,
 	);
 	const host = GitHost.create(recordingClient([]), output);
-	const returned = Effect.runSync(host.postReport(session, review));
+	const returned = Effect.runSync(host.postReport(session, sampleReview));
 	const printed = String(output.read());
+	const expected = [
+		'{"ruleId":"No silent catch","type":"clean"}',
+		'{"ruleId":"No retry on failure","type":"notApplicable"}',
+		'{"ruleId":"Assert values","type":"violation","anchor":{"file":"src/a.ts"},"description":"file finding"}',
+		'{"ruleId":"Fail fast","type":"violation","anchor":{"file":"src/b.ts","line":7},"description":"line finding"}',
+	].join(",");
 
-	assert.deepEqual(
-		[returned, printed],
-		[review, `[{"ruleId":"No silent catch","type":"clean"}]${EOL}`],
-	);
+	assert.deepEqual([returned, printed], [sampleReview, `[${expected}]${EOL}`]);
 });
 
 it("post report fails with a host error without printing for an unknown URL", () => {
