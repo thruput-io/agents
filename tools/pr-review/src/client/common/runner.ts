@@ -4,7 +4,11 @@ import {
 	StatusDefaultResponse,
 } from "../../generated/client/review-tool.g.ts";
 import { type Answer, answerLine } from "./answer.ts";
-import { type CommandLine, commandLineOf } from "./command-line.ts";
+import {
+	type CommandLine,
+	type CommandTarget,
+	commandLineOf,
+} from "./command-line.ts";
 import type { Arguments, CommandName } from "./parsing.ts";
 
 type ExitCode = 0 | 1;
@@ -30,17 +34,41 @@ const invalidAnswer = (): Effect.Effect<Answer, Answer> =>
 		}),
 	);
 
+class CommandDispatcher implements CommandTarget {
+	private readonly commands: Commands;
+
+	private constructor(commands: Commands) {
+		this.commands = commands;
+		Object.freeze(this);
+	}
+
+	static over(commands: Commands): CommandDispatcher {
+		return new CommandDispatcher(commands);
+	}
+
+	dispatch(
+		name: CommandName,
+		commandArguments: Arguments,
+	): Effect.Effect<Answer, Answer> {
+		return Effect.fromNullishOr(this.commands[name]).pipe(
+			Effect.matchEffect({
+				onSuccess: (command: Command): Effect.Effect<Answer, Answer> =>
+					command(commandArguments),
+				onFailure: invalidAnswer,
+			}),
+		);
+	}
+
+	answer(commandLine: CommandLine): Effect.Effect<Answer, Answer> {
+		return commandLine.dispatchTo(this);
+	}
+}
+
 const answered = (
 	commands: Commands,
-	{ name, commandArguments }: CommandLine,
+	commandLine: CommandLine,
 ): Effect.Effect<Answer, Answer> =>
-	Effect.fromNullishOr(commands[name]).pipe(
-		Effect.matchEffect({
-			onSuccess: (command: Command): Effect.Effect<Answer, Answer> =>
-				command(commandArguments),
-			onFailure: invalidAnswer,
-		}),
-	);
+	CommandDispatcher.over(commands).answer(commandLine);
 
 const run = (commands: Commands, given: Arguments): Effect.Effect<Printed> =>
 	commandLineOf(given).pipe(

@@ -14,32 +14,32 @@ import type { ContextController } from "../../controller/sub/context-controller.
 import type { PagingController } from "../../controller/sub/paging-controller.ts";
 import type { ProgressController } from "../../controller/sub/progress-controller.ts";
 import type {
+	Forward,
 	Instructions,
-	Ledger,
+	NoPage,
 	NotValid,
+	PageStanding,
 	Probe,
+	ReportRequest,
 	Session,
 } from "../../domain/index.ts";
 import { type Answer, helpAnswer } from "../common/answer.ts";
-import {
-	type Arguments,
-	ackCommandOf,
-	contextCommandOf,
-	defineCommandOf,
-	instructionsCommandOf,
-	pageCommandOf,
-	reportCommandOf,
-	rulesCommandOf,
-} from "../common/command-line.ts";
-import { encodedAnswer } from "../common/parsing.ts";
+import { type Arguments, encodedAnswer } from "../common/parsing.ts";
 import type { ProbeHandle } from "../common/probe-handle.ts";
 import type { Commands } from "../common/runner.ts";
+import type { AckCommand, AckTarget } from "./ack-command.ts";
+import type { DefineCommand } from "./define-command.ts";
+import type { PageCommand } from "./page-command.ts";
+import type {
+	BriefingTarget,
+	PageSink,
+	ProbeSession,
+} from "./probe-session.ts";
+import type { ReportCommand, ReportTarget } from "./report-command.ts";
+import { BriefingProbeReader } from "./sub-command-line.ts";
+import { ProgressProbeReader } from "./sub-progress-command-line.ts";
 
 type Answered = Effect.Effect<Answer, Answer>;
-type Standing = Effect.Effect<
-	readonly [Ledger, number],
-	Instructions | NotValid
->;
 
 type BriefingActions = Pick<
 	BriefingController,
@@ -63,97 +63,134 @@ const probeUsage: readonly string[] = Object.values(document.paths)
 	)
 	.map((entry) => entry.put.description);
 
-const briefingCommands = (
-	probeHandle: ProbeHandle,
-	briefing: BriefingActions,
-): Commands => ({
-	instructions: (): Answered =>
-		encodedAnswer(
+class SubCommandSet {
+	private readonly briefing: BriefingProbeReader;
+	private readonly progress: ProgressProbeReader;
+	private readonly controllers: SubControllers;
+
+	private constructor(handle: ProbeHandle, controllers: SubControllers) {
+		this.briefing = BriefingProbeReader.forHandle(handle);
+		this.progress = ProgressProbeReader.forHandle(handle);
+		this.controllers = controllers;
+		Object.freeze(this);
+	}
+
+	static over(handle: ProbeHandle, controllers: SubControllers): SubCommandSet {
+		return new SubCommandSet(handle, controllers);
+	}
+
+	commands(): Commands {
+		return {
+			instructions: (): Answered => this.instructions(),
+			rules: (): Answered => this.rules(),
+			define: (args: Arguments): Answered =>
+				encodedAnswer(
+					encodeDefine,
+					Effect.flatMap(this.briefing.define(args), (cmd: DefineCommand) =>
+						cmd.defineOn(this.controllers.briefing),
+					),
+				),
+			context: (): Answered =>
+				encodedAnswer(
+					encodeContext,
+					Effect.flatMap(this.briefing.context(), (s: Session) =>
+						this.controllers.context.context(s),
+					),
+				),
+			page: (args: Arguments): Answered =>
+				encodedAnswer(
+					encodePage,
+					Effect.flatMap(this.progress.page(args), (cmd: PageCommand) =>
+						cmd.pageOn(this.pageSink([])),
+					),
+				),
+			ack: (args: Arguments): Answered => this.ack(args),
+			report: (args: Arguments): Answered => this.report(args),
+			"-h": (): Answered => Effect.succeed(helpAnswer(document)),
+		};
+	}
+
+	private instructions(): Answered {
+		return encodedAnswer(
 			encodeInstructions,
-			instructionsCommandOf(probeHandle).pipe(
-				Effect.flatMap((probe: readonly [Probe, Session]) =>
-					briefing.instructions(probe),
-				),
+			Effect.flatMap(this.briefing.instructions(), (ps: ProbeSession) =>
+				ps.instructionsOn(this.briefingTarget()),
 			),
-		),
-	rules: (): Answered =>
-		encodedAnswer(
-			encodeRules,
-			rulesCommandOf(probeHandle).pipe(
-				Effect.flatMap((probe: readonly [Probe, Session]) =>
-					briefing.rules(probe),
-				),
-			),
-		),
-	define: (commandArguments: Arguments): Answered =>
-		encodedAnswer(
-			encodeDefine,
-			defineCommandOf(probeHandle, commandArguments).pipe(
-				Effect.flatMap((pair) => briefing.define(pair[1])),
-			),
-		),
-});
+		);
+	}
 
-const pagingCommands = (
-	probeHandle: ProbeHandle,
-	paging: PagingActions,
-	context: ContextActions,
-): Commands => ({
-	context: (): Answered =>
-		encodedAnswer(
-			encodeContext,
-			contextCommandOf(probeHandle).pipe(
-				Effect.flatMap((session: Session) => context.context(session)),
-			),
-		),
-	page: (commandArguments: Arguments): Answered =>
-		encodedAnswer(
-			encodePage,
-			pageCommandOf(probeHandle, commandArguments).pipe(
-				Effect.flatMap(([probe, steps]) => paging.page(probe[1], steps)),
-			),
-		),
-});
+	private briefingTarget(): BriefingTarget {
+		return {
+			instructions: (
+				p: Probe,
+				s: Session,
+			): Effect.Effect<Instructions, NotValid> =>
+				this.controllers.briefing.instructions([p, s]),
+			rules: (p: Probe, s: Session): Answered =>
+				encodedAnswer(encodeRules, this.controllers.briefing.rules([p, s])),
+		};
+	}
 
-const progressCommands = (
-	probeHandle: ProbeHandle,
-	controllers: Pick<SubControllers, "briefing" | "progress">,
-): Commands => ({
-	ack: (commandArguments: Arguments): Answered =>
-		encodedAnswer(
-			encodeAck,
-			ackCommandOf(probeHandle, commandArguments).pipe(
-				Effect.flatMap(
-					(pair): Standing =>
-						pair[1].pipe(
-							Effect.matchEffect({
-								onSuccess: (): Standing => controllers.progress.ack(pair[0]),
-								onFailure: (): Standing =>
-									controllers.briefing
-										.instructions(pair[0])
-										.pipe(Effect.flatMap((told) => Effect.fail(told))),
-							}),
-						),
+	private ackTarget(): AckTarget {
+		return {
+			acceptAck: (p: Probe, s: Session): Answered =>
+				encodedAnswer(encodeAck, this.controllers.progress.ack([p, s])),
+			refuseAck: (p: Probe, s: Session): Answered =>
+				encodedAnswer(
+					encodeAck,
+					this.controllers.briefing
+						.instructions([p, s])
+						.pipe(Effect.flatMap((told) => Effect.fail(told))),
 				),
-			),
-		),
-	report: (commandArguments: Arguments): Answered =>
-		encodedAnswer(
-			encodeReport,
-			reportCommandOf(probeHandle, commandArguments).pipe(
-				Effect.flatMap((pair) => controllers.progress.report(pair[0], pair[1])),
-			),
-		),
-});
+		};
+	}
 
-const subTool = (
-	probeHandle: ProbeHandle,
-	controllers: SubControllers,
-): Commands => ({
-	...briefingCommands(probeHandle, controllers.briefing),
-	...pagingCommands(probeHandle, controllers.paging, controllers.context),
-	...progressCommands(probeHandle, controllers),
-	"-h": (): Answered => Effect.succeed(helpAnswer(document)),
-});
+	private reportTarget(): ReportTarget {
+		const { progress } = this.controllers;
+		return {
+			acceptReport: (p: Probe, s: Session, req: ReportRequest): Answered =>
+				encodedAnswer(encodeReport, progress.report([p, s], req)),
+		};
+	}
+
+	private pageSink(steps: readonly Forward[]): PageSink {
+		const frozen = Object.freeze([...steps]);
+		return {
+			step: (step: Forward): PageSink => this.pageSink([...frozen, step]),
+			pageFor: (s: Session): Effect.Effect<PageStanding, NotValid | NoPage> =>
+				this.controllers.paging.page(s, frozen),
+		};
+	}
+
+	private rules(): Answered {
+		return this.briefing.rules().pipe(
+			Effect.matchEffect({
+				onSuccess: (ps: ProbeSession) => ps.rulesOn(this.briefingTarget()),
+				onFailure: (e: NotValid) => encodedAnswer(encodeRules, Effect.fail(e)),
+			}),
+		);
+	}
+
+	private ack(args: Arguments): Answered {
+		return this.progress.ack(args).pipe(
+			Effect.matchEffect({
+				onSuccess: (cmd: AckCommand) => cmd.executeOn(this.ackTarget()),
+				onFailure: (e: NotValid) => encodedAnswer(encodeAck, Effect.fail(e)),
+			}),
+		);
+	}
+
+	private report(args: Arguments): Answered {
+		return this.progress.report(args).pipe(
+			Effect.matchEffect({
+				onSuccess: (cmd: ReportCommand) => cmd.reportOn(this.reportTarget()),
+				onFailure: (e: NotValid) => encodedAnswer(encodeReport, Effect.fail(e)),
+			}),
+		);
+	}
+}
+
+const subTool = (handle: ProbeHandle, controllers: SubControllers): Commands =>
+	SubCommandSet.over(handle, controllers).commands();
 
 export { probeUsage, subTool };
