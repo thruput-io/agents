@@ -5,7 +5,13 @@ import { NotValid } from "../../domain/errors.ts";
 import { Instructions } from "../../domain/instructions.ts";
 import { encode } from "./ack-response.ts";
 
-it("ack response encodes instructions refusal and notValid failure", () => {
+const expectedRequest = [
+	"Acknowledgement rejected: the argument sent to ack did not match the required sentence.",
+	"Pass the exact sentence verbatim as a single quoted argument to ack.",
+	"ack request",
+].join(" ");
+
+it("ack response encodes clear rejection message on mismatch and notValid failure", () => {
 	const unready = Instructions.of([
 		["ack step"],
 		"ack context",
@@ -23,7 +29,7 @@ it("ack response encodes instructions refusal and notValid failure", () => {
 				workflow: ["ack step"],
 				context: "ack context",
 				usage: ["ack usage"],
-				request: "ack request",
+				request: expectedRequest,
 			},
 			{ failure: "notValid" },
 		],

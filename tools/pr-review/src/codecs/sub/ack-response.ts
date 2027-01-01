@@ -12,30 +12,54 @@ import {
 import type { Rule } from "../../generated/domain/domain.g.ts";
 import { encode as encodeInstructions } from "./instructions-response.ts";
 
-const instructionsOrFailure = (
-	refused: Instructions | NotValid,
-): Effect.Effect<
-	z.infer<typeof Instructions200Response>,
-	z.infer<typeof InstructionsDefaultResponse>
-> => {
-	if (refused instanceof Instructions) {
-		return encodeInstructions(Effect.succeed(refused));
+class AckRefusal {
+	private readonly told: Instructions200Response;
+
+	private constructor(told: Instructions200Response) {
+		this.told = told;
+		Object.freeze(this);
 	}
 
-	return encodeInstructions(Effect.fail(refused));
-};
+	static encode(
+		refused: Instructions | NotValid,
+	): Effect.Effect<Ack200Response, AckDefaultResponse> {
+		return AckRefusal.instructionsOrFailure(refused).pipe(
+			Effect.matchEffect({
+				onSuccess: (told: Instructions200Response) =>
+					Effect.fail(new AckRefusal(told).present()),
+				onFailure: (failure: InstructionsDefaultResponse) =>
+					Effect.fail(AckDefaultResponse.encode(failure)),
+			}),
+		);
+	}
+
+	private static instructionsOrFailure(
+		refused: Instructions | NotValid,
+	): Effect.Effect<Instructions200Response, InstructionsDefaultResponse> {
+		if (refused instanceof Instructions) {
+			return encodeInstructions(Effect.succeed(refused));
+		}
+		return encodeInstructions(Effect.fail(refused));
+	}
+
+	private present(): AckDefaultResponse {
+		return AckDefaultResponse.encode({
+			...this.told,
+			request: [
+				"Acknowledgement rejected: the argument sent to ack did not match the required sentence.",
+				"Pass the exact sentence verbatim as a single quoted argument to ack.",
+				this.told.request,
+			].join(" "),
+		});
+	}
+}
+
+Object.freeze(AckRefusal);
 
 const encodeAckRefusal = (
 	refused: Instructions | NotValid,
-): Effect.Effect<never, z.infer<typeof AckDefaultResponse>> =>
-	instructionsOrFailure(refused).pipe(
-		Effect.matchEffect({
-			onSuccess: (instructions: z.infer<typeof Instructions200Response>) =>
-				Effect.fail(AckDefaultResponse.encode(instructions)),
-			onFailure: (failure: z.infer<typeof InstructionsDefaultResponse>) =>
-				Effect.fail(AckDefaultResponse.encode(failure)),
-		}),
-	);
+): Effect.Effect<Ack200Response, AckDefaultResponse> =>
+	AckRefusal.encode(refused);
 
 const encode = (
 	result: Effect.Effect<readonly [Ledger, number], Instructions | NotValid>,
