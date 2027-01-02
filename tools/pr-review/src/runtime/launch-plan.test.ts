@@ -65,6 +65,18 @@ const createSession = (): readonly [string, LaunchSession] => {
 	];
 };
 
+const REASONING_ARGS = [
+	"--model",
+	"opus",
+	"--timeout",
+	"300",
+	"--tools=Bash(node /dist/probe.mjs *),Read,Grep,WebSearch",
+	"Bash(node /dist/probe.mjs *)",
+	"Read",
+	"Grep",
+	"WebSearch",
+];
+
 const expectedFastYaml = (rawDir: string): object => {
 	const probeDir = join(rawDir, "Contracts");
 	const handle = Buffer.from(`Contracts\n${rawDir}`).toString("base64url");
@@ -139,20 +151,7 @@ it("splices multi-permission fragments and selects repo cwd for reasoning probes
 
 	assert.deepEqual(
 		[stored.cwd, stored.args],
-		[
-			join(rawDir, "repo"),
-			[
-				"--model",
-				"opus",
-				"--timeout",
-				"300",
-				"--tools=Bash(node /dist/probe.mjs *),Read,Grep,WebSearch",
-				"Bash(node /dist/probe.mjs *)",
-				"Read",
-				"Grep",
-				"WebSearch",
-			],
-		],
+		[join(rawDir, "repo"), REASONING_ARGS],
 	);
 });
 
@@ -186,7 +185,8 @@ it("LaunchSession.create rejects zero, negative, and infinite maxTime durations"
 
 it("LaunchPlan.read rejects malformed, invalid-args, invalid-env, and relative-path YAML", () => {
 	const rawDir = mkdtempSync(join(tmpdir(), "unit-launch-bad-"));
-	const messages = invalidPlanCases.map(([name, content]) => {
+	const messages = invalidPlanCases.map((entry) => {
+		const [name, content] = entry;
 		const full = join(rawDir, name);
 		writeFileSync(full, content, "utf8");
 		return Effect.runSync(Effect.flip(LaunchPlan.read(dirOf(full)))).message;

@@ -41,8 +41,7 @@ class LaunchPlan {
 						Effect.map(
 							(command) =>
 								new LaunchPlan(
-									PlanDocument.of(
-										command,
+									PlanDocument.of(command, session.prompt()).at(
 										session.childDir(probe),
 										session.workDir(probe, permissions),
 									),

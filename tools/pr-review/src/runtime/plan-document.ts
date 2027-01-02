@@ -4,20 +4,30 @@ import { Effect } from "effect";
 import { Document, parseDocument } from "yaml";
 import { DirectoryPath } from "../domain/directory-path.ts";
 import { LaunchCommand } from "./launch-command.ts";
+import { ProbePrompt } from "./probe-prompt.ts";
+
+interface PlanLocations {
+	readonly at: (probeDir: DirectoryPath, cwd: DirectoryPath) => PlanDocument;
+}
 
 class PlanDocument {
 	private readonly command: LaunchCommand;
+	private readonly prompt: ProbePrompt;
 	private readonly probeDir: DirectoryPath;
 	private readonly cwd: DirectoryPath;
 
 	private constructor(
 		command: LaunchCommand,
-		probeDir: DirectoryPath,
-		cwd: DirectoryPath,
+		prompt: ProbePrompt,
+		dirs: Readonly<{
+			readonly probeDir: DirectoryPath;
+			readonly cwd: DirectoryPath;
+		}>,
 	) {
 		this.command = command;
-		this.probeDir = probeDir;
-		this.cwd = cwd;
+		this.prompt = prompt;
+		this.probeDir = dirs.probeDir;
+		this.cwd = dirs.cwd;
 		Object.freeze(this);
 	}
 
@@ -39,12 +49,11 @@ class PlanDocument {
 		});
 	}
 
-	static of(
-		command: LaunchCommand,
-		probeDir: DirectoryPath,
-		cwd: DirectoryPath,
-	): PlanDocument {
-		return new PlanDocument(command, probeDir, cwd);
+	static of(command: LaunchCommand, prompt: ProbePrompt): PlanLocations {
+		return Object.freeze({
+			at: (probeDir: DirectoryPath, cwd: DirectoryPath): PlanDocument =>
+				new PlanDocument(command, prompt, { probeDir, cwd }),
+		});
 	}
 
 	static read(planFile: DirectoryPath): Effect.Effect<PlanDocument, Error> {
@@ -59,16 +68,13 @@ class PlanDocument {
 				}
 				return Effect.all({
 					command: LaunchCommand.fromYaml(doc),
+					prompt: ProbePrompt.fromYaml(doc),
 					paths: PlanDocument.parsePaths(doc),
 				});
 			}),
 			Effect.map(
 				(parsed) =>
-					new PlanDocument(
-						parsed.command,
-						parsed.paths.probeDir,
-						parsed.paths.cwd,
-					),
+					new PlanDocument(parsed.command, parsed.prompt, parsed.paths),
 			),
 		);
 	}
@@ -83,7 +89,7 @@ class PlanDocument {
 
 	stage(): Effect.Effect<DirectoryPath, Error> {
 		const planFile = this.probeDir.child("plan.yaml");
-		const doc = this.command.writeInto(new Document({}));
+		const doc = this.prompt.writeInto(this.command.writeInto(new Document({})));
 		this.probeDir.format((p) => doc.set("probeDir", p));
 		this.cwd.format((c) => doc.set("cwd", c));
 		return Effect.try(() => {
@@ -93,7 +99,7 @@ class PlanDocument {
 			this.cwd.format((raw) => mkdirSync(raw, { recursive: true }));
 			planFile.format((raw) => writeFileSync(raw, doc.toString(), "utf8"));
 		}).pipe(
-			Effect.flatMap(() => this.command.writePrompt(this.probeDir)),
+			Effect.flatMap(() => this.prompt.writeFile(this.probeDir)),
 			Effect.as(planFile),
 		);
 	}

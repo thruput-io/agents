@@ -65,6 +65,20 @@ class AgentFactory {
 		});
 	}
 
+	private static openSession(
+		sessionDir: DirectoryPath,
+		probeBin: PathLike,
+		limit: Duration,
+	): Effect.Effect<LaunchSession, NotStarted> {
+		return AgentFactory.resolveProbeBin(probeBin).pipe(
+			Effect.flatMap((resolved) =>
+				LaunchSession.create(sessionDir, resolved, limit).pipe(
+					Effect.mapError(() => NotStarted),
+				),
+			),
+		);
+	}
+
 	private static sessionFactory(
 		sessionDir: DirectoryPath,
 		limit: Duration,
@@ -80,12 +94,7 @@ class AgentFactory {
 				permissions: DomainPermissions,
 				model: DomainModel,
 			): Effect.Effect<SubAgent, NotStarted> =>
-				AgentFactory.resolveProbeBin(provider.probeBin).pipe(
-					Effect.flatMap((probeBin) =>
-						LaunchSession.create(sessionDir, probeBin, limit).pipe(
-							Effect.mapError(() => NotStarted),
-						),
-					),
+				AgentFactory.openSession(sessionDir, provider.probeBin, limit).pipe(
 					Effect.flatMap((session) =>
 						AgentFactory.over(
 							session,

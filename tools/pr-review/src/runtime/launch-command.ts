@@ -1,98 +1,169 @@
+import { Buffer } from "node:buffer";
 import type { ChildProcess } from "node:child_process";
-import { closeSync, openSync, writeFileSync } from "node:fs";
-import { Effect } from "effect";
+import { closeSync, openSync } from "node:fs";
+import { Effect, Duration as EffectDuration } from "effect";
+import type { Duration } from "effect/Duration";
 import { x } from "tinyexec";
 import { type Document, isMap, isScalar, isSeq } from "yaml";
 import type { DirectoryPath } from "../domain/directory-path.ts";
+import type { DomainModel } from "../domain/domain-model.ts";
+import type { DomainPermissions } from "../domain/domain-permissions.ts";
+import type { ProbeId } from "../generated/domain/domain.g.ts";
+import type { SpawnTemplate } from "./spawn-template.ts";
+
+interface CommandExpander {
+	readonly expand: (
+		probe: ProbeId,
+		permissions: DomainPermissions,
+		model: DomainModel,
+	) => Effect.Effect<LaunchCommand, Error>;
+}
+
+interface TemplateExpander {
+	readonly forTemplate: (template: SpawnTemplate) => CommandExpander;
+}
 
 class LaunchCommand {
 	private readonly bin: string;
 	private readonly args: readonly string[];
 	private readonly env: Readonly<Record<string, string>>;
-	private readonly prompt: string;
 
 	private constructor(
-		bin: string,
-		args: readonly string[],
-		meta: Readonly<{
-			readonly env: Readonly<Record<string, string>>;
-			readonly prompt: string;
+		spec: Readonly<{
+			bin: string;
+			args: readonly string[];
+			env: Readonly<Record<string, string>>;
 		}>,
 	) {
-		this.bin = bin;
-		this.args = Object.freeze([...args]);
-		this.env = Object.freeze({ ...meta.env });
-		this.prompt = meta.prompt;
+		this.bin = spec.bin;
+		this.args = Object.freeze([...spec.args]);
+		this.env = Object.freeze({ ...spec.env });
 		Object.freeze(this);
 	}
 
-	private static parseArgs(
-		doc: Document,
-	): Effect.Effect<readonly string[], Error> {
-		const node = doc.get("args", true);
-		if (!isSeq(node)) {
-			return Effect.fail(new Error("invalid launch plan"));
+	private static readText(
+		node: Parameters<typeof isScalar>[0],
+	): Effect.Effect<string, Error> {
+		if (isScalar(node) && typeof node.value === "string") {
+			return Effect.succeed(node.value);
 		}
-		return Effect.forEach(node.items, (item) => {
-			if (isScalar(item) && typeof item.value === "string") {
-				return Effect.succeed(item.value);
-			}
-			return Effect.fail(new Error("invalid launch plan"));
-		});
+		return Effect.fail(new Error("invalid launch plan"));
 	}
 
-	private static parseEnv(
-		doc: Document,
-	): Effect.Effect<Readonly<Record<string, string>>, Error> {
-		const node = doc.get("env", true);
-		if (!isMap(node)) {
+	private static applyEntry(
+		items: readonly string[],
+		entry: readonly [string, DirectoryPath | string],
+	): readonly string[] {
+		const [token, val] = entry;
+		if (typeof val === "string") {
+			return items.map((item) => item.replaceAll(token, val));
+		}
+		return val.format((raw) =>
+			items.map((item) => item.replaceAll(token, raw)),
+		);
+	}
+
+	private static expandWith(
+		template: SpawnTemplate,
+		tokens: ReadonlyMap<string, DirectoryPath | string>,
+		meta: Readonly<{ perms: readonly string[]; handle: string }>,
+	): Effect.Effect<LaunchCommand, Error> {
+		const bin = template.bin();
+		if (bin.length === 0) {
 			return Effect.fail(new Error("invalid launch plan"));
 		}
-		return Effect.forEach(node.items, (pair) => {
-			if (
-				isScalar(pair.key) &&
-				typeof pair.key.value === "string" &&
-				isScalar(pair.value) &&
-				typeof pair.value.value === "string"
-			) {
-				return Effect.succeed([pair.key.value, pair.value.value] as const);
+		const replace = (xs: readonly string[]): readonly string[] =>
+			[...tokens].reduce(LaunchCommand.applyEntry, xs);
+		const permArgs = replace(meta.perms);
+		const args = template.argsTemplate().flatMap((item) => {
+			if (item === "<permission>") {
+				return permArgs;
 			}
-			return Effect.fail(new Error("invalid launch plan"));
-		}).pipe(Effect.map(Object.fromEntries));
+			return replace([item]);
+		});
+		const pairs = Object.entries(template.env()).flatMap((entry) => {
+			const [key, raw] = entry;
+			return replace([raw]).map((val) => [key, val] as const);
+		});
+		const env = Object.fromEntries([...pairs, ["REVIEW_PROBE", meta.handle]]);
+		return Effect.succeed(new LaunchCommand({ bin, args, env }));
+	}
+
+	private static commandExpander(
+		scope: Readonly<{
+			sessionDir: DirectoryPath;
+			probeBin: DirectoryPath;
+			limit: Duration;
+		}>,
+		template: SpawnTemplate,
+	): CommandExpander {
+		return Object.freeze({
+			expand: (
+				probe: ProbeId,
+				permissions: DomainPermissions,
+				model: DomainModel,
+			): Effect.Effect<LaunchCommand, Error> => {
+				const perms = template.permissionsFor(permissions);
+				const probeDir = scope.sessionDir.child(probe);
+				const tokens = new Map<string, DirectoryPath | string>([
+					["<model>", template.modelFor(model)],
+					["<permission>", perms.join(",")],
+					["<max-time>", `${EffectDuration.toSeconds(scope.limit)}`],
+					["<probe-bin>", scope.probeBin],
+					["<isolated-dir>", probeDir.child("isolated")],
+					["<repo-dir>", scope.sessionDir.child("repo")],
+					["<probe-dir>", probeDir],
+				]);
+				const handle = scope.sessionDir.format((d) =>
+					Buffer.from(`${probe}\n${d}`).toString("base64url"),
+				);
+				return LaunchCommand.expandWith(template, tokens, { perms, handle });
+			},
+		});
 	}
 
 	static fromYaml(doc: Document): Effect.Effect<LaunchCommand, Error> {
 		const bin = doc.get("bin");
-		const prompt = doc.get("prompt");
+		const args = doc.get("args", true);
+		const env = doc.get("env", true);
 		if (
 			typeof bin !== "string" ||
 			bin.length === 0 ||
-			typeof prompt !== "string"
+			!isSeq(args) ||
+			!isMap(env)
 		) {
 			return Effect.fail(new Error("invalid launch plan"));
 		}
 		return Effect.all({
-			args: LaunchCommand.parseArgs(doc),
-			env: LaunchCommand.parseEnv(doc),
-		}).pipe(
-			Effect.map((p) => new LaunchCommand(bin, p.args, { env: p.env, prompt })),
-		);
+			args: Effect.forEach(args.items, LaunchCommand.readText),
+			env: Effect.forEach(env.items, (pair) =>
+				Effect.all([
+					LaunchCommand.readText(pair.key),
+					LaunchCommand.readText(pair.value),
+				]),
+			).pipe(Effect.map(Object.fromEntries)),
+		}).pipe(Effect.map((p) => new LaunchCommand({ bin, ...p })));
+	}
+
+	static expander(
+		sessionDir: DirectoryPath,
+		probeBin: DirectoryPath,
+		limit: Duration,
+	): TemplateExpander {
+		return Object.freeze({
+			forTemplate: (template: SpawnTemplate): CommandExpander =>
+				LaunchCommand.commandExpander(
+					{ sessionDir, probeBin, limit },
+					template,
+				),
+		});
 	}
 
 	writeInto(doc: Document): Document {
 		doc.set("bin", this.bin);
 		doc.set("args", [...this.args]);
 		doc.set("env", { ...this.env });
-		doc.set("prompt", this.prompt);
 		return doc;
-	}
-
-	writePrompt(probeDir: DirectoryPath): Effect.Effect<DirectoryPath, Error> {
-		const file = probeDir.child("prompt.txt");
-		return Effect.try(() => {
-			file.format((r) => writeFileSync(r, this.prompt, "utf8"));
-			return file;
-		});
 	}
 
 	spawnIn(
@@ -114,16 +185,14 @@ class LaunchCommand {
 			fds.forEach(closeSync);
 			return proc.process;
 		}).pipe(
-			Effect.flatMap((child) => {
-				if (child === undefined) {
-					return Effect.fail(new Error("spawn failed"));
-				}
-				return Effect.succeed(child);
-			}),
+			Effect.filterOrFail(
+				(child): child is ChildProcess => child !== undefined,
+				() => new Error("spawn failed"),
+			),
 		);
 	}
 }
 
 Object.freeze(LaunchCommand);
 
-export { LaunchCommand };
+export { type CommandExpander, LaunchCommand };
