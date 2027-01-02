@@ -43,7 +43,6 @@
 		"isomorphic-git": "1.45.1",
 		"mustache": "^4.2.0",
 		"tinyexec": "1.5.1",
-		"tree-kill": "1.2.2",
 		"yaml": "2.9.1",
 		"zod": "4.6.7"
 	},

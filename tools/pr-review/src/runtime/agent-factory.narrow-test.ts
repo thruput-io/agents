@@ -103,7 +103,7 @@ const runSpawnTest = async (
 	];
 };
 
-it("spawns a detached probe process with tinyexec, writes PID, and kills process tree with tree-kill", async () => {
+it("spawns a detached probe process with tinyexec, writes PID, and kills process group with SIGTERM", async () => {
 	const binDir = mkdtempSync(join(tmpdir(), "narrow-agent-bin-"));
 	const sessionDir = mkdtempSync(join(tmpdir(), "narrow-agent-sess-"));
 	const expectedHandle = Buffer.from(`Contracts\n${sessionDir}`).toString(
