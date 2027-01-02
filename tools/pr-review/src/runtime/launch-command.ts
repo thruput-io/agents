@@ -90,11 +90,8 @@ class LaunchCommand {
 	}
 
 	private static commandExpander(
-		scope: Readonly<{
-			sessionDir: DirectoryPath;
-			probeBin: DirectoryPath;
-			limit: Duration;
-		}>,
+		sessionDir: DirectoryPath,
+		baseTokens: ReadonlyMap<string, DirectoryPath | string>,
 		template: SpawnTemplate,
 	): CommandExpander {
 		return Object.freeze({
@@ -104,17 +101,15 @@ class LaunchCommand {
 				model: DomainModel,
 			): Effect.Effect<LaunchCommand, Error> => {
 				const perms = template.permissionsFor(permissions);
-				const probeDir = scope.sessionDir.child(probe);
+				const probeDir = sessionDir.child(probe);
 				const tokens = new Map<string, DirectoryPath | string>([
 					["<model>", template.modelFor(model)],
 					["<permission>", perms.join(",")],
-					["<max-time>", `${EffectDuration.toSeconds(scope.limit)}`],
-					["<probe-bin>", scope.probeBin],
+					...baseTokens,
 					["<isolated-dir>", probeDir.child("isolated")],
-					["<repo-dir>", scope.sessionDir.child("repo")],
 					["<probe-dir>", probeDir],
 				]);
-				const handle = scope.sessionDir.format((d) =>
+				const handle = sessionDir.format((d) =>
 					Buffer.from(`${probe}\n${d}`).toString("base64url"),
 				);
 				return LaunchCommand.expandWith(template, tokens, { perms, handle });
@@ -150,12 +145,14 @@ class LaunchCommand {
 		probeBin: DirectoryPath,
 		limit: Duration,
 	): TemplateExpander {
+		const baseTokens = new Map<string, DirectoryPath | string>([
+			["<max-time>", `${EffectDuration.toSeconds(limit)}`],
+			["<probe-bin>", probeBin],
+			["<repo-dir>", sessionDir.child("repo")],
+		]);
 		return Object.freeze({
 			forTemplate: (template: SpawnTemplate): CommandExpander =>
-				LaunchCommand.commandExpander(
-					{ sessionDir, probeBin, limit },
-					template,
-				),
+				LaunchCommand.commandExpander(sessionDir, baseTokens, template),
 		});
 	}
 
