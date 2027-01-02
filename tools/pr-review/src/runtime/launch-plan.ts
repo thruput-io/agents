@@ -1,123 +1,81 @@
-import { Buffer } from "node:buffer";
+import type { ChildProcess } from "node:child_process";
+import { Effect } from "effect";
 import type { DirectoryPath } from "../domain/directory-path.ts";
 import type { DomainModel } from "../domain/domain-model.ts";
 import type { DomainPermissions } from "../domain/domain-permissions.ts";
 import type { ProbeId } from "../generated/domain/domain.g.ts";
+import type { LaunchSession } from "./launch-session.ts";
+import { PlanDocument } from "./plan-document.ts";
 import type { SpawnTemplate } from "./spawn-template.ts";
 
-interface LaunchPlan {
-	readonly bin: string;
-	readonly args: readonly string[];
-	readonly envEntries: readonly (readonly [string, string])[];
-	readonly prompt: string;
-	readonly promptFile: DirectoryPath;
-	readonly cwd: DirectoryPath;
-	readonly probeDir: DirectoryPath;
-	readonly isolatedDir: DirectoryPath;
-	readonly pidFile: DirectoryPath;
-	readonly logFile: DirectoryPath;
-	readonly errFile: DirectoryPath;
+interface LaunchPlanner {
+	readonly plan: (
+		probe: ProbeId,
+		permissions: DomainPermissions,
+		model: DomainModel,
+	) => Effect.Effect<LaunchPlan, Error>;
 }
 
-interface PlanContext {
-	readonly sessionDir: DirectoryPath;
-	readonly maxTimeSeconds: number;
-	readonly probeBin: DirectoryPath;
-}
+class LaunchPlan {
+	private readonly doc: PlanDocument;
 
-const expand = (
-	value: string,
-	replacements: readonly (readonly [string, string])[],
-): string => {
-	let result = value;
-	for (const [token, target] of replacements) {
-		result = result.replaceAll(token, target);
+	private constructor(doc: PlanDocument) {
+		this.doc = doc;
+		Object.freeze(this);
 	}
-	return result;
-};
 
-const expandArgs = (
-	template: readonly string[],
-	permissionArgs: readonly string[],
-	replacements: readonly (readonly [string, string])[],
-): readonly string[] =>
-	template.flatMap((item: string): readonly string[] => {
-		if (item === "<permission>") {
-			return permissionArgs.map((part: string) => expand(part, replacements));
-		}
-		return [expand(item, replacements)];
-	});
+	static planner(
+		session: LaunchSession,
+		template: SpawnTemplate,
+	): LaunchPlanner {
+		const expander = session.commandsFor(template);
+		return Object.freeze({
+			plan: (
+				probe: ProbeId,
+				permissions: DomainPermissions,
+				model: DomainModel,
+			): Effect.Effect<LaunchPlan, Error> =>
+				expander
+					.expand(probe, permissions, model)
+					.pipe(
+						Effect.map(
+							(command) =>
+								new LaunchPlan(
+									PlanDocument.of(
+										command,
+										session.childDir(probe),
+										session.workDir(probe, permissions),
+									),
+								),
+						),
+					),
+		});
+	}
 
-const expandEnv = (
-	env: Readonly<Record<string, string>>,
-	replacements: readonly (readonly [string, string])[],
-): readonly (readonly [string, string])[] =>
-	Object.entries(env).map(
-		([key, val]: readonly [string, string]): readonly [string, string] => [
-			key,
-			expand(val, replacements),
-		],
-	);
+	static read(planFile: DirectoryPath): Effect.Effect<LaunchPlan, Error> {
+		return PlanDocument.read(planFile).pipe(
+			Effect.map((doc) => new LaunchPlan(doc)),
+		);
+	}
 
-const replacementsFor = (
-	[model, permissionArgs]: readonly [string, readonly string[]],
-	[probeDir, isolatedDir, repoDir]: readonly [
-		DirectoryPath,
-		DirectoryPath,
-		DirectoryPath,
-	],
-	ctx: PlanContext,
-): readonly (readonly [string, string])[] => [
-	["<model>", model],
-	["<permission>", permissionArgs.join(",")],
-	["<max-time>", String(ctx.maxTimeSeconds)],
-	ctx.probeBin.format((bin) => ["<probe-bin>", bin] as const),
-	isolatedDir.format((dir) => ["<isolated-dir>", dir] as const),
-	repoDir.format((dir) => ["<repo-dir>", dir] as const),
-	probeDir.format((dir) => ["<probe-dir>", dir] as const),
-];
+	pidFile(): DirectoryPath {
+		return this.doc.pidFile();
+	}
 
-const buildPlan = (
-	[probe, permissions, model]: readonly [
-		ProbeId,
-		DomainPermissions,
-		DomainModel,
-	],
-	spawn: SpawnTemplate,
-	ctx: PlanContext,
-): LaunchPlan => {
-	const handle = ctx.sessionDir.format((dir) =>
-		Buffer.from(`${probe}\n${dir}`).toString("base64url"),
-	);
-	const probeDir = ctx.sessionDir.child(probe);
-	const isolatedDir = probeDir.child("isolated");
-	const repoDir = ctx.sessionDir.child("repo");
-	const permissionArgs = spawn.permissionsFor(permissions);
-	const replacements = replacementsFor(
-		[spawn.modelFor(model), permissionArgs],
-		[probeDir, isolatedDir, repoDir],
-		ctx,
-	);
-	return {
-		bin: spawn.bin(),
-		args: expandArgs(spawn.argsTemplate(), permissionArgs, replacements),
-		envEntries: [
-			...expandEnv(spawn.env(), replacements),
-			["REVIEW_PROBE", handle],
-		],
-		prompt: ctx.probeBin.format(
-			(bin) =>
-				`Run node ${bin} instructions and follow every instruction it returns.`,
-		),
-		promptFile: probeDir.child("prompt.txt"),
-		cwd: permissions.selectDir(probeDir, repoDir),
-		probeDir,
-		isolatedDir,
-		pidFile: probeDir.child("pid"),
-		logFile: probeDir.child("agent.log"),
-		errFile: probeDir.child("agent.err"),
-	};
-};
+	errFile(): DirectoryPath {
+		return this.doc.errFile();
+	}
 
-export type { LaunchPlan };
-export { buildPlan };
+	stage(): Effect.Effect<DirectoryPath, Error> {
+		return this.doc.stage();
+	}
+
+	spawnDetached(): Effect.Effect<ChildProcess, Error> {
+		return this.doc.spawn();
+	}
+}
+
+Object.freeze(LaunchPlan);
+
+export type { LaunchPlanner };
+export { LaunchPlan };

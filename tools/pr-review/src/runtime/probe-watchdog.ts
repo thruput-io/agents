@@ -1,79 +1,109 @@
-import {
-	existsSync,
-	readFileSync,
-	statSync,
-	unlinkSync,
-	writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
-import { Effect } from "effect";
-import { parse } from "yaml";
-import { DirectoryPath } from "../domain/directory-path.ts";
+import { existsSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { Effect, Duration as EffectDuration } from "effect";
+import type { Duration } from "effect/Duration";
+import type { DirectoryPath } from "../domain/directory-path.ts";
 import type { ProbeId } from "../generated/domain/domain.g.ts";
-import type { LaunchPlan } from "./launch-plan.ts";
-import { launchProcess, stopPid } from "./process-control.ts";
+import { LaunchPlan } from "./launch-plan.ts";
+import type { ProcessControl } from "./process-control.ts";
 import type { ProbeTimeouts } from "./timeouts.ts";
 
-const PLAN_FILE = "plan.yaml";
-const ACK_FILE = "acked";
-const PID_FILE = "pid";
+class ProbeWatchdog {
+	private readonly control: ProcessControl;
 
-const markAcked = (sessionDir: string, probe: ProbeId): Effect.Effect<void> =>
-	Effect.try(() => {
-		writeFileSync(join(sessionDir, probe, ACK_FILE), "", "utf8");
-	}).pipe(Effect.catch(() => Effect.void));
-
-const clearAcked = (probeDir: string): void => {
-	const ackFile = join(probeDir, ACK_FILE);
-	if (existsSync(ackFile)) {
-		unlinkSync(ackFile);
+	private constructor(control: ProcessControl) {
+		this.control = control;
+		Object.freeze(this);
 	}
-};
 
-const isTimedOut = (probeDir: string, timeouts: ProbeTimeouts): boolean => {
-	const ackFile = join(probeDir, ACK_FILE);
-	if (existsSync(ackFile)) {
-		return Date.now() - statSync(ackFile).mtimeMs > timeouts.execTimeoutMs;
-	}
-	const pidFile = join(probeDir, PID_FILE);
-	if (existsSync(pidFile)) {
-		return Date.now() - statSync(pidFile).mtimeMs > timeouts.ackTimeoutMs;
-	}
-	return false;
-};
-
-const readPlan = (planFile: string): LaunchPlan => {
-	const parsed: LaunchPlan = parse(readFileSync(planFile, "utf8"));
-	return parsed;
-};
-
-const respawnProbe = (
-	probeDir: string,
-	probe: ProbeId,
-	plan: LaunchPlan,
-): Effect.Effect<void> =>
-	DirectoryPath.from(join(probeDir, PID_FILE)).pipe(
-		Effect.flatMap((pidFile) => stopPid(pidFile, probe)),
-		Effect.catch(() => Effect.void),
-		Effect.tap(() => Effect.sync(() => clearAcked(probeDir))),
-		Effect.flatMap(() =>
-			launchProcess(plan, probe).pipe(Effect.catch(() => Effect.void)),
-		),
-		Effect.asVoid,
-	);
-
-const reconcileProbe = (
-	sessionDir: string,
-	probe: ProbeId,
-	timeouts: ProbeTimeouts,
-): Effect.Effect<void> =>
-	Effect.suspend(() => {
-		const probeDir = join(sessionDir, probe);
-		const planFile = join(probeDir, PLAN_FILE);
-		if (!(isTimedOut(probeDir, timeouts) && existsSync(planFile))) {
-			return Effect.void;
+	private static clearAcked(probeDir: DirectoryPath): void {
+		const ackFile = probeDir.child("acked");
+		if (ackFile.format(existsSync)) {
+			ackFile.format(unlinkSync);
 		}
-		return respawnProbe(probeDir, probe, readPlan(planFile));
-	}).pipe(Effect.catch(() => Effect.void));
+	}
 
-export { markAcked, reconcileProbe };
+	private static expiredPlan(
+		probeDir: DirectoryPath,
+		marker: DirectoryPath,
+		limit: Duration,
+	): Effect.Effect<LaunchPlan, Error> {
+		if (!marker.format(existsSync)) {
+			return Effect.fail(new Error("no marker"));
+		}
+		const ageMs = Date.now() - marker.format((raw) => statSync(raw).mtimeMs);
+		if (ageMs <= EffectDuration.toMillis(limit)) {
+			return Effect.fail(new Error("within limit"));
+		}
+		return LaunchPlan.read(probeDir.child("plan.yaml"));
+	}
+
+	private static findExpiredPlan(
+		probeDir: DirectoryPath,
+		timeouts: ProbeTimeouts,
+	): Effect.Effect<LaunchPlan, Error> {
+		const ackFile = probeDir.child("acked");
+		if (ackFile.format(existsSync)) {
+			return ProbeWatchdog.expiredPlan(
+				probeDir,
+				ackFile,
+				EffectDuration.millis(timeouts.execTimeoutMs),
+			);
+		}
+		return ProbeWatchdog.expiredPlan(
+			probeDir,
+			probeDir.child("pid"),
+			EffectDuration.millis(timeouts.ackTimeoutMs),
+		);
+	}
+
+	private respawn(
+		probeDir: DirectoryPath,
+		probe: ProbeId,
+		plan: LaunchPlan,
+	): Effect.Effect<ProbeId> {
+		return this.control.stop(probeDir.child("pid"), probe).pipe(
+			Effect.tap(() => Effect.sync(() => ProbeWatchdog.clearAcked(probeDir))),
+			Effect.flatMap(() =>
+				this.control
+					.launch(plan, probe)
+					.pipe(Effect.catch(() => Effect.succeed(probe))),
+			),
+			Effect.as(probe),
+		);
+	}
+
+	static create(control: ProcessControl): ProbeWatchdog {
+		return new ProbeWatchdog(control);
+	}
+
+	static acknowledge(
+		probeDir: DirectoryPath,
+		probe: ProbeId,
+	): Effect.Effect<ProbeId> {
+		const ackFile = probeDir.child("acked");
+		return Effect.try(() => {
+			ackFile.format((raw) => writeFileSync(raw, "", "utf8"));
+		}).pipe(
+			Effect.catch(() => Effect.void),
+			Effect.as(probe),
+		);
+	}
+
+	reconcile(
+		sessionDir: DirectoryPath,
+		probe: ProbeId,
+		timeouts: ProbeTimeouts,
+	): Effect.Effect<ProbeId> {
+		const probeDir = sessionDir.child(probe);
+		return Effect.suspend(() =>
+			ProbeWatchdog.findExpiredPlan(probeDir, timeouts),
+		).pipe(
+			Effect.flatMap((plan) => this.respawn(probeDir, probe, plan)),
+			Effect.catch(() => Effect.succeed(probe)),
+		);
+	}
+}
+
+Object.freeze(ProbeWatchdog);
+
+export { ProbeWatchdog };

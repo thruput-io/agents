@@ -1,4 +1,7 @@
-import { Effect } from "effect";
+import type { PathLike } from "node:fs";
+import { fileURLToPath, URL } from "node:url";
+import { Effect, Duration as EffectDuration } from "effect";
+import type { Duration } from "effect/Duration";
 import type {
 	AgentReconciler,
 	AgentsFactory,
@@ -9,132 +12,174 @@ import { DirectoryPath } from "../domain/directory-path.ts";
 import type { DomainModel } from "../domain/domain-model.ts";
 import type { DomainPermissions } from "../domain/domain-permissions.ts";
 import { NotStarted } from "../domain/errors.ts";
-import type { ProbeId } from "../generated/domain/domain.g.ts";
-import { buildPlan, type LaunchPlan } from "./launch-plan.ts";
-import { markAcked, reconcileProbe } from "./probe-watchdog.ts";
-import { launchProcess, stopPid } from "./process-control.ts";
+import type { ProbeId, ProbesFile } from "../generated/domain/domain.g.ts";
+import { LaunchPlan, type LaunchPlanner } from "./launch-plan.ts";
+import { LaunchSession } from "./launch-session.ts";
+import { ProbeWatchdog } from "./probe-watchdog.ts";
+import { ProcessControl } from "./process-control.ts";
 import { type SpawnInput, SpawnTemplate } from "./spawn-template.ts";
 import { resolveTimeouts, type TimeoutOverrides } from "./timeouts.ts";
 
-interface ProcessRuntime {
-	readonly sessionDir: DirectoryPath;
-	readonly maxTimeSeconds: number;
-	readonly probeBin: DirectoryPath;
-	readonly launch: (
-		plan: LaunchPlan,
-		id: ProbeId,
-	) => Effect.Effect<ProbeId, Error>;
-	readonly stop: (
-		pidFile: DirectoryPath,
-		id: ProbeId,
-	) => Effect.Effect<ProbeId>;
-}
+class AgentFactory {
+	private readonly planner: LaunchPlanner;
+	private readonly session: LaunchSession;
+	private readonly control: ProcessControl;
 
-class AgentFactory implements AgentsFactory {
-	private readonly template: SpawnTemplate;
-	private readonly runtime: ProcessRuntime;
-
-	private constructor(template: SpawnTemplate, runtime: ProcessRuntime) {
-		this.template = template;
-		this.runtime = runtime;
+	private constructor(
+		planner: LaunchPlanner,
+		session: LaunchSession,
+		control: ProcessControl,
+	) {
+		this.planner = planner;
+		this.session = session;
+		this.control = control;
 		Object.freeze(this);
 	}
 
-	static create(
-		[sessionDir, probeBin]: readonly [DirectoryPath, DirectoryPath],
-		template: SpawnTemplate,
-		maxTimeSeconds: number,
-	): AgentFactory {
-		return new AgentFactory(template, {
-			sessionDir,
-			maxTimeSeconds,
-			probeBin,
-			launch: launchProcess,
-			stop: stopPid,
+	private static resolveProbeBin(
+		raw: PathLike,
+	): Effect.Effect<DirectoryPath, NotStarted> {
+		if (raw instanceof URL) {
+			return Effect.try(() => fileURLToPath(raw)).pipe(
+				Effect.mapError(() => NotStarted),
+				Effect.flatMap((filePath) =>
+					DirectoryPath.from(filePath).pipe(Effect.mapError(() => NotStarted)),
+				),
+			);
+		}
+		return DirectoryPath.from(raw.toString()).pipe(
+			Effect.mapError(() => NotStarted),
+		);
+	}
+
+	private static subAgentWith(
+		probe: ProbeId,
+		probeDir: DirectoryPath,
+		control: ProcessControl,
+	): SubAgent {
+		const pidFile = probeDir.child("pid");
+		return Object.freeze({
+			terminate: (): Effect.Effect<ProbeId> => control.stop(pidFile, probe),
+			acknowledge: (): Effect.Effect<void> =>
+				ProbeWatchdog.acknowledge(probeDir, probe).pipe(Effect.asVoid),
 		});
 	}
 
-	static providerFor(spec: SpawnInput, rawProbeBin: string): AgentsProvider {
-		const template = SpawnTemplate.from(spec);
-		return {
-			forSession: (
-				sessionDir: DirectoryPath,
-				maxTimeSeconds: number,
-			): AgentsFactory => ({
-				spawn: (
-					probe: ProbeId,
-					permissions: DomainPermissions,
-					model: DomainModel,
-				): Effect.Effect<SubAgent, NotStarted> =>
-					DirectoryPath.from(rawProbeBin).pipe(
-						Effect.mapError(() => NotStarted),
-						Effect.flatMap((probeBin) =>
-							AgentFactory.create(
-								[sessionDir, probeBin],
-								template,
-								maxTimeSeconds,
-							).spawn(probe, permissions, model),
+	private static sessionFactory(
+		sessionDir: DirectoryPath,
+		limit: Duration,
+		provider: Readonly<{
+			readonly template: SpawnTemplate;
+			readonly probeBin: PathLike;
+			readonly control: ProcessControl;
+		}>,
+	): AgentsFactory {
+		return Object.freeze({
+			spawn: (
+				probe: ProbeId,
+				permissions: DomainPermissions,
+				model: DomainModel,
+			): Effect.Effect<SubAgent, NotStarted> =>
+				AgentFactory.resolveProbeBin(provider.probeBin).pipe(
+					Effect.flatMap((probeBin) =>
+						LaunchSession.create(sessionDir, probeBin, limit).pipe(
+							Effect.mapError(() => NotStarted),
 						),
 					),
-			}),
-		};
+					Effect.flatMap((session) =>
+						AgentFactory.over(
+							session,
+							provider.template,
+							provider.control,
+						).spawn(probe, permissions, model),
+					),
+				),
+		});
 	}
 
-	static subAgent(probe: ProbeId, sessionDir: DirectoryPath): SubAgent {
-		const rawSession = sessionDir.format((raw) => raw);
-		const pidFile = sessionDir.child(probe, "pid");
-		return {
-			terminate: (): Effect.Effect<ProbeId> => stopPid(pidFile, probe),
-			acknowledge: (): Effect.Effect<void> => markAcked(rawSession, probe),
-		};
-	}
-
-	static reconciler(overrides: TimeoutOverrides): AgentReconciler {
-		return {
-			reconcile: (
-				sessionDir: DirectoryPath,
-				probes: readonly ProbeId[],
-				maxTimeSeconds: number,
-			): Effect.Effect<void> => {
-				const rawSession = sessionDir.format((raw) => raw);
-				const timeouts = resolveTimeouts(maxTimeSeconds, overrides);
-				return Effect.forEach(probes, (probe) =>
-					reconcileProbe(rawSession, probe, timeouts),
-				).pipe(Effect.asVoid);
-			},
-		};
-	}
-
-	static over(template: SpawnTemplate, runtime: ProcessRuntime): AgentFactory {
-		return new AgentFactory(template, runtime);
-	}
-
-	spawn(
+	private spawnProbe(
 		probe: ProbeId,
 		permissions: DomainPermissions,
 		model: DomainModel,
 	): Effect.Effect<SubAgent, NotStarted> {
-		const plan = buildPlan(
-			[probe, permissions, model],
-			this.template,
-			this.runtime,
-		);
-		const { sessionDir, launch, stop } = this.runtime;
-		const pidFile = sessionDir.child(probe, "pid");
-		return launch(plan, probe).pipe(
+		return this.planner.plan(probe, permissions, model).pipe(
+			Effect.flatMap((plan) => this.control.launch(plan, probe)),
 			Effect.mapError((err: Error): NotStarted => NotStarted.fromCause(err)),
 			Effect.map(
-				(id: ProbeId): SubAgent => ({
-					terminate: (): Effect.Effect<ProbeId> => stop(pidFile, id),
-					acknowledge: (): Effect.Effect<void> =>
-						markAcked(
-							sessionDir.format((raw) => raw),
-							id,
-						),
-				}),
+				(id: ProbeId): SubAgent =>
+					AgentFactory.subAgentWith(
+						id,
+						this.session.childDir(id),
+						this.control,
+					),
 			),
 		);
 	}
+
+	static over(
+		session: LaunchSession,
+		template: SpawnTemplate,
+		control: ProcessControl,
+	): AgentsFactory {
+		const factory = new AgentFactory(
+			LaunchPlan.planner(session, template),
+			session,
+			control,
+		);
+		return Object.freeze({
+			spawn: (
+				probe: ProbeId,
+				permissions: DomainPermissions,
+				model: DomainModel,
+			): Effect.Effect<SubAgent, NotStarted> =>
+				factory.spawnProbe(probe, permissions, model),
+		});
+	}
+
+	static providerFor(spec: SpawnInput, probeBin: PathLike): AgentsProvider {
+		const provider = Object.freeze({
+			template: SpawnTemplate.from(spec),
+			probeBin,
+			control: ProcessControl.system(),
+		});
+		return Object.freeze({
+			forSession: (
+				sessionDir: DirectoryPath,
+				maxTimeSeconds: ProbesFile["maxTimeSeconds"],
+			): AgentsFactory =>
+				AgentFactory.sessionFactory(
+					sessionDir,
+					EffectDuration.seconds(maxTimeSeconds),
+					provider,
+				),
+		});
+	}
+
+	static subAgent(probe: ProbeId, sessionDir: DirectoryPath): SubAgent {
+		return AgentFactory.subAgentWith(
+			probe,
+			sessionDir.child(probe),
+			ProcessControl.system(),
+		);
+	}
+
+	static reconciler(overrides: TimeoutOverrides): AgentReconciler {
+		const watchdog = ProbeWatchdog.create(ProcessControl.system());
+		return Object.freeze({
+			reconcile: (
+				sessionDir: DirectoryPath,
+				probes: readonly ProbeId[],
+				maxTimeSeconds: ProbesFile["maxTimeSeconds"],
+			): Effect.Effect<void> => {
+				const timeouts = resolveTimeouts(maxTimeSeconds, overrides);
+				return Effect.forEach(probes, (probe) =>
+					watchdog.reconcile(sessionDir, probe, timeouts),
+				).pipe(Effect.asVoid);
+			},
+		});
+	}
 }
+
+Object.freeze(AgentFactory);
 
 export { AgentFactory };

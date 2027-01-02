@@ -1,157 +1,163 @@
-import {
-	closeSync,
-	existsSync,
-	mkdirSync,
-	openSync,
-	readFileSync,
-	unlinkSync,
-	writeFileSync,
-} from "node:fs";
-import process from "node:process";
-import { Effect } from "effect";
-import { x } from "tinyexec";
-import treeKill from "tree-kill";
-import { stringify } from "yaml";
+import type { ChildProcess } from "node:child_process";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { Effect, Duration as EffectDuration } from "effect";
+import type { Duration } from "effect/Duration";
 import type { DirectoryPath } from "../domain/directory-path.ts";
 import type { ProbeId } from "../generated/domain/domain.g.ts";
 import type { LaunchPlan } from "./launch-plan.ts";
+import { ProcessId } from "./process-id.ts";
 
-const DECIMAL_RADIX = 10;
-const STARTUP_WINDOW = Object.freeze({ ms: 500 });
+interface ProcessLauncher {
+	readonly launch: (plan: LaunchPlan) => Effect.Effect<ChildProcess, Error>;
+}
 
-const openDetached = (plan: LaunchPlan): ReturnType<typeof x>["process"] => {
-	plan.isolatedDir.format((raw) => mkdirSync(raw, { recursive: true }));
-	plan.cwd.format((raw) => mkdirSync(raw, { recursive: true }));
-	plan.probeDir
-		.child("plan.yaml")
-		.format((raw) => writeFileSync(raw, stringify(plan), "utf8"));
-	plan.promptFile.format((raw) => writeFileSync(raw, plan.prompt, "utf8"));
-	const fds = [
-		plan.promptFile.format((raw) => openSync(raw, "r")),
-		plan.logFile.format((raw) => openSync(raw, "a")),
-		plan.errFile.format((raw) => openSync(raw, "a")),
-	] as const;
-	const proc = x(plan.bin, [...plan.args], {
-		persist: true,
-		nodeOptions: {
-			cwd: plan.cwd.format((raw) => raw),
-			env: Object.fromEntries(plan.envEntries),
-			stdio: [...fds],
-		},
-	});
-	const child = proc.process;
-	for (const fd of fds) {
-		closeSync(fd);
+interface ProcessKiller {
+	readonly terminate: (pid: ProcessId) => Effect.Effect<ProcessId, Error>;
+}
+
+class ProcessControl {
+	private readonly launcher: ProcessLauncher;
+	private readonly killer: ProcessKiller;
+	private readonly startupWindow: Duration;
+
+	private constructor(
+		launcher: ProcessLauncher,
+		killer: ProcessKiller,
+		startupWindow: Duration,
+	) {
+		this.launcher = launcher;
+		this.killer = killer;
+		this.startupWindow = startupWindow;
+		Object.freeze(this);
 	}
-	return child;
-};
 
-const readErrDetails = (errFile: DirectoryPath, code: number): string => {
-	if (errFile.format(existsSync)) {
+	private static exitError(errFile: DirectoryPath, fallback: Error): Error {
+		if (!errFile.format(existsSync)) {
+			return fallback;
+		}
 		const text = errFile.format((raw) => readFileSync(raw, "utf8")).trim();
 		if (text.length > 0) {
-			return text;
+			return new Error(text);
+		}
+		return fallback;
+	}
+
+	private static exitOutcome(
+		code: ChildProcess["exitCode"],
+		plan: LaunchPlan,
+		id: ProbeId,
+	): Effect.Effect<ProbeId, Error> {
+		if (code !== null && code !== 0) {
+			return Effect.fail(
+				ProcessControl.exitError(
+					plan.errFile(),
+					new Error(`exited with code ${code}`),
+				),
+			);
+		}
+		return Effect.succeed(id);
+	}
+
+	private static unlinkPid(pidFile: DirectoryPath): Effect.Effect<void> {
+		return Effect.try(() => pidFile.format(unlinkSync)).pipe(
+			Effect.catch(() => Effect.void),
+		);
+	}
+
+	private static recordPid(child: ChildProcess, pidFile: DirectoryPath): void {
+		if (child.pid !== undefined) {
+			const pidText = `${child.pid}`;
+			pidFile.format((raw) => writeFileSync(raw, pidText, "utf8"));
 		}
 	}
-	return `exited with code ${String(code)}`;
-};
 
-const awaitStartup = (
-	child: NonNullable<ReturnType<typeof x>["process"]>,
-	plan: LaunchPlan,
-	id: ProbeId,
-): Promise<ProbeId> =>
-	new Promise<ProbeId>((resolvePromise, rejectPromise) => {
+	private awaitWindow(
+		child: ChildProcess,
+		plan: LaunchPlan,
+		id: ProbeId,
+	): Effect.Effect<ProbeId, Error> {
+		return Effect.callback((resume) => {
+			const timer = setTimeout(() => {
+				child.unref();
+				resume(Effect.succeed(id));
+			}, EffectDuration.toMillis(this.startupWindow));
+			child.once("exit", (code) => {
+				clearTimeout(timer);
+				resume(ProcessControl.exitOutcome(code, plan, id));
+			});
+		});
+	}
+
+	private awaitStartup(
+		child: ChildProcess,
+		plan: LaunchPlan,
+		id: ProbeId,
+	): Effect.Effect<ProbeId, Error> {
 		if (child.exitCode !== null) {
-			if (child.exitCode !== 0) {
-				rejectPromise(new Error(readErrDetails(plan.errFile, child.exitCode)));
-				return;
-			}
-			resolvePromise(id);
-			return;
+			return ProcessControl.exitOutcome(child.exitCode, plan, id);
 		}
-		const timer = setTimeout(() => {
-			child.unref();
-			resolvePromise(id);
-		}, STARTUP_WINDOW.ms);
-		child.once("exit", (code: number | null) => {
-			clearTimeout(timer);
-			if (code !== null && code !== 0) {
-				rejectPromise(new Error(readErrDetails(plan.errFile, code)));
-				return;
-			}
-			resolvePromise(id);
+		return this.awaitWindow(child, plan, id);
+	}
+
+	private awaitSpawn(
+		child: ChildProcess,
+		plan: LaunchPlan,
+		id: ProbeId,
+	): Effect.Effect<ProbeId, Error> {
+		return Effect.callback<ChildProcess, Error>((resume) => {
+			child.once("error", (err) => resume(Effect.fail(err)));
+			child.once("spawn", () => {
+				ProcessControl.recordPid(child, plan.pidFile());
+				resume(Effect.succeed(child));
+			});
+		}).pipe(Effect.flatMap((spawned) => this.awaitStartup(spawned, plan, id)));
+	}
+
+	static system(): ProcessControl {
+		const defaultStartupMs = 500;
+		const launcher: ProcessLauncher = Object.freeze({
+			launch: (plan: LaunchPlan): Effect.Effect<ChildProcess, Error> =>
+				plan.spawnDetached(),
 		});
-	});
-
-const spawnProbe = (plan: LaunchPlan, id: ProbeId): Promise<ProbeId> =>
-	new Promise<ProbeId>((resolvePromise, rejectPromise) => {
-		const child = openDetached(plan);
-		if (child === undefined) {
-			rejectPromise(new Error("spawn failed"));
-			return;
-		}
-		child.once("error", (err: Error) => rejectPromise(err));
-		child.once("spawn", () => {
-			if (child.pid !== undefined) {
-				const pidText = String(child.pid);
-				plan.pidFile.format((raw) => writeFileSync(raw, pidText, "utf8"));
-			}
-			awaitStartup(child, plan, id).then(resolvePromise, rejectPromise);
+		const killer: ProcessKiller = Object.freeze({
+			terminate: (pid: ProcessId): Effect.Effect<ProcessId, Error> =>
+				pid.terminateTree(),
 		});
-	});
+		return ProcessControl.over(
+			launcher,
+			killer,
+			EffectDuration.millis(defaultStartupMs),
+		);
+	}
 
-const keepAlive = (): void => {
-	process.listenerCount("SIGTERM");
-};
+	static over(
+		launcher: ProcessLauncher,
+		killer: ProcessKiller,
+		startupWindow: Duration,
+	): ProcessControl {
+		return new ProcessControl(launcher, killer, startupWindow);
+	}
 
-const killTree = (pid: number): Promise<void> =>
-	new Promise<void>((resolvePromise, rejectPromise) => {
-		process.once("SIGTERM", keepAlive);
-		treeKill(pid, "SIGTERM", (err?: Error) => {
-			process.off("SIGTERM", keepAlive);
-			if (err !== undefined) {
-				rejectPromise(err);
-				return;
-			}
-			resolvePromise();
-		});
-	});
+	launch(plan: LaunchPlan, id: ProbeId): Effect.Effect<ProbeId, Error> {
+		return this.launcher
+			.launch(plan)
+			.pipe(Effect.flatMap((child) => this.awaitSpawn(child, plan, id)));
+	}
 
-const readPid = (pidFile: DirectoryPath): Effect.Effect<number, Error> =>
-	Effect.try((): number =>
-		Number.parseInt(
-			pidFile.format((raw) => readFileSync(raw, "utf8")).trim(),
-			DECIMAL_RADIX,
-		),
-	).pipe(
-		Effect.filterOrFail(
-			(pid: number): boolean => Number.isInteger(pid) && pid > 0,
-			(): Error => new Error("invalid pid"),
-		),
-	);
-
-const unlinkPid = (pidFile: DirectoryPath): Effect.Effect<void> =>
-	Effect.try((): void => pidFile.format(unlinkSync)).pipe(
-		Effect.catch(() => Effect.void),
-	);
-
-const stopPid = (pidFile: DirectoryPath, id: ProbeId): Effect.Effect<ProbeId> =>
-	readPid(pidFile).pipe(
-		Effect.flatMap((pid: number) =>
-			Effect.tryPromise((): Promise<void> => killTree(pid)).pipe(
-				Effect.catch(() => Effect.void),
-				Effect.flatMap(() => unlinkPid(pidFile)),
+	stop(pidFile: DirectoryPath, id: ProbeId): Effect.Effect<ProbeId> {
+		return ProcessId.read(pidFile).pipe(
+			Effect.flatMap((pid) =>
+				this.killer.terminate(pid).pipe(
+					Effect.catch(() => Effect.void),
+					Effect.flatMap(() => ProcessControl.unlinkPid(pidFile)),
+				),
 			),
-		),
-		Effect.catch(() => Effect.void),
-		Effect.as(id),
-	);
+			Effect.catch(() => Effect.void),
+			Effect.as(id),
+		);
+	}
+}
 
-const launchProcess = (
-	plan: LaunchPlan,
-	id: ProbeId,
-): Effect.Effect<ProbeId, Error> =>
-	Effect.tryPromise((): Promise<ProbeId> => spawnProbe(plan, id));
+Object.freeze(ProcessControl);
 
-export { launchProcess, stopPid };
+export { ProcessControl };
