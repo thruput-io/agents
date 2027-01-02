@@ -176,7 +176,12 @@ class LaunchCommand {
 			const proc = cwd.format((rawCwd) =>
 				x(this.bin, [...this.args], {
 					persist: true,
-					nodeOptions: { cwd: rawCwd, env: { ...this.env }, stdio: [...fds] },
+					nodeOptions: {
+						cwd: rawCwd,
+						detached: true,
+						env: { ...this.env },
+						stdio: [...fds],
+					},
 				}),
 			);
 			fds.forEach(closeSync);
