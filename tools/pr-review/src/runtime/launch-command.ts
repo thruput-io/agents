@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { ChildProcess } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
+import { context, propagation } from "@opentelemetry/api";
 import { Effect, Duration as EffectDuration } from "effect";
 import type { Duration } from "effect/Duration";
 import { x } from "tinyexec";
@@ -58,9 +59,19 @@ class LaunchCommand {
 		if (typeof val === "string") {
 			return items.map((item) => item.replaceAll(token, val));
 		}
-		return val.format((raw) =>
-			items.map((item) => item.replaceAll(token, raw)),
-		);
+		return val.format((r) => items.map((i) => i.replaceAll(token, r)));
+	}
+
+	private static withTraceEnv(
+		base: Readonly<Record<string, string>>,
+	): Readonly<Record<string, string>> {
+		const carrier: Record<string, string> = {};
+		propagation.inject(context.active(), carrier);
+		const pairs = Object.entries(carrier).flatMap((entry) => {
+			const [key, val] = entry;
+			return [[key.toUpperCase(), val] as const].filter((p) => p.at(1) !== "");
+		});
+		return { ...Object.fromEntries(pairs), ...base };
 	}
 
 	private static expandWith(
@@ -85,48 +96,18 @@ class LaunchCommand {
 			const [key, raw] = entry;
 			return replace([raw]).map((val) => [key, val] as const);
 		});
-		const env = Object.fromEntries([...pairs, ["REVIEW_PROBE", meta.handle]]);
+		const env = LaunchCommand.withTraceEnv(
+			Object.fromEntries([...pairs, ["REVIEW_PROBE", meta.handle]]),
+		);
 		return Effect.succeed(new LaunchCommand({ bin, args, env }));
-	}
-
-	private static commandExpander(
-		sessionDir: DirectoryPath,
-		baseTokens: ReadonlyMap<string, DirectoryPath | string>,
-		template: SpawnTemplate,
-	): CommandExpander {
-		return Object.freeze({
-			expand: (
-				probe: ProbeId,
-				permissions: DomainPermissions,
-				model: DomainModel,
-			): Effect.Effect<LaunchCommand, Error> => {
-				const perms = template.permissionsFor(permissions);
-				const probeDir = sessionDir.child(probe);
-				const tokens = new Map<string, DirectoryPath | string>([
-					["<model>", template.modelFor(model)],
-					["<permission>", perms.join(",")],
-					...baseTokens,
-					["<isolated-dir>", probeDir.child("isolated")],
-					["<probe-dir>", probeDir],
-				]);
-				const handle = sessionDir.format((d) =>
-					Buffer.from(`${probe}\n${d}`).toString("base64url"),
-				);
-				return LaunchCommand.expandWith(template, tokens, { perms, handle });
-			},
-		});
 	}
 
 	static fromYaml(doc: Document): Effect.Effect<LaunchCommand, Error> {
 		const bin = doc.get("bin");
 		const args = doc.get("args", true);
 		const env = doc.get("env", true);
-		if (
-			typeof bin !== "string" ||
-			bin.length === 0 ||
-			!isSeq(args) ||
-			!isMap(env)
-		) {
+		const bad = typeof bin !== "string" || bin.length === 0;
+		if (bad || !isSeq(args) || !isMap(env)) {
 			return Effect.fail(new Error("invalid launch plan"));
 		}
 		return Effect.all({
@@ -152,7 +133,28 @@ class LaunchCommand {
 		]);
 		return Object.freeze({
 			forTemplate: (template: SpawnTemplate): CommandExpander =>
-				LaunchCommand.commandExpander(sessionDir, baseTokens, template),
+				Object.freeze({
+					expand: (
+						probe: ProbeId,
+						permissions: DomainPermissions,
+						model: DomainModel,
+					) => {
+						const perms = template.permissionsFor(permissions);
+						const probeDir = sessionDir.child(probe);
+						const tokens = new Map<string, DirectoryPath | string>([
+							["<model>", template.modelFor(model)],
+							["<permission>", perms.join(",")],
+							...baseTokens,
+							["<isolated-dir>", probeDir.child("isolated")],
+							["<probe-dir>", probeDir],
+						]);
+						const handle = sessionDir.format((d) =>
+							Buffer.from(`${probe}\n${d}`).toString("base64url"),
+						);
+						const meta = { perms, handle };
+						return LaunchCommand.expandWith(template, tokens, meta);
+					},
+				}),
 		});
 	}
 
@@ -173,10 +175,11 @@ class LaunchCommand {
 				probeDir.child("agent.log").format((r) => openSync(r, "a")),
 				probeDir.child("agent.err").format((r) => openSync(r, "a")),
 			] as const;
+			const env = LaunchCommand.withTraceEnv(this.env);
 			const proc = cwd.format((rawCwd) =>
 				x(this.bin, [...this.args], {
 					persist: true,
-					nodeOptions: { cwd: rawCwd, env: { ...this.env }, stdio: [...fds] },
+					nodeOptions: { cwd: rawCwd, env, stdio: [...fds] },
 				}),
 			);
 			fds.forEach(closeSync);

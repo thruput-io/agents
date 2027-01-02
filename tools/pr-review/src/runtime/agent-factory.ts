@@ -1,5 +1,6 @@
 import type { PathLike } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
+import { context } from "@opentelemetry/api";
 import { Effect, Duration as EffectDuration } from "effect";
 import type { Duration } from "effect/Duration";
 import type {
@@ -15,6 +16,7 @@ import { NotStarted } from "../domain/errors.ts";
 import type { ProbeId, ProbesFile } from "../generated/domain/domain.g.ts";
 import { LaunchPlan, type LaunchPlanner } from "./launch-plan.ts";
 import { LaunchSession } from "./launch-session.ts";
+import { ProbeTelemetry } from "./probe-telemetry.ts";
 import { ProbeWatchdog } from "./probe-watchdog.ts";
 import { ProcessControl } from "./process-control.ts";
 import { type SpawnInput, SpawnTemplate } from "./spawn-template.ts";
@@ -39,17 +41,16 @@ class AgentFactory {
 	private static resolveProbeBin(
 		raw: PathLike,
 	): Effect.Effect<DirectoryPath, NotStarted> {
+		const fail = (): NotStarted => NotStarted;
 		if (raw instanceof URL) {
 			return Effect.try(() => fileURLToPath(raw)).pipe(
-				Effect.mapError(() => NotStarted),
-				Effect.flatMap((filePath) =>
-					DirectoryPath.from(filePath).pipe(Effect.mapError(() => NotStarted)),
+				Effect.mapError(fail),
+				Effect.flatMap((p) =>
+					DirectoryPath.from(p).pipe(Effect.mapError(fail)),
 				),
 			);
 		}
-		return DirectoryPath.from(raw.toString()).pipe(
-			Effect.mapError(() => NotStarted),
-		);
+		return DirectoryPath.from(raw.toString()).pipe(Effect.mapError(fail));
 	}
 
 	private static subAgentWith(
@@ -65,20 +66,6 @@ class AgentFactory {
 		});
 	}
 
-	private static openSession(
-		sessionDir: DirectoryPath,
-		probeBin: PathLike,
-		limit: Duration,
-	): Effect.Effect<LaunchSession, NotStarted> {
-		return AgentFactory.resolveProbeBin(probeBin).pipe(
-			Effect.flatMap((resolved) =>
-				LaunchSession.create(sessionDir, resolved, limit).pipe(
-					Effect.mapError(() => NotStarted),
-				),
-			),
-		);
-	}
-
 	private static sessionFactory(
 		sessionDir: DirectoryPath,
 		limit: Duration,
@@ -88,19 +75,25 @@ class AgentFactory {
 			readonly control: ProcessControl;
 		}>,
 	): AgentsFactory {
+		const fail = (): NotStarted => NotStarted;
 		return Object.freeze({
 			spawn: (
 				probe: ProbeId,
 				permissions: DomainPermissions,
 				model: DomainModel,
 			): Effect.Effect<SubAgent, NotStarted> =>
-				AgentFactory.openSession(sessionDir, provider.probeBin, limit).pipe(
-					Effect.flatMap((session) =>
-						AgentFactory.over(
-							session,
-							provider.template,
-							provider.control,
-						).spawn(probe, permissions, model),
+				AgentFactory.resolveProbeBin(provider.probeBin).pipe(
+					Effect.flatMap((bin) =>
+						LaunchSession.create(sessionDir, bin, limit).pipe(
+							Effect.mapError(fail),
+						),
+					),
+					Effect.flatMap((s) =>
+						AgentFactory.over(s, provider.template, provider.control).spawn(
+							probe,
+							permissions,
+							model,
+						),
 					),
 				),
 		});
@@ -111,18 +104,30 @@ class AgentFactory {
 		permissions: DomainPermissions,
 		model: DomainModel,
 	): Effect.Effect<SubAgent, NotStarted> {
-		return this.planner.plan(probe, permissions, model).pipe(
-			Effect.flatMap((plan) => this.control.launch(plan, probe)),
-			Effect.mapError((err: Error): NotStarted => NotStarted.fromCause(err)),
-			Effect.map(
-				(id: ProbeId): SubAgent =>
-					AgentFactory.subAgentWith(
-						id,
-						this.session.childDir(id),
-						this.control,
+		return Effect.suspend(() => {
+			const span = ProbeTelemetry.startSpawn(probe);
+			const ok = (): Effect.Effect<void> => Effect.sync(() => span.finishOk());
+			const err = (): Effect.Effect<void> =>
+				Effect.sync(() => span.finishError());
+			return context
+				.with(span.activeContext(), () =>
+					this.planner.plan(probe, permissions, model),
+				)
+				.pipe(
+					Effect.flatMap((plan) => this.control.launch(plan, probe)),
+					Effect.tap(ok),
+					Effect.tapError(err),
+					Effect.mapError((e: Error): NotStarted => NotStarted.fromCause(e)),
+					Effect.map(
+						(id: ProbeId): SubAgent =>
+							AgentFactory.subAgentWith(
+								id,
+								this.session.childDir(id),
+								this.control,
+							),
 					),
-			),
-		);
+				);
+		});
 	}
 
 	static over(

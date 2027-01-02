@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { Buffer } from "node:buffer";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { Effect } from "effect";
@@ -9,6 +10,12 @@ import type { AgentsProvider, Governance } from "../../domain/index.ts";
 import { loadGovernance } from "../../persistence/governance.ts";
 import { sessionStores } from "../../persistence/session-stores.ts";
 import { AgentFactory } from "../../runtime/agent-factory.ts";
+import {
+	type CommandSpan,
+	Telemetry,
+	type TracedRun,
+} from "../../runtime/telemetry.ts";
+import { TracedHost } from "../../runtime/traced-host.ts";
 import { readEnv } from "../common/env.ts";
 import { type Printed, run } from "../common/runner.ts";
 import {
@@ -17,8 +24,11 @@ import {
 	type SpawnSpec,
 } from "./main-commands.ts";
 
-class MainCli {
-	private constructor() {
+class MainCli implements TracedRun {
+	private readonly outcomes: Printed[];
+
+	private constructor(spec: Readonly<{ readonly outcomes: Printed[] }>) {
+		this.outcomes = spec.outcomes;
 		Object.freeze(this);
 	}
 
@@ -38,28 +48,52 @@ class MainCli {
 			loadGovernance(rootDir),
 		);
 		return MainController.over({
-			host: Hosts.create(gh, ado),
+			host: TracedHost.over(Hosts.create(gh, ado)),
 			...sessionStores,
 			governance,
 			reconciler: AgentFactory.reconciler({ ackSeconds, maxSeconds }),
 		});
 	}
 
-	static async start(): Promise<Printed> {
+	private static async runMainCommand(): Promise<Printed> {
 		const probeBin = join(import.meta.dirname, "review-tool-probe.mjs");
 		const agents: AgentsLocator = {
 			providerFor: (spec: SpawnSpec): AgentsProvider =>
 				AgentFactory.providerFor(spec, probeBin),
 		};
 		const controller = await MainCli.buildController();
-		const printed = await Effect.runPromise(
+		return Effect.runPromise(
 			run(mainTool(controller, agents), process.argv.slice(2)),
 		);
-		process.stdout.write(printed.line, (): never =>
-			process.exit(printed.exitCode),
-		);
-		return printed;
+	}
+
+	async run(span: CommandSpan): Promise<CommandSpan> {
+		const printed = await MainCli.runMainCommand();
+		const output = Buffer.from(printed.line, "utf8");
+		if (printed.exitCode === 0) {
+			span.completeOk(output);
+		} else {
+			span.completeFailure(output);
+		}
+		await new Promise<void>((done) => {
+			process.stdout.write(printed.line, () => done());
+		});
+		this.outcomes.push(printed);
+		return span;
+	}
+
+	static async start(): Promise<Telemetry> {
+		const telemetry = await Effect.runPromise(Telemetry.forMain());
+		const outcomes: Printed[] = [];
+		await telemetry.trace(new MainCli({ outcomes }));
+		await telemetry.shutdown();
+		const [printed] = outcomes;
+		if (printed !== undefined) {
+			process.exit(printed.exitCode);
+		}
+		return telemetry;
 	}
 }
 
+Object.freeze(MainCli);
 MainCli.start();
