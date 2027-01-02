@@ -44,6 +44,51 @@
 				}
 			}
 		},
+		"/ack": {
+			"put": {
+				"operationId": "ack",
+				"description": "ack \"<acknowledgement>\": acknowledges the instructions and answers the progress, or answers more detailed instructions when the acknowledgement is not the one asked for.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AckArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "What is left to judge",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Standing"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "The detailed instructions when the sub agent has not acknowledged them, or why ack failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"oneOf": [
+										{
+											"$ref": "#/components/schemas/Instructions"
+										},
+										{
+											"$ref": "#/components/schemas/LookupFailure"
+										}
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/rules": {
 			"put": {
 				"operationId": "rules",
@@ -65,6 +110,44 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Rules"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/page": {
+			"put": {
+				"operationId": "page",
+				"description": "page <page>: answers that page of the surface as { page, total, path, fragments }, where total is the last page.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PageArguments"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The asked page of the surface with its 1-based page number and total page count",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageView"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Why page failed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageFailure"
 								}
 							}
 						}
@@ -113,7 +196,7 @@
 		"/define": {
 			"put": {
 				"operationId": "define",
-				"description": "define <term>: answers the governance entry for the term.",
+				"description": "define \"<term>\": answers the governance entry for the term.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -148,93 +231,10 @@
 				}
 			}
 		},
-		"/ack": {
-			"put": {
-				"operationId": "ack",
-				"description": "ack <acknowledgement>: acknowledges the instructions and answers the progress, or answers more detailed instructions when the acknowledgement is not the one asked for.",
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/AckArguments"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "What is left to judge",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Standing"
-								}
-							}
-						}
-					},
-					"default": {
-						"description": "The detailed instructions when the sub agent has not acknowledged them, or why ack failed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"oneOf": [
-										{
-											"$ref": "#/components/schemas/Instructions"
-										},
-										{
-											"$ref": "#/components/schemas/LookupFailure"
-										}
-									]
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/page": {
-			"put": {
-				"operationId": "page",
-				"description": "page <page>: answers that page of the surface as { page, total, path, fragments }, where total is the last page.",
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/PageArguments"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "The asked page of the surface with its 1-based page number and total page count",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/PageView"
-								}
-							}
-						}
-					},
-					"default": {
-						"description": "Why page failed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/PageFailure"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/report": {
 			"put": {
 				"operationId": "report",
-				"description": "report '<json>': records one rule verdict and answers remaining rule ids. Pass one JSON object matching one of: {\"rule\":\"<rule-id>\",\"anchor\":\"<path:line>\",\"description\":\"<what is wrong>\"} | {\"rule\":\"<rule-id>\",\"verdict\":\"clean\"} | {\"rule\":\"<rule-id>\",\"verdict\":\"N/A\"}.",
+				"description": "report '<json>': records one rule verdict and answers remaining rule ids. Pass one JSON object matching one of: {\"rule\":\"<rule-id>\",\"verdict\":\"violation\",\"anchor\":{\"file\":\"<path>\",\"line\":<line>},\"description\":\"<what is wrong>\"} | {\"rule\":\"<rule-id>\",\"verdict\":\"clean\"} | {\"rule\":\"<rule-id>\",\"verdict\":\"N/A\"}.",
 				"requestBody": {
 					"required": true,
 					"content": {
