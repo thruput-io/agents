@@ -46,25 +46,32 @@ type SurfaceLine = z.infer<typeof SurfaceLineOutput>;
 type Fragment = z.infer<typeof FragmentOutput>;
 
 it("instructions hides the handle, omits instructions from usage, and does not gate rules", () => {
-	const session = prepareSession();
-	const probe = probeHandleFor("Failure Handling", session);
+	const probe = probeHandleFor("Failure Handling", prepareSession());
 	const told = InstructionsOutput.parse(
 		JSON.parse(runProbe(probe, ["instructions"]).printed),
 	);
-	const rules = runProbe(probe, ["rules"]);
 	const badAck = runProbe(probe, ["ack", "I skimmed it"]);
-
 	assert.deepEqual(
 		[
 			told.usage.some((line) => line.includes("<probe>")),
 			told.usage.some((line) => line.startsWith("instructions:")),
 			told.usage.some((line) => line.includes(probe)),
-			rules.exitCode,
+			runProbe(probe, ["rules"]).exitCode,
 			badAck.exitCode,
+			InstructionsOutput.parse(JSON.parse(badAck.printed)),
 		],
-		[false, false, false, 0, 1],
+		[
+			false,
+			false,
+			false,
+			0,
+			1,
+			{
+				...told,
+				request: `Acknowledgement rejected: the argument sent to ack did not match the required sentence. Pass the exact sentence verbatim as a single quoted argument to ack. ${told.request}`,
+			},
+		],
 	);
-	InstructionsOutput.parse(JSON.parse(badAck.printed));
 });
 
 const parentOf = (text: string): string =>

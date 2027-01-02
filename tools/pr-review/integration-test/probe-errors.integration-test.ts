@@ -38,30 +38,39 @@ it("prepare fails with workdirFailed without creating a nonexistent workdir", ()
 	);
 });
 
+const ACK_USAGE_PREFIX = /^ack "<acknowledgement>":/u;
+const EXPECTED_BAD_ACK_REQUEST = [
+	"Acknowledgement rejected: the argument sent to ack did not match the required sentence.",
+	"Pass the exact sentence verbatim as a single quoted argument to ack.",
+	`Send this exact plain-text sentence (with no trailing period) to ack: ${ackSentence}`,
+].join(" ");
+
 it("ack with wrong sentence returns clear rejection message, and page/report are not gated", () => {
-	const session = prepareSession();
-	const probe = probeHandleFor("Failure Handling", session);
+	const probe = probeHandleFor("Failure Handling", prepareSession());
 	const badAck = runProbe(probe, ["ack", "wrong sentence"]);
-	const page = runProbe(probe, ["page", "1"]);
+	const instructions = InstructionsOutput.parse(JSON.parse(badAck.printed));
+	const lastUsage = z.string().parse(instructions.usage.at(-1));
 	const report = runProbe(probe, [
 		"report",
 		JSON.stringify({ rule: "No silent catch", verdict: "clean" }),
 	]);
-	const instructions = InstructionsOutput.parse(JSON.parse(badAck.printed));
-	const expectedRequest = [
-		"Acknowledgement rejected: the argument sent to ack did not match the required sentence.",
-		"Pass the exact sentence verbatim as a single quoted argument to ack.",
-		`Acknowledge these instructions by sending exactly this sentence with the ack command: ${ackSentence}`,
-	].join(" ");
 	assert.deepEqual(
 		[
 			badAck.exitCode,
-			instructions.workflow.length > 0,
+			ACK_USAGE_PREFIX.test(z.string().parse(instructions.usage[0])),
+			instructions.workflow.some((step) =>
+				step.includes(
+					"First, before calling any other command or tool, call ack",
+				),
+			),
+			z.string().parse(instructions.workflow.at(-1)).includes("report"),
+			lastUsage.includes('"verdict":"violation"'),
+			lastUsage.includes('"anchor":{"file":"<path>","line":<line>}'),
 			instructions.request,
-			page.exitCode,
+			runProbe(probe, ["page", "1"]).exitCode,
 			report.exitCode,
 		],
-		[1, true, expectedRequest, 0, 0],
+		[1, true, true, true, true, true, EXPECTED_BAD_ACK_REQUEST, 0, 0],
 	);
 });
 
