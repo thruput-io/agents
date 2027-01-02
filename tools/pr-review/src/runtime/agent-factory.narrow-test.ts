@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import {
 	chmodSync,
 	existsSync,
@@ -15,12 +16,14 @@ import { DomainModel } from "../domain/domain-model.ts";
 import { DomainPermissions } from "../domain/domain-permissions.ts";
 import { NotStarted } from "../domain/errors.ts";
 import { AgentFactory } from "./agent-factory.ts";
-import { SpawnTemplate } from "./spawn-template.ts";
+import type { SpawnInput } from "./spawn-template.ts";
 
 const EXECUTABLE_MODE = 0o755;
 const DECIMAL_RADIX = 10;
 const MAX_TIME = 300;
 const WAIT_MS = 150;
+const EXPECTED_PROMPT =
+	"Run node /dist/probe.mjs instructions and follow every instruction it returns.";
 
 const pause = (ms: number): Promise<void> =>
 	new Promise<void>((done) => {
@@ -29,30 +32,32 @@ const pause = (ms: number): Promise<void> =>
 
 const makeStubBin = (dir: string, name: string): string => {
 	const file = join(dir, name);
-	writeFileSync(
-		file,
-		`#!/bin/sh\ncat > "$PWD/received.txt"\nprintf '%s:%s' "$customFlag" "$(command -v sh)" > "$PWD/env.txt"\nsleep 30\n`,
-		"utf8",
-	);
+	const script = [
+		"#!/bin/sh",
+		'cat > "$PWD/received.txt"',
+		'printf "%s:%s" "$customFlag" "$REVIEW_PROBE" > "$PWD/env.txt"',
+		"sleep 30",
+		"",
+	].join("\n");
+	writeFileSync(file, script, "utf8");
 	chmodSync(file, EXECUTABLE_MODE);
 	return file;
 };
 
-const templateFor = (bin: string): SpawnTemplate =>
-	SpawnTemplate.from({
-		template: [bin, "<model>", "<max-time>", "<permission>"],
-		env: { customFlag: "yes" },
-		models: { fast: "sonnet", reasoning: "opus" },
-		permissions: {
-			"review-tool": ["<probe-bin>"],
-			"repo-read": [],
-			web: [],
-		},
-	});
+const spawnInputFor = (bin: string): SpawnInput => ({
+	template: [bin, "<model>", "<max-time>", "<permission>"],
+	env: { customFlag: "yes" },
+	models: { fast: "sonnet", reasoning: "opus" },
+	permissions: {
+		"review-tool": ["<probe-bin>"],
+		"repo-read": [],
+		web: [],
+	},
+});
 
 const readProbeOutputs = async (
 	sessionDir: string,
-): Promise<readonly [boolean, boolean, boolean]> => {
+): Promise<readonly [boolean, string, string]> => {
 	const pidFile = join(sessionDir, "Contracts", "pid");
 	const pid = Number.parseInt(readFileSync(pidFile, "utf8"), DECIMAL_RADIX);
 	await pause(WAIT_MS);
@@ -64,26 +69,20 @@ const readProbeOutputs = async (
 		join(sessionDir, "Contracts", "env.txt"),
 		"utf8",
 	);
-	return [
-		pid > 0,
-		received.includes("instructions"),
-		envSeen.startsWith("yes:/"),
-	];
+	return [Number.isInteger(pid) && pid > 0, received, envSeen];
 };
 
 const runSpawnTest = async (
 	binDir: string,
 	sessionDir: string,
 ): Promise<
-	readonly [readonly [boolean, boolean, boolean], string, string, boolean]
+	readonly [readonly [boolean, string, string], string, string, boolean]
 > => {
 	const sessionPath = Effect.runSync(DirectoryPath.from(sessionDir));
-	const probeBin = Effect.runSync(DirectoryPath.from("/dist/probe.mjs"));
-	const agents = AgentFactory.create(
-		[sessionPath, probeBin],
-		templateFor(makeStubBin(binDir, "stub-agent")),
-		MAX_TIME,
-	);
+	const agents = AgentFactory.providerFor(
+		spawnInputFor(makeStubBin(binDir, "stub-agent")),
+		"/dist/probe.mjs",
+	).forSession(sessionPath, MAX_TIME);
 	const sub = await Effect.runPromise(
 		agents.spawn(
 			"Contracts",
@@ -107,25 +106,28 @@ const runSpawnTest = async (
 it("spawns a detached probe process with tinyexec, writes PID, and kills process tree with tree-kill", async () => {
 	const binDir = mkdtempSync(join(tmpdir(), "narrow-agent-bin-"));
 	const sessionDir = mkdtempSync(join(tmpdir(), "narrow-agent-sess-"));
+	const expectedHandle = Buffer.from(`Contracts\n${sessionDir}`).toString(
+		"base64url",
+	);
 	const result = await runSpawnTest(binDir, sessionDir);
-	assert.deepEqual(result, [[true, true, true], "Contracts", "Purpose", false]);
+	assert.deepEqual(result, [
+		[true, EXPECTED_PROMPT, `yes:${expectedHandle}`],
+		"Contracts",
+		"Purpose",
+		false,
+	]);
 });
 
 const spawnFailOf = (sessionDir: string, bin: string): Promise<NotStarted> =>
 	Effect.runPromise(
 		Effect.flip(
-			AgentFactory.create(
-				[
-					Effect.runSync(DirectoryPath.from(sessionDir)),
-					Effect.runSync(DirectoryPath.from("/dist/probe.mjs")),
-				],
-				templateFor(bin),
-				MAX_TIME,
-			).spawn(
-				"Contracts",
-				DomainPermissions.of(["review-tool"]),
-				DomainModel.from("fast"),
-			),
+			AgentFactory.providerFor(spawnInputFor(bin), "/dist/probe.mjs")
+				.forSession(Effect.runSync(DirectoryPath.from(sessionDir)), MAX_TIME)
+				.spawn(
+					"Contracts",
+					DomainPermissions.of(["review-tool"]),
+					DomainModel.from("fast"),
+				),
 		),
 	);
 
@@ -143,7 +145,16 @@ it("fails with NotStarted and details when binary is missing or exits with stder
 	const stderrErr = await spawnFailOf(sessionDir, badBin);
 
 	assert.deepEqual(
-		[missingErr.match({ notStarted: (): string => "notStarted" }), stderrErr],
-		["notStarted", NotStarted.fromCause(new Error("unknown flag --bad"))],
+		[
+			missingErr.onCause({
+				present: (err: Error): string => err.message,
+				absent: (): string => "",
+			}),
+			stderrErr,
+		],
+		[
+			"spawn /nonexistent/probe-agent ENOENT",
+			NotStarted.fromCause(new Error("unknown flag --bad")),
+		],
 	);
 });

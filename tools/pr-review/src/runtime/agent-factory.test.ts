@@ -1,150 +1,142 @@
 import assert from "node:assert/strict";
-import { Buffer } from "node:buffer";
+import { ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test as it } from "node:test";
-import { Effect } from "effect";
+import { URL } from "node:url";
+import { Duration, Effect } from "effect";
 import { DirectoryPath } from "../domain/directory-path.ts";
 import { DomainModel } from "../domain/domain-model.ts";
 import { DomainPermissions } from "../domain/domain-permissions.ts";
 import { NotStarted } from "../domain/errors.ts";
-import type { Probe, SubAgent } from "../domain/index.ts";
 import { AgentFactory } from "./agent-factory.ts";
-import { SpawnTemplate } from "./spawn-template.ts";
-
-type Runtime = Parameters<typeof AgentFactory.over>[1];
-type LaunchPlan = Parameters<Runtime["launch"]>[0];
+import { LaunchPlan } from "./launch-plan.ts";
+import { LaunchSession } from "./launch-session.ts";
+import { ProcessControl } from "./process-control.ts";
+import { ProcessId } from "./process-id.ts";
+import { type SpawnInput, SpawnTemplate } from "./spawn-template.ts";
 
 const MAX_TIME = 300;
+const STARTUP_MS = 10;
+const FAKE_PID = 6100;
 
-const sampleSpawn = (): SpawnTemplate =>
-	SpawnTemplate.from({
-		template: [
-			"agent",
-			"--model",
-			"<model>",
-			"--timeout",
-			"<max-time>",
-			"--tools=<permission>",
-			"<permission>",
-		],
-		env: { isolated: "<isolated-dir>", repo: "<repo-dir>", dir: "<probe-dir>" },
-		models: { fast: "sonnet", reasoning: "opus" },
-		permissions: {
-			"review-tool": ["Bash(node <probe-bin> *)"],
-			"repo-read": ["Read", "Grep"],
-			web: ["WebSearch"],
-		},
+const spawnSpec: SpawnInput = Object.freeze({
+	template: ["agent", "--model", "<model>", "<permission>"],
+	env: { isolated: "<isolated-dir>" },
+	models: { fast: "sonnet", reasoning: "opus" },
+	permissions: {
+		"review-tool": ["Bash(node <probe-bin> *)"],
+		"repo-read": ["Read"],
+		web: ["WebSearch"],
+	},
+});
+
+const pathFrom = (raw: string): DirectoryPath =>
+	Effect.runSync(DirectoryPath.from(raw));
+
+const spawnSession = (rawDir: string): LaunchSession =>
+	Effect.runSync(
+		LaunchSession.create(
+			pathFrom(rawDir),
+			pathFrom("/dist/probe.mjs"),
+			Duration.seconds(MAX_TIME),
+		),
+	);
+
+const completedChild = (): ChildProcess => {
+	const proc = new ChildProcess();
+	Object.defineProperties(proc, {
+		pid: { value: FAKE_PID, configurable: true },
+		exitCode: { value: 0, configurable: true },
 	});
-
-const sessionDir = Effect.runSync(DirectoryPath.from("/work/s"));
-const probeBin = Effect.runSync(DirectoryPath.from("/dist/probe.mjs"));
-const noopStop: Runtime["stop"] = (_pidFile: DirectoryPath, id: Probe) =>
-	Effect.succeed(id);
-
-const capture = (
-	probe: Probe,
-	permissions: DomainPermissions,
-	model: DomainModel,
-): readonly [SubAgent, LaunchPlan | undefined] => {
-	const seen: LaunchPlan[] = [];
-	const agents = AgentFactory.over(sampleSpawn(), {
-		sessionDir,
-		maxTimeSeconds: MAX_TIME,
-		probeBin,
-		launch: (plan: LaunchPlan, id: Probe) =>
-			Effect.sync((): Probe => {
-				seen.push(plan);
-				return id;
-			}),
-		stop: noopStop,
+	queueMicrotask(() => {
+		proc.emit("spawn");
 	});
-	return [Effect.runSync(agents.spawn(probe, permissions, model)), seen[0]];
+	return proc;
 };
 
-const fastArgs = [
-	"--model",
-	"sonnet",
-	"--timeout",
-	"300",
-	"--tools=Bash(node /dist/probe.mjs *)",
-	"Bash(node /dist/probe.mjs *)",
-];
-
-const expectedFastEnv = [
-	["isolated", "/work/s/Contracts/isolated"],
-	["repo", "/work/s/repo"],
-	["dir", "/work/s/Contracts"],
-	["REVIEW_PROBE", Buffer.from("Contracts\n/work/s").toString("base64url")],
-];
-
-it("expands <model>, <permission>, <max-time>, and path placeholders for fast probes", () => {
-	const [sub, plan] = capture(
-		"Contracts",
-		DomainPermissions.of(["review-tool"]),
-		DomainModel.from("fast"),
+const makeSpyControl = (
+	seenPlans: LaunchPlan[],
+	stoppedPids: ProcessId[],
+): ProcessControl =>
+	ProcessControl.over(
+		{
+			launch: (plan: LaunchPlan): Effect.Effect<ChildProcess, Error> =>
+				Effect.sync(() => {
+					seenPlans.push(plan);
+					Effect.runSync(plan.stage());
+					return completedChild();
+				}),
+		},
+		{
+			terminate: (pid: ProcessId): Effect.Effect<ProcessId, Error> =>
+				Effect.sync(() => {
+					stoppedPids.push(pid);
+					return pid;
+				}),
+		},
+		Duration.millis(STARTUP_MS),
 	);
 
-	assert.deepEqual(
-		[
-			Effect.runSync(sub.terminate()),
-			plan?.bin,
-			plan?.cwd.format((raw) => raw),
-			plan?.args,
-			plan?.envEntries,
-			plan?.prompt,
-		],
-		[
+const fastPermissions = (): DomainPermissions =>
+	DomainPermissions.of(["review-tool"]);
+
+const contractsPlan = (
+	session: LaunchSession,
+	template: SpawnTemplate,
+): LaunchPlan =>
+	Effect.runSync(
+		LaunchPlan.planner(session, template).plan(
 			"Contracts",
-			"agent",
-			"/work/s/Contracts",
-			fastArgs,
-			expectedFastEnv,
-			"Run node /dist/probe.mjs instructions and follow every instruction it returns.",
-		],
+			fastPermissions(),
+			DomainModel.from("fast"),
+		),
 	);
-});
 
-it("splices multi-permission fragments for reasoning probes", () => {
-	const [sub, plan] = capture(
-		"Reuse",
-		DomainPermissions.of(["review-tool", "repo-read", "web"]),
-		DomainModel.from("reasoning"),
+it("spawn launches planned probe and returns SubAgent that acknowledges and terminates", async () => {
+	const rawDir = mkdtempSync(join(tmpdir(), "unit-af-spawn-"));
+	const session = spawnSession(rawDir);
+	const template = SpawnTemplate.from(spawnSpec);
+	const seenPlans: LaunchPlan[] = [];
+	const stoppedPids: ProcessId[] = [];
+	const sub = await Effect.runPromise(
+		AgentFactory.over(
+			session,
+			template,
+			makeSpyControl(seenPlans, stoppedPids),
+		).spawn("Contracts", fastPermissions(), DomainModel.from("fast")),
 	);
+	const pidFile = join(rawDir, "Contracts", "pid");
+	const expectedPid = Effect.runSync(ProcessId.read(pathFrom(pidFile)));
+	await Effect.runPromise(sub.acknowledge());
 
 	assert.deepEqual(
 		[
-			Effect.runSync(sub.terminate()),
-			plan?.cwd.format((raw) => raw),
-			plan?.args,
+			seenPlans,
+			await Effect.runPromise(sub.terminate()),
+			stoppedPids,
+			readFileSync(join(rawDir, "Contracts", "acked"), "utf8"),
+			existsSync(pidFile),
 		],
-		[
-			"Reuse",
-			"/work/s/repo",
-			[
-				"--model",
-				"opus",
-				"--timeout",
-				"300",
-				"--tools=Bash(node /dist/probe.mjs *),Read,Grep,WebSearch",
-				"Bash(node /dist/probe.mjs *)",
-				"Read",
-				"Grep",
-				"WebSearch",
-			],
-		],
+		[[contractsPlan(session, template)], "Contracts", [expectedPid], "", false],
 	);
 });
 
-it("maps launch errors to NotStarted with details", () => {
-	const failing = AgentFactory.over(sampleSpawn(), {
-		sessionDir,
-		maxTimeSeconds: MAX_TIME,
-		probeBin,
-		launch: () => Effect.fail(new Error("enoent: missing binary")),
-		stop: noopStop,
-	});
-	const failure = Effect.runSync(
+it("maps ProcessControl launch errors to NotStarted with details", async () => {
+	const rawDir = mkdtempSync(join(tmpdir(), "unit-af-err-"));
+	const failing = ProcessControl.over(
+		{ launch: () => Effect.fail(new Error("enoent: missing binary")) },
+		{ terminate: (pid: ProcessId) => Effect.succeed(pid) },
+		Duration.millis(STARTUP_MS),
+	);
+	const failure = await Effect.runPromise(
 		Effect.flip(
-			failing.spawn(
+			AgentFactory.over(
+				spawnSession(rawDir),
+				SpawnTemplate.from(spawnSpec),
+				failing,
+			).spawn(
 				"Contracts",
 				DomainPermissions.of(["review-tool"]),
 				DomainModel.from("fast"),
@@ -158,31 +150,39 @@ it("maps launch errors to NotStarted with details", () => {
 	);
 });
 
-it("returned SubAgent.terminate delegates PID file path to stop", () => {
-	const stopped: string[] = [];
-	const record = (raw: string): void => {
-		stopped.push(raw);
-	};
-	const agents = AgentFactory.over(sampleSpawn(), {
-		sessionDir,
-		maxTimeSeconds: MAX_TIME,
-		probeBin,
-		launch: (_plan: LaunchPlan, id: Probe) => Effect.succeed(id),
-		stop: (pidFile: DirectoryPath, id: Probe) =>
-			Effect.sync((): Probe => {
-				pidFile.format(record);
-				return id;
-			}),
-	});
-
-	const sub = Effect.runSync(
-		agents.spawn(
-			"Contracts",
-			DomainPermissions.of(["review-tool"]),
-			DomainModel.from("fast"),
+it("providerFor fails with NotStarted when probe binary path is relative or non-file URL", () => {
+	const sessionDir = pathFrom("/work/s");
+	const relativeFailure = Effect.runSync(
+		Effect.flip(
+			AgentFactory.providerFor(spawnSpec, "relative/probe.mjs")
+				.forSession(sessionDir, MAX_TIME)
+				.spawn(
+					"Contracts",
+					DomainPermissions.of(["review-tool"]),
+					DomainModel.from("fast"),
+				),
 		),
 	);
-	const result = Effect.runSync(sub.terminate());
+	const urlFailure = Effect.runSync(
+		Effect.flip(
+			AgentFactory.providerFor(spawnSpec, new URL("https://example.test/p.mjs"))
+				.forSession(sessionDir, MAX_TIME)
+				.spawn(
+					"Contracts",
+					DomainPermissions.of(["review-tool"]),
+					DomainModel.from("fast"),
+				),
+		),
+	);
 
-	assert.deepEqual([result, stopped], ["Contracts", ["/work/s/Contracts/pid"]]);
+	assert.deepEqual([relativeFailure, urlFailure], [NotStarted, NotStarted]);
+});
+
+it("subAgent acknowledges probe in its session directory", () => {
+	const rawDir = mkdtempSync(join(tmpdir(), "unit-af-sub-"));
+	mkdirSync(join(rawDir, "Reuse"), { recursive: true });
+	const sub = AgentFactory.subAgent("Reuse", pathFrom(rawDir));
+	Effect.runSync(sub.acknowledge());
+
+	assert.equal(readFileSync(join(rawDir, "Reuse", "acked"), "utf8"), "");
 });
